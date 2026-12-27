@@ -11,6 +11,7 @@ import { historyBoot } from '@shared/gecmis';
 import { historyStore } from '../sync/modpos';
 import { merkezBranch } from '../sync/merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
+import { logoAlani } from '../lib/isletme-logosu';
 import { acilisProfili } from '../lib/profil';
 import { islemKoduAcik } from '@shared/profil';
 import { acilisBekliyor } from '../sync/acilis-kasa';
@@ -155,6 +156,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde?:
     ...(history ? { history } : {}),
     // Şube profili (KP-4): yalnız varsayılan değilse; profili gelmeyen kasanın açılış verisi bugünkü gibi
     ...(profil ? { profil } : {}),
+    // İşletmenin yüklediği logonun kimliği (fotoğrafsız ürün kartının yer tutucusu): yalnız logo varken
+    ...logoAlani(),
     integrations: {
       okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
       ...fisYazicisiAlanlari(),

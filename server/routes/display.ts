@@ -6,6 +6,7 @@ import { db } from '../db/client';
 import { pickupBoard } from '../services/floor';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { bad, body, ileti, kurus, notFound } from '../lib/http';
+import { isletmeLogosuGorseli, logoAlani } from '../lib/isletme-logosu';
 import { musteriGorseli, musteriGorselleri } from '../lib/musteri-gorselleri';
 import { kasaProfili } from '../lib/profil';
 import { VARSAYILAN_PARA } from '@shared/money';
@@ -89,6 +90,7 @@ displayPublicRoutes.get('/display-config', (c) => {
     ...s.customerDisplay,
     businessName: s.businessName,
     images: musteriGorselleri(),
+    ...logoAlani(),
     ...(para ? { para } : {}),
     ...(dil !== VARSAYILAN_PROFIL.dil ? { dil } : {}),
   } satisfies DisplayConfigDTO);
@@ -96,10 +98,12 @@ displayPublicRoutes.get('/display-config', (c) => {
 
 /**
  * Müşteri ekranının görseli (oturumsuz; shared/musteri-gorselleri.ts): kimlik görselin baytlarının özeti, aynı adres hep
- * aynı görsel; tarayıcı bir kez indirir, kalıcı saklar
+ * aynı görsel; tarayıcı bir kez indirir, kalıcı saklar. İşletmenin yüklediği logo da buradan okunur (shared/isletme-logosu.ts):
+ * yalnız ekranda olan görsellerin ve logonun kimliği açılır, başka hiçbir kayıt
  */
 displayPublicRoutes.get('/display-image/:id', (c) => {
-  const g = musteriGorseli(c.req.param('id'));
+  const id = c.req.param('id');
+  const g = musteriGorseli(id) ?? isletmeLogosuGorseli(id);
   if (!g) throw notFound('Görsel bulunamadı');
   return c.body(g.bytes as Uint8Array<ArrayBuffer>, 200, {
     'Content-Type': g.tur,
@@ -111,5 +115,5 @@ displayPublicRoutes.get('/display-image/:id', (c) => {
 /** Çağrı ekranı (oturumsuz): numara ve yalnız ad; televizyonda zaten herkes görür */
 displayPublicRoutes.get('/board', (c) => {
   const { dil } = kasaProfili();
-  return c.json({ ...pickupBoard(db), ...(dil !== VARSAYILAN_PROFIL.dil ? { dil } : {}) } satisfies PickupBoardDTO);
+  return c.json({ ...pickupBoard(db), ...(dil !== VARSAYILAN_PROFIL.dil ? { dil } : {}), ...logoAlani() } satisfies PickupBoardDTO);
 });

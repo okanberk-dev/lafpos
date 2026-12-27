@@ -92,7 +92,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     },
   },
   metinli('masaPlani', { key: 'masa-plani', to: '/yonetim/masa-plani', icon: LayoutGrid, group: 'salon', perm: ['ayar.yonet'], keywords: 'salon bahçe oda' }),
-  metinli('musteriEkrani', { key: 'musteri-ekrani', to: '/yonetim/musteri-ekrani', icon: MonitorPlay, group: 'salon', perm: ['ayar.yonet'], keywords: 'ikinci ekran müşteri ekranı monitör tablet duyuru karekod tema görsel afiş resim' }),
+  metinli('musteriEkrani', { key: 'musteri-ekrani', to: '/yonetim/musteri-ekrani', icon: MonitorPlay, group: 'salon', perm: ['ayar.yonet'], keywords: 'ikinci ekran müşteri ekranı monitör tablet duyuru karekod tema görsel afiş resim logo' }),
   metinli('odeme', { key: 'odeme', to: '/yonetim/odeme', icon: CreditCard, group: 'salon', perm: ['ayar.yonet'], keywords: 'pluxee multinet sodexo' }),
   metinli('personel', { key: 'personel', to: '/yonetim/personel', icon: Users, group: 'ekip', perm: ['personel.yonet'], keywords: 'kullanıcı garson kasiyer pin' }),
   metinli('roller', { key: 'roller', to: '/yonetim/roller', icon: ShieldCheck, group: 'ekip', perm: ['personel.yonet'], keywords: 'pozisyon yetki kasiyer kör kasa' }),

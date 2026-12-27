@@ -204,6 +204,47 @@ export async function openContext(browser, viewport, token, { dil } = {}) {
   return { context, page, problems };
 }
 
+/**
+ * Denemelerin uydurma işletme logoları (shared/isletme-logosu.ts): çok geniş, çok dik, küçük, koyu, beyaz (ikisi de saydam
+ * zeminli), zemini dolu ve en yaygın düzen: renkli amblemin altında tek satır ad (koyu ve beyaz; saydam zeminli).
+ * Tarayıcının tuvalinde çizilir: saydam PNG, gerçek harflerle. Döner: PNG'nin baytları
+ */
+export const ORNEK_LOGOLAR = {
+  genis: { en: 1200, boy: 110, renk: '#c2410c', yazi: ['ORNEK HOMEWARE LTD'], punto: 112 },
+  dik: { en: 240, boy: 760, renk: '#0f766e', yazi: ['O', 'R', 'N', 'E', 'K'], punto: 150 },
+  kucuk: { en: 150, boy: 56, renk: '#b91c1c', yazi: ['ornek'], punto: 48 },
+  koyu: { en: 560, boy: 250, renk: '#111111', yazi: ['ORNEK', 'MAGAZA'], punto: 116 },
+  beyaz: { en: 560, boy: 250, renk: '#ffffff', yazi: ['ORNEK', 'MAGAZA'], punto: 116 },
+  dolu: { en: 480, boy: 320, renk: '#f5d90a', zemin: '#1e3a8a', yazi: ['ORNEK'], punto: 120 },
+  amblemKoyu: { en: 520, boy: 600, renk: '#111111', amblem: '#ff5a1f', yazi: ['ORNEK EVI'], punto: 84 },
+  amblemBeyaz: { en: 520, boy: 600, renk: '#ffffff', amblem: '#1d4ed8', yazi: ['ORNEK EVI'], punto: 84 },
+};
+export async function ornekLogo(page, ad) {
+  const b64 = await page.evaluate(({ en, boy, renk, zemin, amblem, yazi, punto }) => {
+    const c = Object.assign(document.createElement('canvas'), { width: en, height: boy });
+    const x = c.getContext('2d');
+    if (zemin) {
+      x.fillStyle = zemin;
+      x.fillRect(0, 0, en, boy);
+    }
+    // Amblem: üstte daire, ad altındaki şeritte
+    const ust = amblem ? boy - punto * 1.1 : 0;
+    if (amblem) {
+      x.fillStyle = amblem;
+      x.beginPath();
+      x.arc(en / 2, ust / 2, ust / 2 - punto * 0.15, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.fillStyle = renk;
+    x.font = `800 ${punto}px sans-serif`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    yazi.forEach((s, i) => x.fillText(s, en / 2, ust + ((boy - ust) * (i + 0.5)) / yazi.length, en - 8));
+    return c.toDataURL('image/png').split(',')[1];
+  }, ORNEK_LOGOLAR[ad]);
+  return Buffer.from(b64, 'base64');
+}
+
 const okuyucular = new WeakMap();
 /** Tuşun Chrome'a gönderilen hâli: rakam, harf ve Enter kendi tuş koduyla, öteki im yalnız adıyla */
 const okuyucuTusu = (c) =>
