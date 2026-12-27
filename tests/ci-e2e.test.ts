@@ -1,6 +1,6 @@
 // CI uçtan uca taramayı paralel parçalara böler (.github/workflows/ci.yml › e2e). Parçalar birlikte bütün bölümleri ve
 // bütün ekran boyutlarını birer kez koşmalı: yeni bölüm ya da boyut CI'da sessizce koşulmadan kalmasın.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const oku = (yol: string) => readFileSync(new URL(`../${yol}`, import.meta.url), 'utf8');
@@ -38,5 +38,13 @@ describe("CI'daki e2e parçaları", () => {
 
   it('CI parçanın seçeneklerini koşucuya geçirir', () => {
     expect(ci).toContain('npm run e2e -- ${{ matrix.secenek }}');
+  });
+
+  // Sayfa kapanırken yarıda kalan `route.fetch` yakalayıcısının hatasını kimse beklemez: Node bütün koşuyu düşürür
+  it('sunucunun yanıtını değiştiren dosya bağlamını sessizKapanan ile açar', () => {
+    const acan = readdirSync(new URL('../e2e/', import.meta.url)).filter((ad) => ad.endsWith('.mjs')).map((ad) => ({ ad, kaynak: oku(`e2e/${ad}`) }));
+    const acik = acan.filter(({ ad, kaynak }) => (ad === 'lib.mjs' || /\.fetch\(\)/.test(kaynak)) && /(?<!sessizKapanan\(await )browser\.newContext\(/.test(kaynak));
+    expect(acik.map(({ ad }) => ad)).toEqual([]);
+    expect(acan.filter(({ kaynak }) => kaynak.includes('sessizKapanan(await browser.newContext(')).map(({ ad }) => ad).sort()).toEqual(['lib.mjs', 'uzaktan.mjs']);
   });
 });

@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } fr
 import { createServer } from 'node:http';
 import { extname, join, normalize, relative, sep } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
-import { a11yIssues, focusIssues, overflowReport, ROOT, settle, smallTargets, VIEWPORTS } from './lib.mjs';
+import { a11yIssues, focusIssues, overflowReport, ROOT, sessizKapanan, settle, smallTargets, VIEWPORTS } from './lib.mjs';
 
 const OUT = join(ROOT, 'dist/uzaktan-e2e');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -1286,7 +1286,7 @@ async function startRemote() {
 }
 
 async function open(browser, viewport) {
-  const context = await browser.newContext({ ...VIEWPORTS[viewport], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' });
+  const context = sessizKapanan(await browser.newContext({ ...VIEWPORTS[viewport], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' }));
   await context.route(/^https:\/\/laffogato\.net\//, (r) => r.fulfill({ status: 404 }));
   const page = await context.newPage();
   const problems = [];
