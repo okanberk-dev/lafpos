@@ -16,6 +16,7 @@ import type { CompKind } from '@shared/types';
 import { db, schema } from '../db/client';
 import { auditForViewer } from '../delivery/commission';
 import { PRE_ACCEPTED_TTL_MS, platformSettings } from '../delivery/service';
+import { clearedStageAlarms } from '../delivery/stage';
 import { kasaProfili } from '../lib/profil';
 import { trainingMode } from '../lib/settings';
 import { addonCostOf, addonSiteIds, costsAt } from '../sync/lafmaliyet';
@@ -1189,13 +1190,21 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
     const ad = adli && a.userId ? users.get(a.userId) : undefined;
     return ad && a.message.startsWith(ad) ? { kisi: ad } : {};
   };
-  const alerts = db
-    .select()
-    .from(schema.auditLog)
-    .where(and(gte(schema.auditLog.at, since), inArray(schema.auditLog.severity, ['uyari', 'alarm'])))
-    .orderBy(desc(schema.auditLog.at))
-    .limit(40)
-    .all()
+  const uyarilar = (haric?: number[]) =>
+    db
+      .select()
+      .from(schema.auditLog)
+      .where(and(gte(schema.auditLog.at, since), inArray(schema.auditLog.severity, ['uyari', 'alarm']), haric && notInArray(schema.auditLog.id, haric)))
+      .orderBy(desc(schema.auditLog.at))
+      .limit(40)
+      .all();
+  let uyariSatirlari = uyarilar();
+  // Platformun reddettiği aşama sonradan kabul edildiyse alarmı listeden kalkar (kayıt Denetim'de durur)
+  if (uyariSatirlari.some((a) => a.action === 'platform.notify_rejected')) {
+    const kalkan = clearedStageAlarms(db, since);
+    if (kalkan.length) uyariSatirlari = uyarilar(kalkan);
+  }
+  const alerts = uyariSatirlari
     // Eski platform ayarı uyarısının iletisinde komisyon oranı yazıyordu: maliyeti görmeyene (ve bulut özetine) silinir
     .map((a) => auditForViewer({ id: a.id, at: a.at, severity: a.severity, action: a.action, message: a.message, amount: a.amount, orderId: a.orderId, ...kisi(a) }, withCost));
 

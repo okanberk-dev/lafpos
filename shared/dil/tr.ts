@@ -4505,6 +4505,7 @@ export const tr = {
   'hata.paket.kapandi': 'Sipariş zaten kapandı',
   'hata.paket.odemeVar': 'Adisyonda kasada alınmış ödeme var: önce o ödemeyi yetkili onayıyla geri alın',
   'hata.paket.iptalYok': 'Bu siparişte bekleyen platform iptali yok',
+  'hata.paket.asamaAzOnce': 'Bu aşama az önce denendi; {kalan} saniye sonra yeniden deneyin',
   'hata.musteri.adGerekli': 'Müşteri adı yazılmalı',
   'hata.musteri.damgaKapali': 'AsilPOS damga kartı kapalı; sadakat damgası uygulamadan verilir',
   'hata.musteri.damgaYetmez': '{ad}: {damga}/{hedef} damga; hediye için yetmez',
@@ -7873,6 +7874,7 @@ export const tr = {
   'denetim.eylem.platform.accept': 'Platform kabulü',
   'denetim.eylem.platform.auto_accept': 'Otomatik kabul',
   'denetim.eylem.platform.auto_skip': 'Otomatik kabul edilmedi',
+  'denetim.eylem.platform.notify_retry': 'Reddedilen aşama yeniden denendi',
   'denetim.eylem.platform.poll_failed': 'Platform yoklanamadı',
   'denetim.eylem.platform.poll_recovered': 'Platform bağlantısı düzeldi',
   'denetim.eylem.platform.product_map': 'Ürün eşleme',
@@ -9686,6 +9688,20 @@ export const tr = {
   'platformSerit.odemeAdi.online': 'online',
   'platformSerit.odemeAdi.kapida': 'kapıda',
   'platformSerit.odemeAdi.yok': 'yok',
+
+  // Platformun reddettiği teslim aşaması ve "Yeniden dene"nin sonucu (src/components/PlatformStageRetry.tsx)
+  'platformAsama.ipucu': 'Sorun giderildiyse yeniden deneyin; olmazsa aşamayı platform uygulamasından işaretleyin',
+  'platformAsama.kendiliginden': 'Kasa kendiliğinden yeniden deniyor',
+  'platformAsama.kapandi': 'Adisyon kapandı',
+  'platformAsama.kabulEtti': '{platform} kabul etti: {asamalar}',
+  'platformAsama.sirada': '“{asama}” birazdan kendiliğinden gönderilecek',
+  'platformAsama.reddetti': '{platform} “{asama}” aşamasını kabul etmedi ({neden}): aşamayı platform uygulamasından işaretleyin',
+  'platformAsama.gonderilemedi': '“{asama}” şimdi gönderilemedi ({neden}); kendiliğinden yeniden denenecek',
+  'platformAsama.zaten': '“{asama}” platformda zaten işaretli; gönderilecek bir şey kalmadı',
+  'platformAsama.zatenSirada': '“{asama}” platformda zaten işaretli',
+  'platformAsama.yok': 'Yeniden denenecek aşama kalmadı',
+  'platformAsama.iptal': 'Sipariş iptal edildi; aşama artık gönderilmez',
+  'platformAsama.eski': 'Sipariş 48 saatten eski: aşamayı platform uygulamasından işaretleyin',
 
   // Bar ekranı (KitchenPage)
   'barEkrani.bulundu': '{sayi} fiş bulundu',

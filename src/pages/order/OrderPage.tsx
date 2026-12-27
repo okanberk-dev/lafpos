@@ -42,6 +42,7 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Modal } from '@/components/ui/Modal';
 import { Segmented, Textarea, Toggle } from '@/components/ui/Field';
 import { Badge, type BadgeTone, EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
+import { AdisyonAsamasi } from '@/components/PlatformStageRetry';
 import { printAfterComp } from '@/lib/after-payment';
 import { errorMessage, get, patch, post, put } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
@@ -752,6 +753,8 @@ function KafeAdisyon() {
         </p>
       )}
       {isOnline && <OnlineOrderBar order={order} act={act} />}
+      {/* Paket platformunun reddettiği aşama: nedeni ve "Yeniden dene" (kapanmış adisyonda da) */}
+      {order.platform && <AdisyonAsamasi orderId={order.id} />}
       {!REMOTE && (can('mutfak.ekran') || can('siparis.al')) && <ReadyBar order={order} name={call ? cagriAdi(call) : `${title} #${orderNo}`} />}
       {table?.kind === 'oda' && (order.room || editable) && <RoomBox order={order} table={table} editable={editable} act={act} now={now} onClosed={() => navigate(backPath)} />}
       <CartPanel

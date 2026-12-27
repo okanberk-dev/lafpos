@@ -7,7 +7,8 @@
  *    Konsol ve sayfa hatası, 4xx/5xx istek, yatay taşma, okunmayan yazı, kırpılan ya da ulaşılamayan düğme,
  *    dokunmatik ekranda 44 px'ten küçük hedef ve erişilebilirlik sorunu (adsız denetim, etiketsiz alan, klavyeyle
  *    ulaşılamayan rol, alt metni olmayan görsel, adsız pencere; bilgisayarda klavye odağının görünürlüğü) arar; her ekranın görüntüsünü e2e/out/ altına kaydeder.
- * 2. Akışlar: e2e/flows.mjs (telefonda sipariş, ödeme, yönetimde düzenleme).
+ * 2. Akışlar: e2e/flows.mjs (telefonda sipariş, ödeme, yönetimde düzenleme) ve e2e/paket-asama.mjs (sahte Trendyol Go'nun
+ *    reddettiği paket aşaması ve "Yeniden dene").
  * 3. Tarayıcı demosu: e2e/demo.mjs (dist/web/demo; tarama, PIN'siz akışlar, iki sekme).
  * 4. İnternet kesintisi: e2e/internet.mjs (sahte lafmaliyet ucu kapalıyken satış ve gün sonu, rozet, dönüşte tam bir kez).
  * 5. AsilPOS Uzaktan: e2e/uzaktan.mjs (Vercel derlemesi; patron paneli, raporlar ve İndir, girişten önce ve sonra).
@@ -42,6 +43,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runDemo } from './demo.mjs';
 import { runFlows } from './flows.mjs';
+import { runPaketAsama } from './paket-asama.mjs';
 import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
@@ -392,6 +394,78 @@ const platformRestoranAcilisi = state('/yonetim/platformlar', 'restoran-acilisi'
   const line = page.locator('[data-store-open]').first();
   await line.waitFor({ timeout: 8000 });
   await line.scrollIntoViewIfNeeded();
+});
+/**
+ * Platformun reddettiği aşama ve "Yeniden dene" (docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı yeniden deneme"): e2e
+ * sunucusunda platform bağlantısı yok, ret sayfada taklit edilir (sunucuya yazma gitmez, sonraki ekrana geçince bırakılır):
+ * Siparişler'de açık ve adisyonu kapanmış paketin kartı, adisyon, Paket platformları'nın son 12 saati. Gerçek ret ve basış
+ * e2e/paket-asama.mjs'te
+ */
+async function reddedilenAsama(page, orderId, orderNo) {
+  const at = Date.now() - 25 * 60_000;
+  const ret = (id, code, name, step) => ({
+    id: `ret-${id}`,
+    platform: 'trendyol',
+    status: 'kabul',
+    receivedAt: at,
+    expiresAt: null,
+    orderId: id,
+    orderNo,
+    decidedBy: 'Kasa',
+    reason: '20 dk',
+    unmatched: [],
+    soldOut: [],
+    payload: { platform: 'trendyol', externalId: id, code, placedAt: at, scheduledFor: null, courier: 'isletme', platformCollects: true, paymentLabel: 'Online kart', customer: { name, phone: null, address: null }, note: null, lines: [{ externalId: null, name: 'Latte', qty: 2, unitPrice: 25_000, modifiers: [], note: null }], subtotal: 50_000, restaurantDiscount: 0, platformDiscount: 0, customerTotal: 50_000 },
+    lastError: `Trendyol Go: "${step === 'hazir' ? 'Hazır' : 'Teslim edildi'}" bildirilemedi (sipariş bu aşamaya geçirilemez: paket platformda henüz onaylanmadı)`,
+    stage: { step, auto: false },
+  });
+  await page.route('**/api/platforms', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), orders: [ret(orderId, 'K7PM', 'Mert Kaya', 'hazir'), ret('kapanmis', 'E2LF', 'Elif Nur Yıldızoğlu Karahasanoğlu', 'teslim')] } });
+  });
+}
+/** Taklit sonraki ekranda sürmez */
+const reddiBirak = (page) => page.once('framenavigated', () => void page.unrouteAll({ behavior: 'ignoreErrors' }));
+/** Açık tezgâh satışı platformun paketi gibi (yalnız sayfada): kartı ve adisyonu rozeti ve aşamasıyla çizilir */
+const PLATFORM_PAKETI = { type: 'paket', platform: 'trendyol', platformCode: 'K7PM', deliveryStatus: 'hazir', deliveryName: 'Mert Kaya', deliveryAddress: 'Örnek Mahallesi Deneme Caddesi No 4 Daire 12' };
+const reddedilenKartlar = state('/siparisler', 'reddedilen-asama', async (page) => {
+  await page.route('**/api/orders?status=acik*', async (route) => {
+    const res = await route.fetch();
+    const list = await res.json();
+    await route.fulfill({ response: res, json: [{ ...list.find((o) => o.type === 'tezgah'), id: 'reddedilen', no: 12, ...PLATFORM_PAKETI }, ...list] });
+  });
+  await reddedilenAsama(page, 'reddedilen', 12);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: /^Paket ve gel-al/ }).click({ timeout: 8000 });
+  await page.getByRole('button', { name: /^Yeniden dene · / }).nth(1).waitFor({ timeout: 8000 });
+  reddiBirak(page);
+});
+const reddedilenAdisyon = state('@tz', 'reddedilen-asama', async (page) => {
+  const id = new URL(page.url()).pathname.split('/').pop();
+  await page.route(`**/api/orders/${id}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), ...PLATFORM_PAKETI } });
+  });
+  await reddedilenAsama(page, id, 12);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await settle(page);
+  // Telefonda adisyon ürünlerin altındaki sepette açılır
+  const sepet = page.locator('[data-action-bar] button').first();
+  if (await sepet.isVisible()) await sepet.click({ timeout: 5000 });
+  const button = page.getByRole('button', { name: /^Yeniden dene · / }).first();
+  await button.waitFor({ timeout: 8000 });
+  await button.scrollIntoViewIfNeeded();
+  reddiBirak(page);
+});
+const reddedilenYonetim = state('/yonetim/platformlar', 'reddedilen-asama', async (page) => {
+  await reddedilenAsama(page, 'reddedilen', 12);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const button = page.getByRole('button', { name: /^Yeniden dene · / }).first();
+  await button.waitFor({ timeout: 8000 });
+  await button.scrollIntoViewIfNeeded();
+  reddiBirak(page);
 });
 const baglantiPanelden = state('/yonetim/baglanti-bilgileri', 'panelden', async (page) => {
   await page.route('**/api/admin/baglanti', async (route) => {
@@ -780,6 +854,7 @@ const ROUTES = {
     }),
     pending,
     '/siparisler',
+    reddedilenKartlar,
     // Kapanan: arama, gün seçici; ilk adisyonun dökümü (varsa)
     state('/siparisler', 'kapanan', async (page) => {
       await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
@@ -997,6 +1072,7 @@ const ROUTES = {
     '/yonetim/platformlar',
     platformPanelDurumu,
     platformRestoranAcilisi,
+    reddedilenYonetim,
     '/yonetim/baglanti-bilgileri',
     baglantiPanelden,
     '/yonetim/ag',
@@ -1038,6 +1114,7 @@ const ROUTES = {
     // Bahçe: yuvarlak masalar
     state('/masalar', 'bahce', (page) => page.getByRole('tab', { name: /^Bahçe/ }).click({ timeout: 5000 })),
     '/siparisler',
+    reddedilenKartlar,
     state('/siparisler', 'kapanan', async (page) => {
       await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
       await page.getByRole('searchbox', { name: 'Kapanan adisyonlarda ara' }).waitFor({ timeout: 5000 });
@@ -1066,6 +1143,7 @@ const ROUTES = {
     '@tz',
     pending,
     sonEklenenler,
+    reddedilenAdisyon,
     '/cihaz',
     musteriEkraniAdi,
     // Kör kasada Borcu olanlar: toplam satırı yok
@@ -1209,7 +1287,7 @@ try {
       if (failures.length) exitCode = 1;
     }
     if (kosar('akis')) {
-      const results = await runFlows({ server, api, seed, browser });
+      const results = [...(await runFlows({ server, api, seed, browser })), ...(await runPaketAsama(browser))];
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Akışlar: ${results.length - failed}/${results.length} geçti`);
