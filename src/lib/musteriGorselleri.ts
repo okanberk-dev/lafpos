@@ -12,6 +12,25 @@ export class GorselHatasi extends Error {}
 
 const TURLER = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+/** Seçilen dosyayı açar (tür, sonra çözme); açılan görselle işi yapar, geçici adresi bırakır. Logo da bunu kullanır */
+export async function dosyayiAc<T>(file: File, metin: { tur: string; bozuk: string }, is: (img: HTMLImageElement) => Promise<T>): Promise<T> {
+  if (file.type ? !TURLER.has(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name)) throw new GorselHatasi(metin.tur);
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    try {
+      await img.decode();
+    } catch {
+      throw new GorselHatasi(metin.bozuk);
+    }
+    return await is(img);
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+
 function jpeg(img: HTMLImageElement, width: number, height: number, quality: number): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -26,18 +45,8 @@ function jpeg(img: HTMLImageElement, width: number, height: number, quality: num
 }
 
 /** Seçilen dosyayı ekrana uygun JPEG'e çevirir (uzun kenar ≤ 1920 px) ve base64 döner; olmazsa anlaşılır hata */
-export async function musteriGorseliHazirla(file: File): Promise<string> {
-  if (file.type ? !TURLER.has(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name)) throw new GorselHatasi(MUSTERI_GORSEL_METIN.tur);
-  const src = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = src;
-    try {
-      await img.decode();
-    } catch {
-      throw new GorselHatasi(MUSTERI_GORSEL_METIN.bozuk);
-    }
+export function musteriGorseliHazirla(file: File): Promise<string> {
+  return dosyayiAc(file, MUSTERI_GORSEL_METIN, async (img) => {
     const w0 = img.naturalWidth;
     const h0 = img.naturalHeight;
     if (Math.min(w0, h0) < MUSTERI_GORSEL_KISA_KENAR_MIN) throw new GorselHatasi(MUSTERI_GORSEL_METIN.kucuk);
@@ -51,9 +60,7 @@ export async function musteriGorseliHazirla(file: File): Promise<string> {
     }
     if (blob.size > MUSTERI_GORSEL_MAX_BAYT) throw new GorselHatasi(MUSTERI_GORSEL_METIN.buyuk);
     return base64Of(new Uint8Array(await blob.arrayBuffer()));
-  } finally {
-    URL.revokeObjectURL(src);
-  }
+  });
 }
 
 /**

@@ -20,12 +20,16 @@
  * 5. Kenya mağaza profiliyle aynı kurulum (0.97.0, K1 ve K4): panel işletme adı vermez, kasada ad yazılmaz; ad her ekranda
  *    şubenin adıdır. Kafenin adı, sloganı ve eski fiş üstü hiçbir ekranda, sekme başlığında, form alanında ve ipucunda yok.
  *
- * Görüntüler e2e/out/sitesiz-*.png.
+ * 6. İşletmenin yüklediği logo (0.133.0): yönetimden yüklenir, değişir, kaldırılır; her biçimde logo müşteri ekranının ve
+ *    çağrı ekranının her boyunda kutusunda durur, hiçbir yazıya değmez; bozuk görselde bugünkü çizim. Siteye bağlı kasada
+ *    logo kaldırılınca L'Af geri gelir.
+ *
+ * Görüntüler e2e/out/sitesiz-*.png ve e2e/out/logo-*.png.
  */
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { apiClient, freePort, openContext, ROOT, settle, startServer } from './lib.mjs';
+import { apiClient, freePort, openContext, ORNEK_LOGOLAR, ornekLogo, ROOT, settle, startServer } from './lib.mjs';
 import { loadMark, markProblems } from './uzaktan.mjs';
 
 /** Ş-E9: sitesiz kasada görünmeyecek sözler (sözcük başında; "Uygula" düğmesi "uygulama" değildir) */
@@ -201,6 +205,37 @@ async function markaTaramasi(browser, base, token, siteli) {
   return bulunan;
 }
 
+/** Sayfada çalışan ölçü: imzaya değen öğeler, karekoda ya da duyuruya giren yazı, kesilen `sec` öğesi */
+const ekranDenetimi = (sec) => {
+  const out = [];
+  const imza = document.querySelector('[data-asilpos-imza]');
+  const i = imza.getBoundingClientRect();
+  if (i.bottom > window.innerHeight + 1 || i.right > window.innerWidth + 1 || i.top < 0) out.push(`imza pencerenin dışında (${Math.round(i.top)}-${Math.round(i.bottom)})`);
+  for (const e of document.querySelectorAll('p, h1, h2, span, button, section, svg, li')) {
+    if (imza.contains(e) || e.closest('[aria-hidden="true"], #acilis') || !e.checkVisibility()) continue;
+    const r = e.getBoundingClientRect();
+    const [w, h] = [Math.min(r.right, i.right) - Math.max(r.left, i.left), Math.min(r.bottom, i.bottom) - Math.max(r.top, i.top)];
+    if (r.width && w > 1 && h > 1) out.push(`imzaya değen ${e.tagName} "${(e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
+  }
+  // Karşılama: yazının satırları karekod kartına ve duyuruya değmez, en büyük yazı mağazanın adı
+  const satirlar = (e) => {
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return [...r.getClientRects()];
+  };
+  const engeller = [...document.querySelectorAll('.d-kart')].map((e) => e.getBoundingClientRect()).concat([...document.querySelectorAll('.d-duyuru')].flatMap(satirlar));
+  for (const e of document.querySelectorAll('.d-selam, .d-ad, .d-alt')) {
+    for (const r of satirlar(e)) {
+      const y = Math.max(0, ...engeller.filter((k) => Math.min(r.right, k.right) - Math.max(r.left, k.left) > 1).map((k) => Math.min(r.bottom, k.bottom) - Math.max(r.top, k.top)));
+      if (y > 1) out.push(`"${e.textContent.slice(0, 30)}" karekoda ya da duyuruya ${Math.round(y)} px giriyor`);
+    }
+  }
+  const boyu = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
+  if (document.querySelector('.d-selam') && boyu('.d-selam') >= boyu('.d-ad')) out.push(`karşılama (${boyu('.d-selam')} px) mağazanın adından (${boyu('.d-ad')} px) küçük değil`);
+  const o = sec && document.querySelector(sec);
+  if (o && o.scrollWidth > o.clientWidth + 1) out.push(`"${o.textContent}" kesiliyor`);
+  return out;
+};
 /**
  * Köşe imzasının yeri (K3): sayfada görünen hiçbir yazı, kart ya da düğme imzanın kutusuna değmez, imza pencerenin içindedir;
  * `okunan` öğesinin yazısı kesilmez. Döner: bulunan sorunlar
@@ -216,41 +251,236 @@ async function imzaOlcumu(browser, base, yol, [width, height], okunan) {
     if (okunan) await page.locator(okunan).first().waitFor({ timeout: 8000 });
     // Beliren öğelerin geçişi biter
     await page.waitForTimeout(400);
-    const bulunan = await page.evaluate((sec) => {
-      const out = [];
-      const imza = document.querySelector('[data-asilpos-imza]');
-      const i = imza.getBoundingClientRect();
-      if (i.bottom > window.innerHeight + 1 || i.right > window.innerWidth + 1 || i.top < 0) out.push(`imza pencerenin dışında (${Math.round(i.top)}-${Math.round(i.bottom)})`);
-      for (const e of document.querySelectorAll('p, h1, h2, span, button, section, svg, li')) {
-        if (imza.contains(e) || e.closest('[aria-hidden="true"], #acilis') || !e.checkVisibility()) continue;
-        const r = e.getBoundingClientRect();
-        const [w, h] = [Math.min(r.right, i.right) - Math.max(r.left, i.left), Math.min(r.bottom, i.bottom) - Math.max(r.top, i.top)];
-        if (r.width && w > 1 && h > 1) out.push(`imzaya değen ${e.tagName} "${(e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
-      }
-      // Karşılama: yazının satırları karekod kartına ve duyuruya değmez, en büyük yazı mağazanın adı
-      const satirlar = (e) => {
-        const r = document.createRange();
-        r.selectNodeContents(e);
-        return [...r.getClientRects()];
-      };
-      const engeller = [...document.querySelectorAll('.d-kart')].map((e) => e.getBoundingClientRect()).concat([...document.querySelectorAll('.d-duyuru')].flatMap(satirlar));
-      for (const e of document.querySelectorAll('.d-selam, .d-ad, .d-alt')) {
-        for (const r of satirlar(e)) {
-          const y = Math.max(0, ...engeller.filter((k) => Math.min(r.right, k.right) - Math.max(r.left, k.left) > 1).map((k) => Math.min(r.bottom, k.bottom) - Math.max(r.top, k.top)));
-          if (y > 1) out.push(`"${e.textContent.slice(0, 30)}" karekoda ya da duyuruya ${Math.round(y)} px giriyor`);
-        }
-      }
-      const boyu = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
-      if (document.querySelector('.d-selam') && boyu('.d-selam') >= boyu('.d-ad')) out.push(`karşılama (${boyu('.d-selam')} px) mağazanın adından (${boyu('.d-ad')} px) küçük değil`);
-      const o = sec && document.querySelector(sec);
-      if (o && o.scrollWidth > o.clientWidth + 1) out.push(`"${o.textContent}" kesiliyor`);
-      return out;
-    }, okunan ?? null);
+    const bulunan = await page.evaluate(ekranDenetimi, okunan ?? null);
     await page.screenshot({ path: join(ROOT, `e2e/out/imza-${`${yol}-${width}x${height}`.replace(/\W+/g, '-').replace(/^-/, '')}.png`) });
     return [...bulunan, ...problems.filter((p) => p.startsWith('sayfa hatası'))].map((x) => `${yer}: ${x}`);
   } finally {
     await context.close();
   }
+}
+/**
+ * Sayfada çalışan ölçü (0.133.0): işletmenin yüklediği her logo inmiş, pencerenin içinde, oranı bozulmamış; hiçbir yazıya,
+ * karekod kartına ve köşe imzasına değmiyor. Döner: sorunlar ve logoların kutuları
+ */
+const logoDenetimi = () => {
+  const out = [];
+  const logolar = [...document.querySelectorAll('[data-isletme-logosu]')].filter((e) => e.checkVisibility());
+  const kutular = logolar.map((e) => {
+    const [r, img] = [e.getBoundingClientRect(), e.querySelector('img') ?? e];
+    const [i, ad] = [img.getBoundingClientRect(), `logo (${e.dataset.yer ?? 'kart'}) ${Math.round(r.width)}x${Math.round(r.height)}`];
+    if (!img.complete || !img.naturalWidth) out.push(`${ad} kırık`);
+    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${ad} pencerenin dışında`);
+    if (Math.abs(i.width / i.height / (img.naturalWidth / img.naturalHeight) - 1) > 0.04) out.push(`${ad} oranı bozuk (${(i.width / i.height).toFixed(2)}, dosyada ${(img.naturalWidth / img.naturalHeight).toFixed(2)})`);
+    // Yanında işletmenin adı yazan kareye yakın logo satırın boyundan (32-48 px) büyük olamaz: amblem daha küçük de tanınır
+    const oran = img.naturalWidth / img.naturalHeight;
+    const amblem = oran > 0.5 && oran < 1.25 && (e.dataset.yer === 'cagri' || e.nextElementSibling?.matches('[data-isletme-adi]'));
+    if (Math.max(i.width, i.height) < (amblem ? 24 : 40) || Math.min(i.width, i.height) < 12) out.push(`${ad} okunmayacak kadar küçük (${Math.round(i.width)}x${Math.round(i.height)})`);
+    const yazilar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const degenler = [...document.querySelectorAll('.d-kart, [data-asilpos-imza]')].map((k) => [k, [k.getBoundingClientRect()]]);
+    while (yazilar.nextNode()) {
+      const p = yazilar.currentNode.parentElement;
+      if (!yazilar.currentNode.textContent.trim() || !p?.checkVisibility() || p.closest('#acilis, script, style, .sr-only')) continue;
+      const a = document.createRange();
+      a.selectNodeContents(yazilar.currentNode);
+      degenler.push([p, [...a.getClientRects()]]);
+    }
+    for (const [k, rs] of degenler) for (const q of rs) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${ad} "${k.textContent.trim().slice(0, 24)}" yazısına değiyor`);
+    return { yer: e.dataset.yer ?? null, taban: e.dataset.taban ?? null, en: Math.round(i.width), boy: Math.round(i.height) };
+  });
+  return { out, kutular };
+};
+/** Zemininde okunmayan logonun tabanı: koyu logo (ya da amblemin altındaki koyu ad) gecede açık, beyazı açık temada koyu tabanda; öbürleri tabansız */
+const TABAN = { gece: { koyu: 'acik', amblemKoyu: 'acik' }, porselen: { beyaz: 'koyu', amblemBeyaz: 'koyu' } };
+/** Kareye yakın logolar: siparişte ve teşekkürde işletmenin adı yanında yazar */
+const ADLA = ['dolu', 'amblemKoyu', 'amblemBeyaz'];
+/** İşletmenin adının görünen en geniş yeri (px); ad yoksa 0 */
+const adEni = (page, sec) => page.evaluate((x) => Math.round(Math.max(0, ...[...document.querySelectorAll(x)].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().width))), sec);
+const LOGO_BOYLARI = [[1920, 1080], [1093, 614], [844, 390], [390, 844], [320, 568]];
+
+/**
+ * Bir kasada uydurma logoların hepsi: karşılama iki temada, sipariş gecede, teşekkür açık temada, her boyda (pencere
+ * boylanır, sayfa yenilenmez). `siteli`: kafenin düzeni (logo karşılamada iki yerde). Döner: bulunan sorunlar
+ */
+async function logoOlcumu(browser, base, api, siteli) {
+  const bulunan = [];
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', null);
+  try {
+    await page.goto(`${base}/musteri-ekrani?ekran=logo-bos`, { waitUntil: 'domcontentloaded' });
+    for (const logo of Object.keys(ORNEK_LOGOLAR)) {
+      await api.call('patron', 'PUT', '/admin/business-logo', { gorsel: (await ornekLogo(page, logo)).toString('base64') });
+      await api.call('kasa', 'PUT', '/display/logo-siparis', { kind: 'order', label: 'Sale 1234', lines: [{ name: 'Pillow', size: null, qty: 1, options: '', total: 100 }], discount: 0, service: 0, total: 100, paid: 0, due: 100 });
+      for (const [ekran, tema] of [['bos', 'gece'], ['bos', 'porselen'], ['siparis', 'gece'], ['tesekkur', 'porselen']]) {
+        if (ekran === 'tesekkur') await api.call('kasa', 'PUT', '/display/logo-tesekkur', { kind: 'thanks', total: 100, call: 'No 34' });
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${base}/musteri-ekrani?ekran=logo-${ekran}${tema === 'porselen' ? '&tema=acik' : ''}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        // Başlık satırına sığmayan dik logonun yerinde işletmenin adı durur
+        const satirda = ekran !== 'bos' && logo === 'dik';
+        await page.locator(satirda ? '[data-isletme-adi]' : '[data-isletme-logosu] img').first().waitFor({ timeout: 8000 });
+        for (const [width, height] of LOGO_BOYLARI) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(ekran === 'tesekkur' ? 120 : 200);
+          const { out, kutular } = await page.evaluate(logoDenetimi);
+          out.push(...(await page.evaluate(ekranDenetimi, ekran === 'siparis' ? '[data-siparis-no]' : null)));
+          // Telefonda siparişin başlığına uzun logo ve adıyla duran logo, en dar telefonda hiçbiri sığmaz
+          const beklenen = satirda || (ekran === 'siparis' && width < (logo === 'genis' || ADLA.includes(logo) ? 480 : 360)) ? 0 : ekran === 'bos' && siteli ? 2 : 1;
+          if (ekran !== 'bos' && (satirda || ADLA.includes(logo))) {
+            // En dar telefonda uzun ad bugün de bu kadar kısalır
+            const en = await adEni(page, '[data-isletme-adi]');
+            if (en < 32) out.push(`işletmenin adına ${en} px kaldı`);
+          }
+          // Kafede dik logo karşılamada yalnız ortada (sol üstte ad)
+          if (kutular.length !== (siteli && ekran === 'bos' && logo === 'dik' ? 1 : beklenen)) out.push(`${kutular.length} logo`);
+          for (const k of kutular) if (k.taban !== (TABAN[tema][logo] ?? null)) out.push(`logo (${k.yer}) tabanı ${k.taban}`);
+          bulunan.push(...out.map((x) => `${logo}, ${ekran}, ${tema}, ${width}x${height}: ${x}`));
+          await page.screenshot({ path: join(ROOT, `e2e/out/logo-${siteli ? 'siteli' : 'sitesiz'}-${logo}-${ekran}-${tema}-${width}x${height}.png`) });
+        }
+      }
+    }
+    bulunan.push(...problems.filter((p) => p.startsWith('sayfa hatası')));
+  } finally {
+    await context.close();
+  }
+  return bulunan;
+}
+/**
+ * Yönetim › Müşteri ekranı › İşletme logosu, dosya seçiciden: ret metinleri, yükleme, iki temada önizleme, açık duran
+ * müşteri ekranının logoyu yeniden yüklenmeden alması ve kaldırılınca noktalı A'ya dönmesi. Döner: bulunan sorunlar
+ */
+async function logoYonetimi(browser, base, token) {
+  const bulunan = [];
+  const yonetim = await openContext(browser, 'bilgisayar', token, { dil: 'tr' });
+  const ekran = await openContext(browser, 'bilgisayar', null);
+  try {
+    // Ekranın kendi sayacı: yenilenirse sıfırlanır
+    await ekran.page.goto(`${base}/musteri-ekrani?ekran=logo-canli`, { waitUntil: 'domcontentloaded' });
+    await settle(ekran.page);
+    await ekran.page.locator('.d-a').waitFor({ timeout: 8000 });
+    await ekran.page.evaluate(() => (window.acikKaldi = true));
+    const { page } = yonetim;
+    await page.goto(`${base}/yonetim/musteri-ekrani`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const dosya = page.locator('[data-logo-dosyasi]');
+    const sec = (name, mimeType, buffer) => dosya.setInputFiles({ name, mimeType, buffer });
+    await page.getByRole('button', { name: 'Logo yükle', exact: true }).waitFor({ timeout: 8000 });
+    await sec('logo.svg', 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200"/></svg>'));
+    await page.getByText('Logo JPEG, PNG ya da WebP olmalı; SVG yüklenemez').first().waitFor({ timeout: 5000 });
+    await sec('logo.png', 'image/png', Buffer.from('kırık'));
+    await page.getByText('Logo açılamadı; başka bir dosya deneyin').first().waitFor({ timeout: 5000 });
+    const minik = await page.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 90, height: 40 });
+      c.getContext('2d').fillRect(0, 0, 90, 40);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await sec('logo.png', 'image/png', Buffer.from(minik, 'base64'));
+    await page.getByText(/^Logo çok küçük: uzun kenarı en az 128/).first().waitFor({ timeout: 5000 });
+    const kimlik = async () => (await (await fetch(`${base}/api/public/display-config`)).json()).isletmeLogosu;
+    if (await kimlik()) bulunan.push('reddedilen dosya kasaya yazıldı');
+
+    await sec('logo.png', 'image/png', await ornekLogo(page, 'koyu'));
+    for (const [tema, taban] of [['gece', 'acik'], ['porselen', null]]) {
+      const img = page.locator(`[data-logo-onizleme="${tema}"] [data-isletme-logosu]`);
+      await img.waitFor({ timeout: 10_000 });
+      if ((await img.getAttribute('data-taban')) !== taban) bulunan.push(`önizleme ${tema}: taban ${await img.getAttribute('data-taban')}`);
+    }
+    const id = await kimlik();
+    const res = await fetch(`${base}/api/public/display-image/${id}`);
+    const veri = Buffer.from(await res.arrayBuffer());
+    // PNG'nin renk türü (IHDR'ın 10. baytı): 6, saydamlıklı renk
+    if (res.headers.get('content-type') !== 'image/png' || veri[25] !== 6) bulunan.push(`saydam logo saydam kalmadı (${res.headers.get('content-type')}, renk türü ${veri[25]})`);
+    // Ekran ayarı yarım dakikada bir okur
+    await ekran.page.locator('[data-isletme-logosu] img').waitFor({ timeout: 40_000 });
+    if (await ekran.page.locator('.d-a').count()) bulunan.push("logo varken noktalı A duruyor");
+    if (!(await page.getByRole('switch', { name: /Asil Pos işareti/ }).isDisabled())) bulunan.push('logo varken işaret anahtarı açık');
+    await page.screenshot({ path: join(ROOT, 'e2e/out/logo-yonetim.png'), fullPage: true });
+    // Değiştirince yenisi inene dek eskisi durur: ne noktalı A ne boşluk bir an belirir
+    await ekran.page.evaluate(() => {
+      const ilk = document.querySelector('[data-isletme-logosu] img').src;
+      window.bosKaldi = 0;
+      window.degisti = false;
+      new MutationObserver(() => {
+        const img = document.querySelector('[data-isletme-logosu] img');
+        if (!img) window.bosKaldi++;
+        else if (img.src !== ilk) window.degisti = true;
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+    });
+    await page.getByRole('button', { name: 'Logoyu değiştir', exact: true }).waitFor({ timeout: 8000 });
+    await sec('logo.png', 'image/png', await ornekLogo(page, 'dolu'));
+    await ekran.page.waitForFunction(() => window.degisti, null, { timeout: 40_000 });
+    if (await ekran.page.evaluate(() => window.bosKaldi)) bulunan.push('logo değişirken ekranda logo bir an kalktı');
+    await page.getByRole('button', { name: 'Logoyu kaldır', exact: true }).click();
+    await page.getByRole('button', { name: 'Logo yükle', exact: true }).waitFor({ timeout: 8000 });
+    if (await kimlik()) bulunan.push('kaldırılan logo kasada');
+    await ekran.page.locator('.d-a').waitFor({ timeout: 40_000 });
+    if (await ekran.page.locator('[data-isletme-logosu]').count()) bulunan.push('kaldırılan logo ekranda');
+    if (!(await ekran.page.evaluate(() => window.acikKaldi))) bulunan.push('müşteri ekranı yeniden yüklendi');
+    bulunan.push(...[...yonetim.problems, ...ekran.problems].filter((p) => p.startsWith('sayfa hatası')));
+  } finally {
+    await yonetim.context.close();
+    await ekran.context.close();
+  }
+  return bulunan;
+}
+
+/**
+ * Çağrı ekranında yüklü logoların hepsi adın yanında (telefonda uzun logo, en dar telefonda hepsi yerini ada bırakır);
+ * bozuk ve inmeyen görselde L'Af, kırık görsel simgesi hiç yok. İnmeyen logo yarım dakika sonra yeniden istenir ve gelince çizilir
+ */
+async function logoCagri(browser, base, api) {
+  const bulunan = [];
+  const { context, page } = await openContext(browser, 'bilgisayar', null);
+  try {
+    for (const logo of Object.keys(ORNEK_LOGOLAR)) {
+      await api.call('patron', 'PUT', '/admin/business-logo', { gorsel: (await ornekLogo(page, logo)).toString('base64') });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${base}/cagri`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.locator('[data-isletme-logosu] img').first().waitFor({ timeout: 8000 });
+      for (const [width, height] of LOGO_BOYLARI) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(120);
+        const { out, kutular } = await page.evaluate(logoDenetimi);
+        if (kutular.length !== (width < (logo === 'genis' ? 480 : 360) ? 0 : 1)) out.push(`${kutular.length} logo`);
+        for (const k of kutular) if (k.taban !== (TABAN.gece[logo] ?? null)) out.push(`tabanı ${k.taban}`);
+        const en = await adEni(page, 'header h1');
+        if (en < 32) out.push(`işletmenin adına ${en} px kaldı`);
+        bulunan.push(...out.map((x) => `${logo}, /cagri, ${width}x${height}: ${x}`));
+        await page.screenshot({ path: join(ROOT, `e2e/out/logo-cagri-${logo}-${width}x${height}.png`) });
+      }
+    }
+  } finally {
+    await context.close();
+  }
+  for (const [ad, yanit] of [['logo', null], ['bozuk', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from('kırık') })], ['inmeyen', (r) => r.abort()]]) {
+    for (const yol of ['/cagri', '/musteri-ekrani?ekran=logo-bos']) {
+      const { context, page } = await openContext(browser, 'bilgisayar', null);
+      try {
+        if (yanit) await page.route('**/api/public/display-image/*', yanit);
+        await page.goto(base + yol, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        const LAF = 'svg[viewBox="0 0 1035.2 846"]';
+        await page.locator(yanit ? LAF : '[data-isletme-logosu] img').first().waitFor({ timeout: 8000 });
+        for (const [width, height] of LOGO_BOYLARI) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(150);
+          const { out, kutular } = await page.evaluate(logoDenetimi);
+          // En dar telefonda çağrı ekranının başlığında logo yok
+          const beklenen = yanit || (yol === '/cagri' && width < 360) ? 0 : 1;
+          if (yanit ? kutular.length || (await page.locator('img').count()) : Math.min(kutular.length, 1) !== beklenen) out.push(`${kutular.length} logo`);
+          if (!yanit && (await page.locator(LAF).filter({ visible: true }).count())) out.push("L'Af da duruyor");
+          bulunan.push(...out.map((x) => `${ad}, ${yol.split('?')[0]}, ${width}x${height}: ${x}`));
+          await page.screenshot({ path: join(ROOT, `e2e/out/logo-${ad}-${yol.replace(/\W+/g, '-').replace(/^-/, '')}-${width}x${height}.png`) });
+        }
+        if (ad === 'inmeyen' && yol !== '/cagri') {
+          await page.unroute('**/api/public/display-image/*');
+          await page.locator('[data-isletme-logosu] img').first().waitFor({ state: 'attached', timeout: 40_000 });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  return bulunan;
 }
 /** En uzun duyuru (90 karakter) ve imzanın sıkıştığı alçak ekranlar: küçük kasa bilgisayarı, yatay telefon */
 const UZUN_DUYURU = 'Yeni sezon ürünlerinde bu hafta sonuna kadar ikinci üründe yüzde elli indirim sizi bekliyor'.slice(0, 90);
@@ -465,6 +695,16 @@ export async function runSitesiz(browser) {
       for (const boy of [[1093, 614], [1280, 800], [390, 844]]) bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/', boy)));
       if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
     });
+    await step('Kenya mağazası, işletme logosu: Yönetim › Müşteri ekranı\'ndan yüklenir (saydam PNG saydam kalır), iki temada önizlenir, SVG ve küçük dosya anlaşılır metinle reddedilir; ekran yeniden açılmadan logoyu alır, kaldırılınca noktalı A\'ya döner', async () => {
+      const bulunan = await logoYonetimi(browser, magaza.base, api.tokens.patron);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
+    await step('Kenya mağazası, işletme logosu: geniş, dik, küçük, koyu, beyaz, zemini dolu ve amblemli logo müşteri ekranının her durumunda ve boyunda kutusunda; uzun ada, karekoda ve köşe imzasına değmez', async () => {
+      const { customerDisplay } = await api.call('patron', 'GET', '/admin/settings');
+      await api.call('patron', 'PUT', '/admin/settings', { businessName: UZUN_AD, customerDisplay: { ...customerDisplay, ...KAREKODLU, theme: 'gece' } });
+      const bulunan = await logoOlcumu(browser, magaza.base, api, false);
+      if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
+    });
   } catch (e) {
     results.push({ name: 'Kenya mağazası açılmadı', ok: false, error: String(e?.message ?? e).split('\n')[0] });
   } finally {
@@ -502,6 +742,18 @@ export async function runSitesiz(browser) {
         for (const ekran of ['olcu-masa', 'olcu-bos']) bulunan.push(...(await imzaOlcumu(browser, siteli.base, `/musteri-ekrani?ekran=${ekran}`, boy)));
       }
       if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
+    await step("siteli kasa, işletme logosu: müşteri ekranında ve çağrı ekranında L'Af'ın yerine geçer, kutusunda kalır; bozuk görselde ve kaldırılınca L'Af geri gelir", async () => {
+      const api = apiClient(siteli.base);
+      await api.loginAll();
+      const { customerDisplay } = await api.call('patron', 'GET', '/admin/settings');
+      await api.call('patron', 'PUT', '/admin/settings', { customerDisplay: { ...customerDisplay, ...KAREKODLU, theme: 'gece' } });
+      const bulunan = await logoOlcumu(browser, siteli.base, api, true);
+      bulunan.push(...(await logoCagri(browser, siteli.base, api)));
+      await api.call('patron', 'PUT', '/admin/business-logo', { gorsel: null });
+      bulunan.push(...(await markaTaramasi(browser, siteli.base, api.tokens.patron, true)));
+      await api.call('patron', 'PUT', '/admin/settings', { customerDisplay });
+      if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
     });
     await step('siteli kasa: Online sekmesi, Masa planı\'nda QR üretimi ve laffogato.net/masa adresi, Entegrasyon\'un site kartları, Genel bakış\'ın site satırları görünür', async () => {
       const api = apiClient(siteli.base);

@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { cevir, type Dil, dilEtiketi, VARSAYILAN_DIL } from '@shared/dil';
 import { tl, tlParcala } from '@shared/money';
+import { LOGO_ZEMINLERI, satirdaAdla, satiraSigar } from '@shared/isletme-logosu';
 import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
@@ -9,8 +10,10 @@ import { gorunenAltYazi, KAFE_SLOGANI, MAGAZA_TESEKKURU } from '@shared/musteri-
 import { LafMark } from '@/components/LafMark';
 import { AsilPosKarsilama } from './AsilPosKarsilama';
 import { KoseImzasi } from './KoseImzasi';
+import { type LogoYeri, YuklenenLogo } from './YuklenenLogo';
 import { QrCode } from '@/components/QrCode';
 import { cn } from '@/lib/cn';
+import type { LogoDurumu } from '@/lib/isletmeLogosu';
 
 /**
  * Sunucunun varsayılanıyla aynı (server/lib/settings.ts): ayar gelmeden ya da eski sunucuda ekran yine çizilir. Boş bırakılan
@@ -117,6 +120,9 @@ const PALETTE: Record<CustomerDisplayTheme, Record<string, string>> = {
   },
 };
 
+/** Siparişin başlık satırı kartın üstünde: açık temada beyaz, gecede bir ton açık, ev yeşilinde zemine yakın */
+const SATIR_ZEMINLERI: Record<CustomerDisplayTheme, readonly string[]> = { gece: ['#0d1012'], porselen: ['#ffffff'], yesil: LOGO_ZEMINLERI.yesil };
+
 /** Boştaki duyurular 6 sn'de bir döner (hareket azaltmada yalnız metin değişir) */
 function useRotation(count: number, ms = 6000) {
   const [i, setI] = useState(0);
@@ -158,6 +164,7 @@ export function CustomerDisplayView({
   className,
   dil = VARSAYILAN_DIL,
   logo = true,
+  yuklenenLogo = null,
   ayarBekliyor = false,
 }: {
   state: DisplayStateDTO;
@@ -174,6 +181,12 @@ export function CustomerDisplayView({
    * yurt dışı, franchise): AsilPOS karşılaması, satışta ve teşekkürde logo yerine işletmenin adı (M-K3)
    */
   logo?: boolean;
+  /**
+   * İşletmenin yüklediği logo (shared/isletme-logosu.ts; sayfada ve önizlemede `useIsletmeLogosu`). Her kasada aynı kural:
+   * varken L'Af'ın, karşılamadaki A'nın ve satıştaki adın yerine geçer; yokken ya da açılamadıysa çizim bugünkü. Sağ
+   * alttaki Asil Pos imzası değişmez
+   */
+  yuklenenLogo?: LogoDurumu;
   /** Ayar daha hiç gelmedi: sitesiz kasanın karşılamasında yazı yok, yalnız işaret ve ışık (kafenin çizimi değişmez) */
   ayarBekliyor?: boolean;
 }) {
@@ -205,14 +218,34 @@ export function CustomerDisplayView({
     if (overflows) el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [lineCount]);
 
-  const mark = (cls: string, adBicimi: string) =>
-    logo ? (
-      <LafMark className={cn('text-[var(--d-letters)]', cls)} bean="var(--d-bean)" title={businessName} />
-    ) : businessName.trim() ? (
+  // Yüklenen logo: kareye yakınsa yanında, satıra sığmıyorsa (çok dik, çok uzun) yerinde işletmenin adı. L'Af yalnız
+  // yüklenen logo yokken; logo inerken onun yeri boş kalır, eski logo bir an belirmez
+  const yuklu = yuklenenLogo === 'bekliyor' ? null : yuklenenLogo;
+  const laf = logo && !yuklenenLogo;
+  const yazilanAd = (adBicimi: string) =>
+    businessName.trim() ? (
       <span data-isletme-adi className={cn('truncate font-headline font-semibold tracking-[-0.02em] text-[var(--d-text)]', adBicimi)}>
         {businessName}
       </span>
     ) : null;
+  const mark = (cls: string, adBicimi: string, yer: Exclude<LogoYeri, 'orta' | 'cagri'>) => {
+    const oran = yuklu ? yuklu.en / yuklu.boy : 0;
+    if (yuklu && (yer === 'kafe' || satiraSigar(oran))) {
+      const ad = yer !== 'kafe' && satirdaAdla(oran) ? yazilanAd(adBicimi) : null;
+      const cizim = <YuklenenLogo logo={yuklu} yer={yer} zeminler={yer === 'satir' ? SATIR_ZEMINLERI[config.theme] : LOGO_ZEMINLERI[config.theme]} ad={ad ? '' : businessName} />;
+      // Başlık satırında ikisi satırın kendi öğeleridir (adın en çok eni satıra göre)
+      return ad ? (
+        <span className={yer === 'satir' ? 'contents' : 'flex min-w-0 items-center gap-3'}>
+          {cizim}
+          {ad}
+        </span>
+      ) : (
+        cizim
+      );
+    }
+    if (laf) return <LafMark className={cn('text-[var(--d-letters)]', cls)} bean="var(--d-bean)" title={businessName} />;
+    return logo && yuklenenLogo === 'bekliyor' ? <span aria-hidden="true" className={cn('block', cls)} /> : yazilanAd(adBicimi);
+  };
   const rule = <span aria-hidden="true" className="mx-auto block h-1.5 w-14 rounded-full" style={{ background: 'var(--d-rule)' }} />;
   const qrCard = qr ? (
     <div className="flex max-w-full items-center gap-4 rounded-3xl bg-white p-3 pr-5 text-[var(--d-qr-ink)] shadow-[var(--d-qr-shadow)]">
@@ -243,12 +276,12 @@ export function CustomerDisplayView({
         <div className="d-olcu d-seritli relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
           <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
             <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
-              {mark('h-7 shrink-0 @[100rem]:h-9', 'min-w-0 max-w-[40%] border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl')}
+              {mark('h-7 shrink-0 @[100rem]:h-9', 'min-w-0 max-w-[40%] border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl', 'satir')}
               {/* Dar ekranda uzun mağaza adı kısalır; başlık ve sipariş numarası okunur kalır (logolu kafede düzen aynı) */}
-              <h1 className={cn('font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl', !logo && 'shrink-0')}>{metin('musteriEkrani.siparisiniz')}</h1>
+              <h1 className={cn('font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl', !laf && 'shrink-0')}>{metin('musteriEkrani.siparisiniz')}</h1>
               <span className="flex-1" />
               {state.label && (
-                <span data-siparis-no="" className={cn('truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg', !logo && 'max-w-[40%] shrink-0')}>
+                <span data-siparis-no="" className={cn('truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg', !laf && 'max-w-[40%] shrink-0')}>
                   {state.label}
                 </span>
               )}
@@ -372,12 +405,13 @@ export function CustomerDisplayView({
           duyuruSirasi={shown}
           qr={qr ? { adres: qr, yazi: config.qrLabel, etiket: config.qrLabel || metin('musteriEkrani.karekod') } : null}
           isaret={config.welcomeMark !== false}
+          logo={yuklenenLogo}
         />
       ) : (
         <div className={cn('relative flex h-full flex-col', state.kind === 'thanks' && 'd-olcu d-seritli')}>
           <div className="flex items-center justify-between gap-4 px-6 pt-5 @3xl:px-10 @3xl:pt-8 [@container(height<36rem)]:px-6! [@container(height<36rem)]:pt-3!">
             {/* Sol üstte düz ad yerine L'Af logosu (sitenin logosu, depoda SVG; iki renk: harfler temanın yazısı, çekirdek vurgu) */}
-            {mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl [@container(height<36rem)]:text-lg!') ?? <span />}
+            {mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl [@container(height<36rem)]:text-lg!', 'ust') ?? <span />}
             {config.showClock && <span className="tabular font-headline text-xl font-semibold text-[var(--d-soft)] @3xl:text-2xl">{fmtTime(now)}</span>}
           </div>
           {/* Izgara öğesi içeriğin en geniş kelimesine göre büyümesin: uzun masa no telefonda taşmasın. Alçak kapta
@@ -405,7 +439,7 @@ export function CustomerDisplayView({
                 </>
               ) : (
                 <>
-                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!', '')}
+                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!', '', 'kafe')}
                   <h1 className="mt-8 font-headline text-[clamp(2.5rem,7cqw,5.25rem)] font-semibold leading-[1.02] tracking-[-0.045em] [@container(height<36rem)]:mt-4! [@container(height<36rem)]:text-[clamp(2.25rem,5cqw,3.5rem)]!">{welcome}</h1>
                   <div className="mt-5 [@container(height<36rem)]:mt-3!">{rule}</div>
                   {altYazi && (

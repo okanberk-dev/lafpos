@@ -379,6 +379,8 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
    * ekranı). Boşsa karşılama; eski sunucu göndermez
    */
   images?: string[];
+  /** İşletmenin yüklediği logonun kimliği (shared/isletme-logosu.ts), yalnız varken; adresi görsellerinki gibi */
+  isletmeLogosu?: string;
   /**
    * Şube profilinin para alanları (KP-5a; shared/money.ts `ParaProfili`): ekran açılış verisini almaz, para biçimini
    * buradan kurar (src/lib/para.ts). Yalnız Türk lirasından farklıysa; yoksa Türk lirası
@@ -432,6 +434,11 @@ export interface BootstrapDTO {
    * bundan yazar (yeni istek yok). Geçmişi olmayan dükkânda ve eski sunucuda alan yok
    */
   history?: HistoryBoot;
+  /**
+   * İşletmenin yüklediği logonun kimliği (shared/isletme-logosu.ts; Yönetim › Müşteri ekranı): fotoğrafsız ürün kartının yer
+   * tutucusu. Yalnız logo varken; AsilPOS Uzaktan'ın özetinde yok
+   */
+  isletmeLogosu?: string;
   /**
    * Şube profili (KP-4; docs/03-ENTEGRASYON.md §4i): ülke, iş türü, para birimi, dil, vergi kodları ve açık özellikler.
    * Yalnız uygulanan profil varsayılan (Türkiye kafesi) değilse; yoksa alan yok ve kasa bugünkü gibi
@@ -1222,6 +1229,8 @@ export interface PickupEntryDTO {
 export interface PickupBoardDTO {
   /** Şubenin dili, yalnız Türkçe değilse (müşteri ekranının ayarı gibi): ekran cihazın seçimine değil buna bakar */
   dil?: string;
+  /** İşletmenin yüklediği logonun kimliği (shared/isletme-logosu.ts), yalnız varken */
+  isletmeLogosu?: string;
   preparing: PickupEntryDTO[];
   /** En yeni üstte; hazır olduktan 10 dakika sonra ya da teslim edilince düşer */
   ready: (PickupEntryDTO & { readyAt: number })[];

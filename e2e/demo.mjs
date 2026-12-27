@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
-import { overflowReport, ROOT, settle, smallTargets, VIEWPORTS } from './lib.mjs';
+import { ornekLogo, overflowReport, ROOT, settle, smallTargets, VIEWPORTS } from './lib.mjs';
 
 const WEB = join(ROOT, 'dist/web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -219,6 +219,31 @@ export async function runDemo(browser) {
           await page.getByText('İndirim uygulandı').waitFor({ timeout: 8000 });
           const after = await api(page, 'GET', `/orders/${o.id}`);
           assert(after.totals.orderDiscount > 0, 'indirim uygulanmadı');
+        },
+      ],
+      [
+        "Demo: işletme logosu Yönetim'den yüklenir, müşteri ekranında görünür, kaldırılınca bugünkü karşılamaya döner",
+        async (page) => {
+          const git = async (yol) => {
+            await page.evaluate((to) => {
+              history.pushState(null, '', to);
+              dispatchEvent(new PopStateEvent('popstate'));
+            }, `/demo${yol}`);
+            await settle(page);
+          };
+          await git('/yonetim/musteri-ekrani');
+          await page.getByRole('button', { name: 'Logo yükle', exact: true }).waitFor({ timeout: 8000 });
+          await page.locator('[data-logo-dosyasi]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await ornekLogo(page, 'genis') });
+          await page.locator('[data-logo-onizleme="gece"] [data-isletme-logosu] img').waitFor({ timeout: 10_000 });
+          await git('/musteri-ekrani');
+          await page.locator('[data-isletme-logosu] img').first().waitFor({ timeout: 8000 });
+          await page.screenshot({ path: join(ROOT, 'e2e/out/demo-logo.png') });
+          await git('/yonetim/musteri-ekrani');
+          await page.getByRole('button', { name: 'Logoyu kaldır', exact: true }).click();
+          await page.getByRole('button', { name: 'Logo yükle', exact: true }).waitFor({ timeout: 8000 });
+          await git('/musteri-ekrani');
+          await page.locator('[data-asilpos-imza]').waitFor({ timeout: 8000 });
+          assert((await page.locator('[data-isletme-logosu]').count()) === 0, 'kaldırılan logo duruyor');
         },
       ],
       [

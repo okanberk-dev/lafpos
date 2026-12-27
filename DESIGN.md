@@ -513,7 +513,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     kendi ekranları da aynı kuralı izler (M-K3): rayda, telefonun üst şeridinde, yönetimde ve Yardım'da `MarkaKarosu`,
     girişte sayfanın kimliği (`src/lib/kimlik.ts`): sitesiz kasada L'Af karosunun yerinde AsilPOS karosu. Müşteri ekranı
     boşta AsilPOS karşılamasını çizer (aşağıda "Müşteriye dönük ekranlar"), satışta ve teşekkürde logo yerine işletmenin
-    adını yazar; L'Affogato'nun sloganı siteye bağlı olmayan hiçbir kasada görünmez. Çağrı ekranının karosu da bu kasalarda
+    adını yazar (işletme logosunu yüklediyse hepsinde o durur); L'Affogato'nun sloganı siteye bağlı olmayan hiçbir kasada görünmez. Çağrı ekranının karosu da bu kasalarda
     AsilPOS'unki (0.97.0). Girişin sağ alt köşesinde müşteri ekranındaki köşe imzası durur (`KoseImzasi`); siteye bağlı
     kasanın girişi değişmez. **Kendi adı olmayan mağaza kafenin adını taşımaz** (`tests/magaza-adi.test.ts`)
   - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
@@ -565,7 +565,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   ödeme, ciro dışı kapanış ve ödeme iptali kapalı; durum ve "Sepeti iptal et" en üstte. Sonuç ekranında para üstü en
   üstte, mürekkep kenarlı nötr kutuda.
 - **Adisyon** (4 Kasım 2026 yenilemesi): iki kart, ürünler | hesap. Ürünlerde üstte arama ("/" ile), geniş ekranda
-  solda kategorilerin alt menü kartı (sayılarıyla), darda aynı sekmeler şeritte; kartta sitedeki görsel ya da (fotoğrafsızda) kategori tonunda sahnede işletmenin soluk logosu (`IsletmeLogosu`; sitesizde baş
+  solda kategorilerin alt menü kartı (sayılarıyla), darda aynı sekmeler şeritte; kartta sitedeki görsel ya da (fotoğrafsızda) kategori tonunda sahnede işletmenin soluk logosu (`IsletmeLogosu`; yüklediği logo, koyu temada daha az soluk; yoksa L'Af; sitesizde baş
   harf; görseller açıkken bütün kartlar aynı görsel alanlı, boy değişmez), ad, fiyat, iki boylu üründe boy düğmeleri, tükendi soluk ve rozetli. Hesap bir bakışta okunur:
   - **Başlık:** masa adı (22/700) ve numara; künye (kişi, garson, açılış saati ve süresi, müşteri, not); durum
     çipleri (Kapandı, İptal, Birleşti; Hesap yazdırıldı sarı, Kısmen ödendi fuşya, "3 kişiye bölündü", "2 ürün
@@ -639,11 +639,27 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     Müşteri ekranı'ndan tema (gece ve porselen uygulamanın iki temasının değerlerinde, ev yeşili kafenin kendi rengi; §0
     "Renk sistemi"), karşılama başlığı ve alt satırı, teşekkür başlığı, en çok 6
     duyuru, karekod adresi ve yazısı, saat ve seçenekler; sağda gerçek ekranın canlı önizlemesi (aynı bileşen,
-    `CustomerDisplayView`). Ayar sunucuda (`customerDisplay`), ekran oturumsuz okur (`GET /api/public/display-config`,
+    `CustomerDisplayView`). **İşletmenin yüklediği logo** (0.133.0; `shared/isletme-logosu.ts`, `YuklenenLogo`): her kasada
+    tek kural, yüklenen logo ya da bugünkü çizim. AsilPOS karşılamasında A'nın yerinde durur (ışık logonun üstünde biter,
+    zemin noktaları arkasında silinir; "Karşılamada Asil Pos işareti" kapalıyken de), kafede L'Af'ın yerinde (ortada ve sol
+    üstte); siparişin başlığında ve teşekkürün sol üstünde logo ya da adın yerinde. Köşe imzası değişmez; ekran görseli
+    varken boşta görsel çizilir. Logo kutusuna oranı bozulmadan sığar, kendi pikselinin iki katından çok büyümez
+    (1280×720'de ortada 122 px, başlıkta 36-44 px; ölçüler `.logo-yeri`). Siparişte ve teşekkürde kareye yakın (eni boyunun
+    iki katından az) logonun yanında işletmenin adı da yazar: logonun içindeki ad o boyda okunmaz. Dikliği 1:2'den, uzunluğu
+    12:1'den çok olan logo başlık satırına hiç girmez, yerinde yalnız ad durur; karşılamada yine logo. 480 px'ten dar ekranda
+    siparişin başlığında 4:1'den uzun logo ve adıyla duran logo (ad kalır), 360 px'ten darda hiçbiri çizilmez. Zeminde
+    okunmayan logonun altına beyaz ya da mürekkep taban konur (`logoTabani`; koyu logo gecede, beyaz logo açık temada): bakılan
+    logonun parçalarıdır, renkli amblemin altındaki küçük koyu ad okunmuyorsa taban gelir; taban başka bir parçayı yutacaksa
+    ve kendi zemini olan logoda konmaz. Müşteri ekranında logo inmeden bugünkü logo belirmez, yeri boş kalır (sitesiz kasanın
+    siparişinde ad durur); bozuk ya da inmeyen logoda bugünkü çizim durur, kırık görsel simgesi hiç çıkmaz
+    (`e2e/sitesiz.mjs` her boyda ölçer). Kartta iki küçük önizleme (açık ve gece), "Logoyu değiştir"
+    ve "Logoyu kaldır"; hemen kaydedilir. Ayar sunucuda (`customerDisplay`), ekran oturumsuz okur (`GET /api/public/display-config`,
     yarım dakikada bir; son görünüm cihazda saklanır). Siteye bağlı olmayan kasada ayrıca "AsilPOS karşılamasına dön"
     (başlık, alt satır, teşekkür ve tema şubenin dilindeki ilk hâline; taslağa yazar, görselleri silmez) ve "Karşılamada
     Asil Pos işareti" (kapalıyken yalnız ortadaki A gider; alan yalnız kapalıyken yazılır). `?tema=acik` porselen açar (eski kurulum adresleri).
   - **Çağrı ekranı** `/cagri`: Hazırlanıyor ve büyük numaralı Hazır; platformun gel-al siparişinde platformun kodu ve adı.
+    Başlıkta işletmenin adının solunda yüklediği logo (48 px boyda), yoksa bugünkü karo. Sayfa açılırken karo bir an görünür,
+    logo inince yerine geçer. 480 px'ten dar ekranda 4:1'den uzun logo, 360 px'ten darda hiçbiri çizilmez: ad kalır.
   İkisi de ilk karesinden koyu açılır (gece loş salonda en parlak yüzey olmasın).
 - **Grafik** (pano): tek seri; sütunlar gri bağlam, tek vurgulu sütun turuncu (en yüksek değer ya da sayfanın seçtiği;
   değer hapı turuncu, yazısı mürekkep; üzerine gelinen sütun vurguyu alır), sütun en çok 36 px, üst

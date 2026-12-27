@@ -270,8 +270,8 @@ Son güncelleme: 27 Aralık 2026 (0.133.0'a kadar her şey ana dalda, #474; 0.13
 - **Marina'daki 16 yerel Kenya kopyası satışta kalır (sahip, 14 Aralık 2026):** bilerek satılıyor; satıştan kaldırılmaz,
   ikiz temizliğinde de dokunulmaz.
 - **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez
-  penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4;
-  duvar kâğıdında işaretin köşede mi ortada mı duracağı da ona bağlı).
+  penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); duvar kâğıdı taslağının onayı (§4 "İşletmeye
+  özel logo alanı"; işaretin köşede mi ortada mı duracağı da ona bağlı).
   Kenya'ya özgü olanlar aşağıda, Kenya bölümünün "Hâlâ sahipte"sinde.
 - **Eşik (sahip; lafmaliyet `KALANLAR.md` §0 ve §2, ölçüleriyle):** beş saatlik sayaç %95'e gelmeden koşan iş durdurulur;
   haftalık sayaçta %92–93'te yeni iş başlatılmaz, zincirin ucunda tam CI koşulur ve toplu birleştirme yapılır; yarım iş
@@ -662,17 +662,24 @@ PAVO_SERIAL=<cihazın seri numarası>
   bildirilmez; yerel ürünler her gün sonunda listeyle gider. Kasanın uyguladığı işaret panele yalnız bir sonraki menü
   isteğinde gider (ayrı istek atılmaz). Panele geçiş ve siteye dönüş 0.54.0'dan beri patron PIN'i ister (sunucuda
   denetlenir; "Panele geçişi dene" PIN istemez). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
-- **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
-  çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
-  logosu; logosuz işletmenin varsayılanı yapıldı (0.97.0; sahip, 22 Aralık 2026): müşteri ekranında işletmenin adıyla
-  AsilPOS karşılaması ve her durumda kalıcı köşe imzası, çağrı ekranında AsilPOS karosu (DESIGN.md "Müşteriye dönük
-  ekranlar"). Logo yükleme gelince mağazanın logosu karşılamada ortadaki noktalı A'nın yerine geçer, köşe imzası kalır.
-  Karşılama başlığı, alt satır ve karekod yazısı yine
-  düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
-  yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
-  gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
-  kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
-  bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
+- **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026). **Yazıldı (0.133.0; göç yok, dal `isletme-logosu`):** Yönetim ›
+  Müşteri ekranı › İşletme logosu: yükleme, açık ve gece temasında önizleme, değiştirme, kaldırma (JPEG, PNG, WebP; SVG
+  reddedilir). Tek kural her kasada aynı: yüklenen logo, yoksa bugünkü çizim. Yerleri: müşteri ekranı (karşılamada
+  ortadaki noktalı A'nın, siparişte ve teşekkürde adın yerine; kareye yakın logoda ad yanında kalır), çağrı ekranı
+  (mağazada yok) ve fotoğrafsız ürün kartı (`IsletmeLogosu`; görselli kart yalnız siteye bağlı kasada). Siteye bağlı iki
+  kafede yüklenen logo aynı yerlerde L'Af'ın yerine geçer, kaldırınca L'Af geri gelir; logo yüklenmedikçe ekranları ve
+  yanıtları bayt bayt aynı. Logosuz işletmenin varsayılanı 0.97.0'daki AsilPOS karşılaması (sahip, 22 Aralık 2026). Köşe
+  imzası kalır; fişe, etikete, raya, açılış ekranına ve uygulama simgesine girmez. `sync_state`'te durur (`isletme.logo`,
+  `isletme.logo.veri`), yedekle gider, AsilPOS Uzaktan'a gitmez; önceki sürüm bu kayıtları tanımaz. Ölçüler ve kural
+  DESIGN.md "Müşteriye dönük ekranlar", test `tests/isletme-logosu.test.ts` ve `e2e/sitesiz.mjs`.
+  - **Kaldı, sahibin onayı:** kasa bilgisayarının duvar kâğıdının ortasında işletmenin logosu. Taslak görsel gösterildi,
+    onayı alınmadı; o güne dek ortasındaki karo Asil Pos işaretidir (DK2, #410) ve yüklenen logo oraya gitmez. Duvar
+    kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos" yazısı
+    (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`).
+  - **Kaldı, sahibin denemesi:** gerçek müşteri monitöründe mağazanın kendi logosu (tarayıcıda uydurma logolarla ölçüldü):
+    karşılama, sipariş ve teşekkür iki temada, birkaç adımdan okunuyor mu; logo değişince ve kaldırılınca ekran yarım
+    dakika içinde yenileniyor mu; kasa kapanıp açılınca logo yerinde mi. İki kafe isterse orijinal yeşil-beyaz L'Af
+    logosunu yükler.
 - **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8) 0.88.0'da AsilPOS karosu, müşteri ekranında
   işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); 0.97.0'da kendi adı olmayan mağaza adını şubenin
   adından alır, kafenin adı ve sloganı hiçbir ekranında kalmaz (profili varsayılan franchise kafe adını korur); satış yapmış sitesiz kasanın site

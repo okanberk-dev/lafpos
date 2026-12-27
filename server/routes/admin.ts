@@ -13,6 +13,8 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { MUSTERI_GORSEL_MAX, MUSTERI_GORSEL_METIN } from '@shared/musteri-gorselleri';
 import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
+import { ISLETME_LOGOSU_METIN } from '@shared/isletme-logosu';
+import { isletmeLogosunuYaz, logoKayitli, logoyuCoz } from '../lib/isletme-logosu';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
@@ -1726,6 +1728,31 @@ adminRoutes.put(
     const ids = musteriGorselleriniYaz(input.gorseller);
     changed('settings', 'display_images', user.id, { action: 'settings.display_images', message: `${user.name} müşteri ekranının görsellerini değiştirdi (${ids.length} görsel)` });
     return c.json({ images: ids });
+  },
+);
+
+/**
+ * Yönetim › Müşteri ekranı › İşletme logosu (shared/isletme-logosu.ts): yeni logonun base64'ü (tarayıcıda küçültülmüş) ya
+ * da kaldırmak için null. Ekran görselleriyle aynı yetki ve denetim kaydı; logo ve kaydı tek işlemde. Aynı logo yeniden
+ * gelirse ya da kaldırılacak logo yoksa bir şey yazılmaz. Müşteri ekranı yeni logoyu yarım dakika içinde alır
+ */
+adminRoutes.put(
+  '/business-logo',
+  bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: ISLETME_LOGOSU_METIN.buyuk, code: 'too_large' }, 413) }),
+  async (c) => {
+    const user = c.get('user');
+    requirePermission(user, 'ayar.yonet');
+    const { gorsel } = await body(c, z.object({ gorsel: z.string().min(1).nullable() }));
+    const yeni = gorsel === null ? null : logoyuCoz(gorsel);
+    if (!logoKayitli(yeni)) {
+      const fx = new Effects();
+      tx((t) => {
+        isletmeLogosunuYaz(t, yeni);
+        fx.audit(t, { userId: user.id, action: 'settings.business_logo', message: yeni ? `${user.name} işletmenin logosunu yükledi` : `${user.name} işletmenin logosunu kaldırdı` });
+      });
+      fx.emit({ topic: 'settings', kind: 'business_logo', byUserId: user.id }).flush();
+    }
+    return c.json({ isletmeLogosu: yeni?.id ?? null });
   },
 );
 
