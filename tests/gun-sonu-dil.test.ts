@@ -291,7 +291,8 @@ describe('süreler ve saf metinler', () => {
 
 describe('açık adisyon adı ve elle kapatma nedeni', () => {
   it('Türkçede sunucunun adı ve nedeni olduğu gibi; İngilizcede tür ve neden İngilizce, veri olduğu gibi', async () => {
-    const { acikSatisEtiketi, elleNedeni } = await load('src/pages/cash/OpenChecks.tsx');
+    const { acikSatisEtiketi } = await load('src/lib/acik-satis.ts');
+    const { elleNedeni } = await load('src/pages/cash/OpenChecks.tsx');
     const o = (type: string, label: string) => ({ type, label });
     for (const [type, label] of [['masa', 'Masa 12'], ['tezgah', 'Tezgâh'], ['paket', 'Paket · Ayşe'], ['masa', 'Bahçe 3']]) {
       expect(acikSatisEtiketi(o(type, label), 'tr', false)).toBe(label);

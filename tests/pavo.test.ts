@@ -385,6 +385,37 @@ describe('akış (sahte cihaz)', () => {
     expect((await h.ok<OrderDTO>('kasa', 'GET', `/orders/${o.id}`)).status).toBe('acik');
   });
 
+  it.each(['sorgu', 'iptal'] as const)('"başarısız" okuma, cihazın boşta olduğu görülmeden satışı düşürmez; o sırada gelen ödeme son okumada görülür (%s)', async (yol) => {
+    const o = await newOrder(1);
+    device.nextSaleReply = { HasError: false, Message: 'Ödeme alınamadı', Data: null };
+    const r = await send(o);
+    const id = r.json.receipt.id;
+    const orderNo = pavoOrderNo(id);
+    const araclar = device.mediatorsData;
+    // Cihaz satışla meşgul: sorguyu hep aynı kodla reddeder, öbür istekler de reddedilir
+    const mesgul = { HasError: true, HasAbondon: false, ErrorCode: '9001', Message: 'Cihaz meşgul', Data: null };
+    device.saleResultReply = mesgul;
+    try {
+      // Ödeme araçları sorulduğunda müşteri ödemesini bitirmiştir: karar ondan önceki okumayla verilmez
+      Object.defineProperty(device, 'mediatorsData', {
+        configurable: true,
+        get() {
+          device.saleResultReply = null;
+          if (device.sales.get(orderNo)!.state === 'open') device.pay(orderNo, [{ type: 1, amount: o.total / 100 }], { invoiceNo: 'LAF2026000000047' });
+          return araclar;
+        },
+      });
+      if (yol === 'sorgu') expect((await refresh(id)).status).toBe('tamamlandi');
+      else expect((await h.call<{ code: string }>('kasa', 'POST', `/okc/receipts/${id}/cancel`, {})).json.code).toBe('okc_paid');
+    } finally {
+      Object.defineProperty(device, 'mediatorsData', { configurable: true, writable: true, enumerable: true, value: araclar });
+      device.saleResultReply = null;
+    }
+    const kapali = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`);
+    expect(kapali.status).toBe('kapali');
+    expect(kapali.payments.map((p) => p.amount)).toEqual([o.total]);
+  });
+
   it('sonuç sorgusunu cihaz eşleştirme bozuk diye reddederse (73) sepet iptal sayılmaz: bekler, mesaj eşleştirmeyi söyler; ödeme gelince işlenir', async () => {
     const o = await newOrder(1);
     device.nextSaleReply = { HasError: false, Message: 'Ödeme alınamadı', Data: null };

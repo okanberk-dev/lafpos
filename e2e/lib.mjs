@@ -184,12 +184,26 @@ export async function launchBrowser() {
 }
 
 /**
+ * Bağlam kapanırken yarıda kalan istek yakalayıcıları susar. Sayfa sunucuyu aralıksız yoklarken kapanan bağlam, yanıtı
+ * değiştiren yakalayıcıyı (`route.fetch`) işinin ortasında keser; o hatayı bekleyen kimse olmadığı için bütün koşu çökerdi.
+ * Kapanmadan önceki hatalar bugünkü gibi görünür
+ */
+export function sessizKapanan(context) {
+  const kapat = context.close.bind(context);
+  context.close = async (secenek) => {
+    await Promise.all([context, ...context.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined)));
+    return kapat(secenek);
+  };
+  return context;
+}
+
+/**
  * Rolün oturum jetonunu sayfa açılmadan yerleştirir; konsol ve ağ hatalarını toplar. `dil` verilirse cihazın dil seçimi
  * de yerleşir (`asilpos.pref.dil`, src/lib/dil.ts): seçimsiz cihaz şubenin dilinde açılır (KS04), Türkçe metinlerle yazılmış
  * denetimler İngilizce şubede `{ dil: 'tr' }` ile açar
  */
 export async function openContext(browser, viewport, token, { dil } = {}) {
-  const context = await browser.newContext({ ...SWEEP_VIEWPORTS[viewport], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' });
+  const context = sessizKapanan(await browser.newContext({ ...SWEEP_VIEWPORTS[viewport], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' }));
   if (token) await context.addInitScript((t) => localStorage.setItem('asilpos.token', t), token);
   if (dil) await context.addInitScript((d) => localStorage.setItem('asilpos.pref.dil', JSON.stringify(d)), dil);
   const page = await context.newPage();

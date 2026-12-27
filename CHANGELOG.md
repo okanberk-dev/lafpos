@@ -4,6 +4,23 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.135.0 (28 Aralık 2026)
+
+- Paket platformu bir aşamayı (Hazır, Yolda, Teslim edildi) kabul etmediğinde nedeni siparişin kartında ve adisyonunda
+  yazar; "Yeniden dene" ile kasadan yeniden gönderirsiniz. Platform kabul edince patronun uyarısı da kalkar.
+- Platforma o an ulaşılamazsa kasa kendiliğinden yeniden dener. Aynı siparişte iki deneme arası en az bir dakikadır.
+
+## 0.134.0 (27 Aralık 2026)
+
+- Modem Pavo cihazına yeni bir adres verirse kasa cihazı ağda kendisi bulur; yeniden eşleştirmeniz gerekmez, cihazda ödenmiş
+  hesabın sonucu da kendiliğinden gelir. O sırada gönderilemeyen hesap için kasiyer "kasa buldu, yeniden gönderin" yazısını
+  görür; satış kendiliğinden ikinci kez gitmez. Kasa hangisinin sizin cihazınız olduğundan emin olamazsa adresi değiştirmez,
+  bulduklarını Yönetim › Yazarkasa POS'ta gösterir.
+- Yönetim › Yazarkasa POS'ta "Cihazda sonucu beklenen hesaplar" var: cihazı bekleten hesabı numarasıyla görür, adisyonunu
+  açar ya da sepetini iptal edersiniz. Bekleyen hesap varken de cihazın yalnız adresini değiştirebilirsiniz.
+- Kart reddedildiğinde ya da bağlantı koptuğunda sepet, cihaz boşta olduğunu söyleyince kendiliğinden kapanır. Cihaz
+  söylemezse kasa satışı kendisi iptal saymaz; sepeti iptal etmek yetkili onayı ister. Kart böylece iki kez çekilmez.
+
 ## 0.133.0 (27 Aralık 2026)
 
 - Yönetim › Müşteri ekranı'nda "İşletme logosu" var: logonuzu yükler, açık ve gece temasında nasıl duracağını görür, değiştirir ya da

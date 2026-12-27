@@ -11,7 +11,7 @@ import { env } from './env';
 import { Effects } from './lib/effects';
 import { bus } from './lib/events';
 import { getSettings, getSyncState } from './lib/settings';
-import { autoEodExpected, deviceEndOfDay, recoverDeviceEod, resumePolling } from './okc/service';
+import { autoEodExpected, deviceEndOfDay, pavoYokla, recoverDeviceEod, resumePolling } from './okc/service';
 import { kablo } from './okc/token-kablo';
 import { syncTokenKablo } from './okc/token-kablo-servis';
 import { redeemInstallCode } from './sync/kurulum-kodu';
@@ -473,6 +473,8 @@ export function startJobs() {
   } catch (e) {
     console.error('[pavo] gün sonu kaydı', e);
   }
+  // Gün açıkken başlayan sunucu: Pavo adresinde mi (tek yoklama; değilse kasa cihazı ağda arar)
+  timers.push(setTimeout(() => void pavoYokla(), 5_000));
   // AsilPOS Uzaktan (Vercel): tanımlıysa canlı özet
   timers.push(...startCloudSync());
   timers.push(...startMerkez());
@@ -556,6 +558,8 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onMenuDayOpened();
   // Gün açıldı: Asil yönetim panelinin menüsü bir kez (kip `site` iken ya da panel bağlı değilken istek gitmez; hata atmaz)
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onPanelMenuDayOpened();
+  // Gün açıldı: Pavo adresinde mi (tek yoklama; modem gece yeni adres verdiyse ilk satıştan önce bulunur)
+  if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void pavoYokla();
   // Gün açıldı: ürünü kasada olmayan stok belgesi bekliyorsa liste bir kez (KP-16b; kafe kasasında ve bekleyen yokken istek yok)
   if (e.topic === 'cash' && e.kind === 'day.opened') stokBelgeTetik('gun');
   // Gün kapandı: mağaza kasasının stok özeti (KP-24) kuyruğa ve panele; deneme bitti: "Denemeyi bitir"in aynı işlemde

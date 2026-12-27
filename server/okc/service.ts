@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { allocate, tl } from '@shared/money';
 import { type OrderTotals, SERVICE_KDV_RATE } from '@shared/order-calc';
 import { fisDili } from '@shared/profil';
-import type { ZSummary } from '@shared/types';
+import type { OkcBekleyenDTO, ZSummary } from '@shared/types';
 import { db, schema, tx } from '../db/client';
 import { env } from '../env';
 import { type Actor, type AuthUser, need, needDirect, seesCashNumbers, toAuthUser } from '../lib/auth';
@@ -13,8 +14,10 @@ import { kasaProfili } from '../lib/profil';
 import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
 import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
+import { labelOf } from '../services/adisyon-adi';
 import { gunDegisimSayisi } from '../services/degisim';
 import { orderItems, orderPayments } from '../services/dto';
+import { tarayiciDemosu } from '../sync/acilis-kasa';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, assertNoUnpricedLine, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
 import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
@@ -32,7 +35,9 @@ import {
   type EodReading,
   pairPavo,
   pavo,
+  PavoAdresHatasi,
   type PavoEodSummary,
+  pavoGonderimi,
   pavoProvider,
   pavoTiming,
   readEod,
@@ -48,6 +53,7 @@ import { kablo, KabloError } from './token-kablo';
 import { pavoMediatorFor, tahsilatYolu, TOKEN_MEAL_OPERATORS, tokenOperatorFor } from '@shared/yemek-karti';
 import { externalMealPlanFor, mealPosPlanFor } from './yemek-harici';
 import { findPavo } from './pavo-bul';
+import { aramaDurumu, aramaSuruyor, aramayiBekle, aramayiSifirla, beklemeyiSifirla, pavoAra, sertifikasiBaska, usePavoTakipBagi } from './pavo-takip';
 import { fromTokenxSale, tokenx, tokenxProvider, webhookUrl } from './providers/tokenx';
 import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, pavoSerial } from './pavo';
 import { type TokenxBasket, TokenxError, type TokenxSale } from './tokenx';
@@ -77,6 +83,17 @@ usePavoStore({
 });
 // Cihazın adresi ve seri no'su yönetimden girildiyse o, yoksa ayarlar dosyası (PAVO_URL, PAVO_SERIAL)
 usePavoConfig(() => getSettings().pavoDevice);
+// Adresi değişen cihazı kasa kendisi bulur (pavo-takip.ts): ayar, denetim kaydı ve olay burada yazılır
+usePavoTakipBagi({
+  acik: () => !tarayiciDemosu() && getSettings().okcProvider === 'pavo',
+  sertifika: () => getSyncState<string>('pavo.cert'),
+  devral: devralinanAdres,
+  degisti: () => {
+    const fx = new Effects();
+    fx.emit({ topic: 'okc', kind: 'okc.arama' });
+    fx.flush();
+  },
+});
 // Pavo'da yemek kartına eşlenmiş ödeme araçları: cihazın yanıtındaki bu no'lar yemek kartı ödemesidir
 usePavoMealMediators(() => new Set(Object.keys(getSettings().okcPavoMediatorMethods).map(Number)));
 
@@ -102,7 +119,7 @@ export function okcStatus(user?: AuthUser) {
     auto: okcAutoOn(s),
     active: p ? { label: p.label, configured: p.configured(), capabilities: p.capabilities } : null,
     tokenx: tokenxProvider.status() as { configured: boolean; terminalId: string | null; branchId: string | null; webhookUrl: string | null; webhookSecret: boolean },
-    pavo: { ...pavoProvider.status(), eod: eod ? eodFor(user ?? null, eod) : null, mediators: getSyncState<{ id: number | null; name: string | null }[]>('pavo.mediators') ?? [] },
+    pavo: { ...pavoProvider.status(), arama: aramaDurumu(), eod: eod ? eodFor(user ?? null, eod) : null, mediators: getSyncState<{ id: number | null; name: string | null }[]>('pavo.mediators') ?? [] },
     tokenKablo: { ...tokenKabloProvider.status(), setup: getSyncState<unknown>('tokenkablo.kurulum'), held: s.okcProvider === 'tokenkablo' ? null : getSyncState<string>('tokenkablo.held') },
     /**
      * Cihaz dışında alınan yemek kartları (tahsilat yolu `harici`) ve bu kurulumda yazarkasaya nasıl gittikleri: fiş
@@ -146,6 +163,8 @@ export function receiptDTO(r: ReceiptRow) {
     provider: r.provider,
     mode: r.mode,
     status: r.status,
+    /** Bekleyen sepetin satışı cihaza henüz gitmedi (Pavo'ya bağlanılıyor ya da kasa cihazı ağda arıyor): cihazda ödeme yok */
+    gonderim: PENDING.includes(r.status as (typeof PENDING)[number]) ? pavoGonderimi(r.id) : null,
     amount: r.amount,
     items: r.items,
     zNo: r.zNo,
@@ -374,6 +393,9 @@ export async function sendOrderToDevice(
   const remaining = order.total - order.paid;
   if (built.amount > remaining) throw conflict(ileti('hata.yazarkasa.sepetAsiyor', { sepet: tl(built.amount), kalan: tl(remaining) }), 'okc_amount');
 
+  // Kasa cihazı ağda arıyor: sepet yazılmadan söylenir (birkaç saniye sürer, bitince olayla ekranlar yenilenir)
+  if (s.okcProvider === 'pavo' && aramaSuruyor()) throw conflict(ileti('hata.yazarkasa.araniyor'), 'okc_searching');
+
   const now = Date.now();
   db.insert(schema.fiscalReceipts)
     .values({
@@ -410,7 +432,9 @@ export async function sendOrderToDevice(
         .where(stillPending)
         .run().changes;
       if (changed) {
-        recordError(message);
+        // Adresi değişen cihaz bulunduysa hata geçmiştir; aranıyorsa "Son hata"ya asıl neden yazılır (kasiyere söylenen değil)
+        const kayit = e instanceof PavoAdresHatasi ? e.asil : message;
+        if (kayit) recordError(kayit);
         if (!uncertain) {
           // Cihaz ya da Token köprüsü yanıt vermedi, cihaz bağlı değil: kasiyere "POS cihazını kapatıp açın, sonra
           // Yeniden dene" (shared/pos-yonlendirme.ts). Öbür retler (sepeti almadı, KDV kısmı) olduğu gibi
@@ -420,6 +444,9 @@ export async function sendOrderToDevice(
         }
         unknown = message;
       }
+      // Gönderim sürerken sepet iptal sayıldı ve satış cihaza hiç gitmedi: "gönderildi" kaydı düşmez
+      const now = changed || uncertain ? null : loadReceipt(basketId);
+      if (now?.status === 'silindi') return receiptDTO(now);
     }
   }
   if (provider.poll) ensurePolling();
@@ -939,9 +966,28 @@ let polling = false;
 /** 8 saatten eski bekleyen sepet kendiliğinden sorgulanmaz (elle yenilenir); yalnız onlar kaldıysa döngü durur */
 const POLL_MAX_AGE_MS = 8 * 3600_000;
 
-/** Kendiliğinden sorgulanan sepetler: sorgulanabilir sağlayıcı, bekliyor, 8 saatten yeni */
-const polledNow = () =>
-  and(inArray(schema.fiscalReceipts.provider, [...POLLED]), inArray(schema.fiscalReceipts.status, [...PENDING]), gt(schema.fiscalReceipts.createdAt, Date.now() - POLL_MAX_AGE_MS));
+/** Pavo'nun adresi değişince eski sepetler de bu ana dek sorulur (`pavoSepetleriniSor`) */
+let pavoHepsiSon = 0;
+
+/** Kendiliğinden sorgulanan sepetler: sorgulanabilir sağlayıcı, bekliyor, 8 saatten yeni (adresi az önce değişen Pavo'da hepsi) */
+const polledNow = () => {
+  const now = Date.now();
+  const yeni = gt(schema.fiscalReceipts.createdAt, now - POLL_MAX_AGE_MS);
+  return and(
+    inArray(schema.fiscalReceipts.provider, [...POLLED]),
+    inArray(schema.fiscalReceipts.status, [...PENDING]),
+    now < pavoHepsiSon ? or(yeni, eq(schema.fiscalReceipts.provider, 'pavo')) : yeni,
+  );
+};
+
+/**
+ * Pavo'ya yeni adresinde ulaşılacak: sonucu beklenen sepetler hemen sorulur, sorgusu durmuş (8 saati geçmiş) olanlar da.
+ * 10 dakika: "başarısız" okumanın doğrulanması (15 sn) ve geç uyanan cihaz için yeter; sonra eski kural
+ */
+function pavoSepetleriniSor() {
+  pavoHepsiSon = Date.now() + 10 * 60_000;
+  resumePolling();
+}
 
 /** Bekleyen (sorgulanabilir) sepet varken 2,5 sn'de bir (liste modunda 10 sn) durum sorar; kalmayınca durur. */
 export function ensurePolling() {
@@ -960,7 +1006,9 @@ export function ensurePolling() {
       for (const r of pending) {
         const age = now - r.createdAt;
         if (r.mode === 'liste' && (now - r.updatedAt < 10_000 || age < 5_000)) continue;
-        await refreshReceipt(r.id).catch((e) => recordError(e instanceof Error ? e.message : String(e)));
+        const cihaz = r.provider === 'pavo' ? pavo() : null;
+        // Sorgu sürerken cihazın adresi değiştiyse hata eski adrese aittir: silinmiş "Son hata" geri gelmez
+        await refreshReceipt(r.id).catch((e) => void (r.provider === 'pavo' && pavo() !== cihaz ? null : recordError(e instanceof Error ? e.message : String(e))));
       }
     } finally {
       polling = false;
@@ -1053,12 +1101,39 @@ export function simulatorLock(actor: Actor, receiptId: string, locked: boolean) 
   setLock(receiptId, locked, locked ? 'SIMULATOR' : null);
 }
 
+/** "Bağlantıyı dene" aramanın bitmesini en çok bu kadar bekler; süre yetmezse ekran bitince kendiliğinden yenilenir */
+const DENEME_ARAMA_MS = 25_000;
+
+/**
+ * Cihaz `/Ping`'i reddetti ("seri no tutmuyor"): eski adresi mağazanın başka bir Pavo'su almış olabilir (iki cihazın
+ * sertifikası aynı olabilir). Kasa kendi cihazını arar; bulamazsa o adresin yanıtı olduğu gibi gösterilir
+ */
+async function reddedildiyseAra(out: unknown) {
+  if ((out as { ping?: { ok?: boolean } } | null)?.ping?.ok !== false) return out;
+  return (await aramayiBekle(pavoAra(true), DENEME_ARAMA_MS)) === 'bulundu' ? pavoProvider.test!() : out;
+}
+
+/**
+ * Bağlantı denemesi cihaza ulaşamadı: kasa cihazı hemen arar (bekleme süresine bakmadan), bulursa deneme yeni adreste
+ * yinelenir (yalnız `/Ping` ve ödeme araçları; satış değil)
+ */
+async function arayipDene(neden: PavoError) {
+  const sonuc = await aramayiBekle(pavoAra(true), DENEME_ARAMA_MS);
+  if (sonuc === 'bulundu' || sonuc === 'ayni') return pavoProvider.test!().catch(deviceError);
+  if (sonuc === 'suruyor') throw new HttpError(502, ileti('hata.yazarkasa.araniyorSuruyor'), 'pavo_device');
+  if (sonuc === 'secim') throw new HttpError(502, ileti('hata.yazarkasa.adresSec', { neden: neden.message }), 'pavo_device');
+  return deviceError(neden);
+}
+
 /** Seçili cihaz bağlantısını dener (Token'da terminal, kısımlar ve önerilen KDV → kısım eşlemesi) */
 export async function testProvider() {
   const provider = providerFor(getSettings().okcProvider);
   if (!provider?.test) throw conflict(ileti('hata.yazarkasa.denemeYok'), 'okc_no_test');
   if (!provider.configured()) throw conflict(ileti('hata.metin', { neden: provider.notConfigured }), 'okc_not_configured');
-  const out = await provider.test().catch(deviceError);
+  const out = await provider
+    .test()
+    .then((o) => (provider.id === 'pavo' ? reddedildiyseAra(o) : o))
+    .catch((e: unknown) => (provider.id === 'pavo' && e instanceof PavoError && e.ulasmadi ? arayipDene(e) : deviceError(e)));
   // Token bulut: okunan kısımlar saklanır (yönetimin kısım listesi ve satıştaki onarım bunları bilir)
   const sections = (out as { sections?: unknown } | null)?.sections;
   if (provider.id === 'tokenx' && Array.isArray(sections)) rememberCloudSections(sections);
@@ -1089,11 +1164,40 @@ export async function pairDevice(actor: Actor) {
   return out;
 }
 
+type PavoBilgisi = { url: string; serial: string };
+const pavoBilgisi = () => pavoProvider.status() as { url: string | null; serial: string | null };
+
+/**
+ * Adresi değişen aynı cihaz mı: seri no aynı, iki adres de HTTPS ve eşleştirmede sertifikası saklanmış. O zaman eşleştirme
+ * kalır: her istekten önce yeni adresteki sertifika saklananla karşılaştırılır, tutmazsa gövde gitmez (pavo.ts `post`). HTTP'de
+ * ve sertifikasız eşleşmede karşıdakinin aynı cihaz olduğu denetlenemez: eskisi gibi yeniden eşleştirilir
+ */
+function ayniCihaz(once: { url: string | null; serial: string | null }, yeni: PavoBilgisi): boolean {
+  return once.serial === yeni.serial && !!once.url?.startsWith('https:') && yeni.url.startsWith('https:') && !!getSyncState<string>('pavo.cert');
+}
+
+/** Cihazın bilgilerini yazar (ayar, eşleştirme, denetim kaydı tek işlemde), istemciyi yeni adrese kurar */
+function pavoBilgisiniYaz(yeni: PavoBilgisi, opts: { userId: string | null; sifirla: boolean; hatayiSil: boolean; denetim: string; olay: { kind: string; message: string } }) {
+  const fx = new Effects();
+  tx((t) => {
+    updateSettings({ pavoDevice: yeni }, t);
+    // Başka cihaz: sıra no ve sertifika izi onun değildir, eşleştirme yeniden yapılır
+    if (opts.sifirla) t.delete(schema.syncState).where(inArray(schema.syncState.key, ['pavo.sequence', 'pavo.cert'])).run();
+    if (opts.hatayiSil) clearError();
+    fx.audit(t, { userId: opts.userId, action: 'okc.pavo_device', message: opts.denetim });
+  });
+  fx.emit({ topic: 'okc', kind: opts.olay.kind, message: opts.olay.message, ...(opts.userId ? { byUserId: opts.userId } : {}) });
+  reconfigurePavo();
+  fx.flush();
+}
+
 /**
  * Pavo cihazının adresi ve seri numarası (Yönetim › Yazarkasa POS › Pavo). Adres "192.168.1.50" gibi de yazılır
- * (`pavoAddress`: şema yoksa https, port yoksa 4567). Adres ya da seri no değişince eşleştirme sıfırlanır (sıra no ve
- * sertifika izi): başka cihazın sertifikasına güvenilmez, yeniden "Eşleştir" gerekir. Cihazda süren satış ya da gün
- * sonu varken ve AsilPOS'ta cihaz sonucunu bekleyen sepet varken değişmez (sonuç eski cihazdan sorulur)
+ * (`pavoAddress`: şema yoksa https, port yoksa 4567). Aynı cihazın yalnız adresi değiştiyse (`ayniCihaz`) eşleştirme kalır,
+ * sonucu beklenen sepet varken de değişir ve sepetler yeni adreste sorulur. Başka seri no'da, HTTP'de ya da sertifikasız
+ * eşleşmede eşleştirme sıfırlanır (başka cihazın sertifikasına güvenilmez, yeniden "Eşleştir" gerekir) ve cihaz sonucunu
+ * bekleyen sepet varken değişmez (sonuç eski cihazdan sorulur; ileti hesabı söyler). Cihazda süren satış ya da gün sonu
+ * varken hiç değişmez; ulaşılamayan adrese giden istek cihazı en çok 10 sn meşgul gösterir (`pavoBaglanti`)
  */
 export function setPavoDevice(actor: Actor, input: { address: string; serial: string }) {
   const url = pavoAddress(input.address);
@@ -1102,33 +1206,104 @@ export function setPavoDevice(actor: Actor, input: { address: string; serial: st
   if (!serial) throw bad(ileti('hata.yazarkasa.seri'), 'pavo_serial');
   const c = pavo();
   if (c?.busyWith) throw conflict(ileti('hata.metin', { neden: busyMessage(c, 'bitince değiştirin') ?? 'Cihaz meşgul' }), 'okc_busy');
-  const before = pavoProvider.status() as { url: string | null; serial: string | null };
+  const before = pavoBilgisi();
   const changed = before.url !== url || before.serial !== serial;
-  if (changed) {
-    const waiting = db
-      .select({ id: schema.fiscalReceipts.id })
-      .from(schema.fiscalReceipts)
-      .where(and(eq(schema.fiscalReceipts.provider, 'pavo'), inArray(schema.fiscalReceipts.status, [...PENDING])))
-      .limit(1)
-      .all();
-    if (waiting.length) throw conflict(ileti('hata.yazarkasa.sonucBekleniyor'), 'okc_pending');
+  const korunur = changed && ayniCihaz(before, { url, serial });
+  // Aramada o adreste başka sertifika görüldüyse (cihaz sıfırlanmış olabilir) seçilen adres yeniden eşleştirme ister
+  const baska = (korunur || !changed) && sertifikasiBaska(url);
+  if (changed && !korunur) {
+    const waiting = bekleyenSepetler(['pavo']);
+    if (waiting.length) throw sonucBekleniyor(waiting);
   }
-  const fx = new Effects();
-  tx((t) => {
-    updateSettings({ pavoDevice: { url, serial } }, t);
-    if (changed) {
-      // Yeni cihaz (ya da yeni adres): eşleştirme yeniden yapılır
-      t.delete(schema.syncState).where(inArray(schema.syncState.key, ['pavo.sequence', 'pavo.cert'])).run();
-    }
-    fx.audit(t, {
+  pavoBilgisiniYaz(
+    { url, serial },
+    {
       userId: actor.user.id,
-      action: 'okc.pavo_device',
-      message: changed ? `Pavo cihazı: ${url} · seri no ${serial}${before.url ? ` (önceki ${before.url} · ${before.serial})` : ''}; eşleştirme gerekli` : `Pavo cihazının bilgileri yeniden kaydedildi (${url})`,
-    });
-    fx.emit({ topic: 'okc', kind: 'okc.device', message: 'Pavo cihazının bilgileri değişti', byUserId: actor.user.id });
-  });
-  reconfigurePavo();
-  fx.flush();
+      sifirla: changed && !korunur,
+      hatayiSil: korunur,
+      denetim: korunur
+        ? `Pavo cihazının adresi değiştirildi: ${before.url} → ${url} · seri no ${serial}; ${baska ? 'sertifikası eşleştirmedekinden farklı, yeniden eşleştirme gerekli' : 'eşleştirme korundu'}`
+        : changed
+          ? `Pavo cihazı: ${url} · seri no ${serial}${before.url ? ` (önceki ${before.url} · ${before.serial})` : ''}; eşleştirme gerekli`
+          : `Pavo cihazının bilgileri yeniden kaydedildi (${url})`,
+      olay: { kind: 'okc.device', message: 'Pavo cihazının bilgileri değişti' },
+    },
+  );
+  aramayiSifirla(baska ? url : null);
+  if (korunur) pavoSepetleriniSor();
+}
+
+/** Kasanın ağda bulduğu cihazın yeni adresi (pavo-takip.ts denetledi: aynı sertifika, aynı seri no, tek adres) */
+function devralinanAdres(eski: string, serial: string, yeni: string): boolean {
+  const before = pavoBilgisi();
+  if (before.url !== eski || before.serial !== serial || !ayniCihaz(before, { url: yeni, serial })) return false;
+  pavoBilgisiniYaz(
+    { url: yeni, serial },
+    {
+      userId: null,
+      sifirla: false,
+      hatayiSil: true,
+      denetim: `Pavo cihazının adresi değişmişti; kasa cihazı yeni adresinde buldu: ${eski} → ${yeni} · seri no ${serial}; eşleştirme korundu`,
+      olay: { kind: 'okc.adres', message: 'Pavo cihazının adresi değişmişti; kasa cihazı yeni adresinde buldu' },
+    },
+  );
+  pavoSepetleriniSor();
+  return true;
+}
+
+/**
+ * Gün açılınca ve gün açıkken sunucu başlayınca cihaza tek `/Ping`: gece adresi değişen cihaz ilk satıştan önce bulunsun.
+ * Satış ya da gün sonu sürerken, eşleştirilmemiş cihazda ve Pavo seçili değilken gitmez; yanıtsız kalırsa cihaz aranır
+ */
+export async function pavoYokla(): Promise<void> {
+  if (tarayiciDemosu() || getSettings().okcProvider !== 'pavo' || !getOpenDay(db)) return;
+  beklemeyiSifirla();
+  const c = pavo();
+  if (!c || c.busyWith || aramaSuruyor() || (getSyncState<number>('pavo.sequence') ?? 0) <= 0) return;
+  // Sonuç istemcinin bildirimleriyle işlenir (`ulasamadi`, `yanitladi`); hata kasiyere gösterilecek bir işin parçası değil
+  await c.ping().catch(() => undefined);
+}
+
+// ─── Cihazda sonucu beklenen hesaplar ───────────────────────────────────────
+
+function bekleyenSepetler(saglayicilar: ReceiptRow['provider'][]) {
+  return db
+    .select({ r: schema.fiscalReceipts, o: schema.orders })
+    .from(schema.fiscalReceipts)
+    .innerJoin(schema.orders, eq(schema.orders.id, schema.fiscalReceipts.orderId))
+    .where(and(inArray(schema.fiscalReceipts.provider, saglayicilar), inArray(schema.fiscalReceipts.status, [...PENDING])))
+    .orderBy(asc(schema.fiscalReceipts.createdAt))
+    .all();
+}
+
+/** Cihaz bilgileri neden değişmedi: ilk bekleyen hesap no'su ve adıyla, öbürleri sayıyla (nerede görüneceği ve ne yapılacağı) */
+function sonucBekleniyor(rows: ReturnType<typeof bekleyenSepetler>) {
+  const { o } = rows[0]!;
+  const label = labelOf(db, o);
+  const tur = ORDER_TYPE_LABEL[o.type];
+  // Tür adı ("Tezgâh") sözlükten, masa ve kişi adı veridir
+  const ad = label === tur || label.startsWith(`${tur} · `) ? { ad: { anahtar: `acikSatis.tur.${o.type}` as const }, ek: label.slice(tur.length) } : { ad: label, ek: '' };
+  return conflict(rows.length > 1 ? ileti('hata.yazarkasa.sonucBekleniyorCok', { no: o.no, ...ad, sayi: rows.length - 1 }) : ileti('hata.yazarkasa.sonucBekleniyor', { no: o.no, ...ad }), 'okc_pending');
+}
+
+/**
+ * Cihazda sonucu beklenen hesaplar (Yönetim › Yazarkasa POS): eğitim cihazı dışındaki bütün sağlayıcılar, adisyonu kapanmış
+ * olanlar da (cihaz bilgisi değişikliğini, güncellemeyi ve gün sonunu onlar da bekletir). Satışı cihaza henüz gitmemiş
+ * olan (gönderimi sürüyor, saniyeler içinde sonuçlanır) listede yoktur. Kör kasada tutar gitmez
+ */
+export function bekleyenHesaplar(user: AuthUser): OkcBekleyenDTO[] {
+  const gorur = seesCashNumbers(user);
+  const cihazda = bekleyenSepetler(['tokenx', 'tokenkablo', 'pavo']).filter(({ r }) => !pavoGonderimi(r.id));
+  return cihazda.map(({ r, o }) => ({
+    id: r.id,
+    orderId: o.id,
+    no: o.no,
+    type: o.type,
+    label: labelOf(db, o),
+    amount: gorur ? r.amount : null,
+    createdAt: r.createdAt,
+    acik: o.status === 'acik',
+  }));
 }
 
 /** Yerel ağda Pavo arar (cihaza yalnız `/Ping` gider; seri no yazıldıysa onunla, tutup tutmadığı görünür) */
@@ -1420,7 +1595,9 @@ export async function deviceEndOfDay(dayId: string | null, actorId: string | nul
     });
     reading = readEod(res);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const hata = e instanceof Error ? e.message : String(e);
+    // Cihaza ulaşılamadı ve kasa cihazı arıyor: gün sonu kendiliğinden yinelenmez, bulununca elle yeniden alınır
+    const message = e instanceof PavoError && e.ulasmadi && aramaSuruyor() ? `${hata}; kasa cihazı ağda arıyor` : hata;
     const code = e instanceof PavoError ? e.code : null;
     reading =
       stage === 'baseline'

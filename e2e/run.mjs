@@ -617,6 +617,68 @@ const yazarkasaKisim = state('/yonetim/yazarkasa', 'kdv-kisim', async (page) => 
   await oku.scrollIntoViewIfNeeded();
 });
 
+/** Eşleştirilmiş Pavo, ulaşılamıyor; `arama` kasanın onu ağda aramasının sonucu. Durum taklit edilir (gerçek cihaz yok) */
+async function pavoUlasilamiyor(page, arama) {
+  const at = Date.parse('2026-12-27T09:00:00+03:00');
+  await page.route('**/api/okc/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.provider = 'pavo';
+    json.mode = 'anlik';
+    json.lastError = { at, message: 'Cihaza ulaşılamadı: 10 sn içinde bağlantı kurulamadı (cihaz açık ve aynı ağda mı, IP adresi değişmiş olabilir)' };
+    json.pavo = {
+      ...json.pavo,
+      configured: true,
+      source: 'panel',
+      url: 'https://192.168.1.50:4567',
+      serial: 'PAV860000001',
+      paired: true,
+      certificate: 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99',
+      arama: { suruyor: false, at, sonrakiAt: at + 120_000, eski: 'https://192.168.1.50:4567', yeni: null, adaylar: [], ...arama },
+    };
+    await route.fulfill({ response: res, json });
+  });
+}
+
+/**
+ * Pavo'nun adresi değişmiş ve kasa hangisinin o olduğundan emin olamamış ("Bu adresi kullan"), cihazda sonucu beklenen iki
+ * hesap var (biri uzun adlı, biri adisyonu kapanmış): satırların düğmeleri dar ekranda alta iner
+ */
+const yazarkasaPavoArama = state('/yonetim/yazarkasa', 'pavo-arama', async (page) => {
+  const at = Date.parse('2026-12-27T09:00:00+03:00');
+  await pavoUlasilamiyor(page, {
+    sonuc: 'secim',
+    adaylar: [
+      { url: 'https://192.168.1.63:4567', ok: true, message: 'Pong', sertifika: 'ayni' },
+      { url: 'https://192.168.1.71:4568', ok: false, message: null, sertifika: 'baska' },
+    ],
+  });
+  await page.route('**/api/okc/bekleyenler', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'b1', orderId: 'x1', no: 41, type: 'paket', label: 'Paket · Ayşegül Karamanoğlu Yıldırımtürk', amount: 184250, createdAt: at, acik: true },
+        { id: 'b2', orderId: 'x2', no: 38, type: 'tezgah', label: 'Tezgâh', amount: 13000, createdAt: at - 3600_000, acik: false },
+      ],
+    }),
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: 'Cihazda sonucu beklenen hesaplar', exact: true }).waitFor({ timeout: 8000 });
+  const kullan = page.getByRole('button', { name: 'Bu adresi kullan', exact: true });
+  await kullan.first().waitFor({ timeout: 5000 });
+  if ((await kullan.count()) !== 2) throw new Error('bulunan iki adresin ikisinde de "Bu adresi kullan" olmalı');
+  await page.getByRole('button', { name: /^Sepeti iptal et: #41/ }).scrollIntoViewIfNeeded();
+});
+
+/** Pavo'nun adresinde başka sertifika var (cihaz sıfırlanmış): kart "Eşleştirildi" demez, yeniden eşleştirme düğmesi görünür */
+const yazarkasaPavoSertifika = state('/yonetim/yazarkasa', 'pavo-sertifika', async (page) => {
+  await pavoUlasilamiyor(page, { sonuc: 'sertifika' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const yeniden = page.getByRole('button', { name: 'Yeniden eşleştir', exact: true });
+  await yeniden.first().waitFor({ timeout: 8000 });
+  await page.getByText('Yeniden eşleştirin', { exact: true }).first().waitFor({ timeout: 5000 });
+  await yeniden.first().scrollIntoViewIfNeeded();
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -1068,6 +1130,8 @@ const ROUTES = {
     '/yonetim/yazarkasa',
     yazarkasaKurulum,
     yazarkasaKisim,
+    yazarkasaPavoArama,
+    yazarkasaPavoSertifika,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     platformPanelDurumu,

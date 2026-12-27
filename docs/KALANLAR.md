@@ -12,11 +12,11 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 27 Aralık 2026 (0.132.0'a kadar her şey ana dalda, #473; 0.133.0 bu dalda).
+Son güncelleme: 28 Aralık 2026 (0.134.0'a kadar her şey ana dalda, #475; 0.135.0 bu dalda).
 
-## 0. Şu anki durum (27 Aralık 2026)
+## 0. Şu anki durum (28 Aralık 2026)
 
-- **Main ve kanal:** main 0.132.0 (#473, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.134.0 (#475, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -558,6 +558,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   %20'li satışta cihaz fişinde KDV %20 yazmalı. Listede %20 varken eşlenmiyorsa ("oran okunamadı: …") o değeri bildirin.
 - **Pavo:** Yönetim › Yazarkasa POS › Pavo › "Cihazı ağda ara" (ya da IP), seri no, Kaydet, Eşleştir; küçük bir
   deneme satışı ve "Cihazın son yanıtları". Ağda aramanın gerçek N86'yı bulduğu ilk kurulumda görülür.
+- **Pavo'nun adresi değişince (0.134.0):** gün açık ve cihaz boştayken modemden cihaza başka bir IP verin (ya da rezervasyonu
+  değiştirip cihazın Wi-Fi'ını kapatıp açın), sonra küçük bir hesap gönderin: kasiyer "kasa buldu, yeniden gönderin"
+  görmeli, ikinci dokunuşta hesap cihaza gitmeli; Yönetim › Yazarkasa POS'ta yeni adres ve "Eşleştirildi" yazmalı. Aramanın
+  kaç saniye sürdüğüne bakın (hesaplanan 10-20 sn). Sonra cihazın IP adresini modemden sabitleyin. Aynı gün kart reddi
+  ve bağlantı kesintisi denemelerini de yapın (docs/04-YAZARKASA.md §8.3): 0.134.0'dan beri sepet ancak cihaz boşta olduğunu
+  söyleyince iptal sayılır.
 - **Fiş yazıcısı:** yazıcı USB ile takılı ve sürücüsü kurulu; kasa ekranını kapatıp açınca Ayarlar ve yedek › Fiş
   yazıcısı'nda listelenmeli ve "Fiş buradan" yazmalı; "Deneme fişi yazdır" kâğıt çıkarmalı. Yazarkasa POS › "Kurulumu
   yap"ın son adımı "Fiş yazıcısı" yazıcıyı adıyla göstermeli. Kasa açıkken kurulan yeni yazıcı yarım dakika içinde
@@ -635,6 +641,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 - **Pavo bulut kanalı (UniCloud) ve masada ödeme listesi:** Pavo App Token ve belgeleri gelmeden tahmin yürütülmez
   (`docs/04-YAZARKASA.md` §8.4).
+- **Reddedilen aşamayı yeniden deneme (0.135.0):** yalnız sahte platformla denendi. Gerçek bir platform geç gelen aşamayı
+  kabul ediyor mu, ilk gerçek rette görülür: siparişin kartındaki nedeni okuyun, "Yeniden dene"ye basın, çıkan yazıyı
+  bildirin (docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı yeniden deneme").
 - **Yemeksepeti ve Getir canlı denemesi:** platformların verdiği anahtarlar ve test restoranı gerekir
   (`docs/PAKET-PLATFORMLARI.md`); aktarıcılar hazır. Yemeksepeti'nin bilgileri gelince (issue #75; vaka no orada) önce
   bağdaştırıcı (`server/delivery/yemeksepeti.ts`, `api/uzaktan.ts`) resmi belgeyle (integration.yemeksepeti.com) satır

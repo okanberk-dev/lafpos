@@ -20,7 +20,10 @@ import { t, useDilDegeri, useT, parcala } from '@/lib/dil';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
+import { OkcBekleyenler } from './OkcBekleyen';
 import { MealCardMap, PavoQuickSetup, TokenKabloCard, type TokenKabloStatus } from './OkcKurulum';
+import { PavoAramaBildirimi, shortAddress } from './PavoArama';
+import type { PavoCihazAramasi } from '@shared/types';
 import type { ExternalMealPlan, MealPosPlan } from '@shared/yemek-karti';
 import { type KisimRaporu, kisimOrani, type OranDurumu } from '@shared/okc-kisim';
 
@@ -85,6 +88,8 @@ interface OkcStatus {
     fingerprintSource: 'dosya' | 'kurulum' | 'eski' | 'yok';
     certificate: string | null;
     busy: string | null;
+    /** Ulaşılamayan cihazın ağda aranması (yoksa eski sunucu) */
+    arama?: PavoCihazAramasi;
     exchanges: PavoExchange[];
     eod: PavoEod | null;
     /** Son "Bağlantıyı dene"de okunan ödeme araçları (yemek kartı eşlemesi için) */
@@ -168,13 +173,13 @@ const OTHER_VENDORS: { name: string; channel: string; state: string }[] = [
 /** Hesabın cihaza gidişi, sırasıyla ("Nasıl çalışır" kartı) */
 const STEPS = ['yazarkasa.adimlar.gonder', 'yazarkasa.adimlar.ode', 'yazarkasa.adimlar.sonuc', 'yazarkasa.adimlar.iptal'] as const;
 
-/** Yazılan adresin kısa hâli: varsayılan şema ve port gösterilmez (192.168.1.50) */
-const shortAddress = (url: string | null) => (url ?? '').replace(/^https:\/\//, '').replace(/:4567$/, '');
+/** Kayıtlı adresteki cihazın sertifikası eşleştirmedekinden farklı: eşleştirme saklı ama geçmez, yenilenmeli */
+const eslesmeYenile = (s: OkcStatus) => s.pavo.arama?.sonuc === 'sertifika';
 
 /**
  * Pavo cihazının adresi ve seri numarası (yönetimden; ayarlar dosyasına gerek yok). "Cihazı ağda ara" kasanın ağında
- * Pavo'nun REST portunu açık tutan ve yanıt veren cihazları listeler, dokununca adres alana yazılır. Kaydedince adres ya
- * da seri no değiştiyse eşleştirme sıfırlanır (sunucu); sıradaki adım "Eşleştir"
+ * Pavo'nun REST portunu açık tutan ve yanıt veren cihazları listeler, dokununca adres alana yazılır. Aynı cihazın yalnız
+ * adresi değiştiyse eşleştirme kalır; başka seri no'da sıfırlanır (sunucu) ve sıradaki adım "Eşleştir"
  */
 function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }) {
   const t = useT();
@@ -195,7 +200,7 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
     try {
       const next = await put<OkcStatus>('/okc/pavo', { address, serial });
       qc.setQueryData(['okc', 'status'], next);
-      toast.ok(next.pavo.paired ? t('yazarkasa.pavo.bilgiKaydedildi') : t('yazarkasa.pavo.cihazKaydedildi'));
+      toast.ok(!next.pavo.paired || eslesmeYenile(next) ? t('yazarkasa.pavo.cihazKaydedildi') : next.pavo.url !== s.pavo.url ? t('yazarkasa.pavo.adresKaydedildi') : t('yazarkasa.pavo.bilgiKaydedildi'));
       onCancel?.();
     } catch (e) {
       const code = (e as { code?: string | null }).code;
@@ -599,6 +604,8 @@ export default function OkcAdmin() {
   const [checking, setChecking] = useState<'test' | 'webhook' | 'pair' | 'kisim' | 'kur' | null>(null);
   // Pavo'nun adresi ve seri no'su kayıtlıyken form kapalı durur; "Adresi değiştir" açar
   const [editDevice, setEditDevice] = useState(false);
+  // "Bu adresi kullan"a basılan adres (kayıt sürerken)
+  const [kullanilan, setKullanilan] = useState<string | null>(null);
 
   useEffect(() => {
     if (status.data && !mapDirty) setMap(Object.fromEntries(Object.entries(status.data.sectionMap).map(([k, v]) => [k, String(v)])));
@@ -701,6 +708,22 @@ export default function OkcAdmin() {
     } finally {
       setChecking(null);
       void qc.invalidateQueries({ queryKey: ['okc', 'status'] });
+    }
+  };
+
+  /** Ağda bulunan adres (kasa kendiliğinden geçemedi): seri no aynı kalır */
+  const bulunaniKullan = async (serial: string, address: string) => {
+    if (kullanilan) return;
+    setKullanilan(address);
+    try {
+      const next = await put<OkcStatus>('/okc/pavo', { address, serial });
+      qc.setQueryData(['okc', 'status'], next);
+      toast.ok(next.pavo.paired && !eslesmeYenile(next) ? t('yazarkasa.pavo.adresKaydedildi') : t('yazarkasa.pavo.cihazKaydedildi'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setKullanilan(null);
+      void qc.invalidateQueries({ queryKey: ['okc'] });
     }
   };
 
@@ -869,6 +892,8 @@ export default function OkcAdmin() {
         )}
       </Card>
 
+      <OkcBekleyenler />
+
       {s.tokenKablo && (s.provider === 'tokenkablo' || s.provider === 'kapali' || s.provider === 'simulator') && (
         <TokenKabloCard status={s.tokenKablo} active={s.provider === 'tokenkablo'} oto={s.tokenKabloOto !== false} onOto={(v) => void setOto(v)} savingOto={saving === 'oto'} />
       )}
@@ -884,8 +909,8 @@ export default function OkcAdmin() {
             title={t('yazarkasa.pavo.baslik')}
             actions={
               s.pavo.configured ? (
-                <Badge tone={s.pavo.paired ? 'success' : 'warning'} dot>
-                  {s.pavo.paired ? t('yazarkasa.pavo.eslesti') : t('yazarkasa.pavo.eslesmedi')}
+                <Badge tone={s.pavo.paired && !eslesmeYenile(s) ? 'success' : 'warning'} dot>
+                  {!s.pavo.paired ? t('yazarkasa.pavo.eslesmedi') : eslesmeYenile(s) ? t('yazarkasa.pavo.eslesmeYenile') : t('yazarkasa.pavo.eslesti')}
                 </Badge>
               ) : (
                 <Badge tone="danger" dot>
@@ -938,6 +963,16 @@ export default function OkcAdmin() {
                   </DefRow>
                 )}
               </div>
+            )}
+            {s.pavo.configured && s.pavo.arama && (
+              <PavoAramaBildirimi
+                arama={s.pavo.arama}
+                kullanilan={kullanilan}
+                kilitli={!!checking || !!kullanilan}
+                eslesiyor={checking === 'pair'}
+                onKullan={(a) => void bulunaniKullan(s.pavo.serial ?? '', a.url)}
+                onEslestir={() => void runPavo('pair')}
+              />
             )}
             {s.lastError && (
               <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">

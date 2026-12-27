@@ -49,6 +49,10 @@ export interface FakePavo {
   eodCopyReply: null | `http${number}` | Record<string, unknown>;
   /** `/Ping` JSON yerine bu HTTP koduyla gövdesiz yanıt verir (seri no'suz Ping'i reddeden cihaz) */
   pingHttpStatus: number | null;
+  /** Satış ekrandayken de `/Ping`'i yanıtlar (gerçek cihazın ne yaptığı bilinmiyor); öbür uçlar yine "meşgul" */
+  pingMesgulken: boolean;
+  /** Cihazda onay verilmedi: `/Pairing` hata döner */
+  eslesmeRed: boolean;
   /** `/PaymentMediators`'ın `Data`'sı (biçimi belgesiz; farklı biçimler denenir) */
   mediatorsData: unknown;
   /** `ok` gün sonunun yanıtı bu kadar gecikir (bankalara bağlanan cihaz) */
@@ -59,6 +63,13 @@ export interface FakePavo {
   addCardTransaction(amount: number): void;
   /** Cihazın kendi menüsünden gün sonu (AsilPOS'a istek gelmez); `agoMs` kadar önce alınmış gibi */
   menuEod(agoMs?: number): void;
+  /**
+   * Modem cihaza yeni adres verdi: eski adreste kimse kalmaz (açık bağlantılar kopar), aynı cihaz (satışları, eşleştirmesi,
+   * sıra no'su, sertifikası) `host`'ta aynı portta dinler. Ekrandaki satış sürer. Yeni adres `url`'de de yazılır
+   */
+  tasi(host: string): Promise<string>;
+  /** Aynı cihaz bir adreste daha dinler (kablo ve Wi-Fi birlikte); `url` değişmez */
+  adresEkle(host: string): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -74,7 +85,7 @@ const deviceTime = (ms: number) => {
 const ok = (extra: Record<string, unknown> = {}) => ({ HasError: false, HasAbondon: false, ErrorCode: null, Message: 'İşlem başarılı', ...extra });
 const err = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ HasError: true, HasAbondon: false, ErrorCode: code, Message: message, ...extra });
 
-export async function startFakePavo(opts: { serial?: string; tls?: { key: string; cert: string } } = {}): Promise<FakePavo> {
+export async function startFakePavo(opts: { serial?: string; tls?: { key: string; cert: string }; host?: string; port?: number } = {}): Promise<FakePavo> {
   const serial = opts.serial ?? 'PAV860000001';
   let fingerprint: string | null = null;
   let lastSeq = 0;
@@ -145,6 +156,8 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     eodDelayMs: 0,
     eodCopyReply: null,
     pingHttpStatus: null,
+    pingMesgulken: false,
+    eslesmeRed: false,
     mediatorsData: [{ Mediator: 1, Name: 'Nakit' }, { Mediator: 2, Name: 'Kredi Kartı' }],
     batches: [],
     addCardTransaction(amount) {
@@ -176,9 +189,15 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
       device.sales.get(orderNo)!.state = 'failed';
       waiting.get(orderNo)?.(err(code, message));
     },
+    async tasi(host) {
+      await sus();
+      device.url = await dinle(host);
+      return device.url;
+    },
+    adresEkle: (host) => dinle(host),
     async close() {
       for (const done of waiting.values()) done(err('0', 'kapandı'));
-      await new Promise<void>((r) => server.close(() => r()));
+      await sus();
     },
   };
 
@@ -199,7 +218,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     device.requests.push({ path, body });
     if (device.silent) return; // yanıt yok
     if (req.method !== 'POST') return send(res, err('405', 'Yalnız POST'));
-    if (busy) return send(res, err('9001', 'Cihaz meşgul'));
+    if (busy && !(device.pingMesgulken && path === '/Ping')) return send(res, err('9001', 'Cihaz meşgul'));
     if (path === '/Ping' && device.pingHttpStatus) {
       res.writeHead(device.pingHttpStatus);
       return res.end();
@@ -210,6 +229,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     if (!Number.isFinite(at) || Math.abs(at - Date.now()) > 300_000) return send(res, err('2002', 'İşlem tarihi geçersiz'));
     if (path === '/Ping') return send(res, ok({ Message: 'Pong' }));
     if (path === '/Pairing') {
+      if (device.eslesmeRed) return send(res, err('2005', 'Eşleştirme reddedildi'));
       fingerprint = h.Fingerprint ?? null;
       lastSeq = h.TransactionSequence ?? 0;
       return send(res, ok({ Message: 'Eşleştirme başarılı' }));
@@ -271,8 +291,24 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     return send(res, err('404', 'Bilinmeyen uç'));
   };
 
-  const server: Server = opts.tls ? createHttps({ key: opts.tls.key, cert: opts.tls.cert }, (q, r) => void handler(q, r)) : createHttp((q, r) => void handler(q, r));
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
-  device.url = `${opts.tls ? 'https' : 'http'}://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const servers: Server[] = [];
+  /** Cihazın REST portu: ilk dinlemede sistem seçer, sonraki adreslerde aynı port */
+  let port = opts.port ?? 0;
+  const dinle = async (host: string): Promise<string> => {
+    const server: Server = opts.tls ? createHttps({ key: opts.tls.key, cert: opts.tls.cert }, (q, r) => void handler(q, r)) : createHttp((q, r) => void handler(q, r));
+    await new Promise<void>((r, x) => server.once('error', x).listen(port, host, () => r()));
+    servers.push(server);
+    port = (server.address() as AddressInfo).port;
+    return `${opts.tls ? 'https' : 'http'}://${host}:${port}`;
+  };
+  const sus = async () => {
+    for (const server of servers.splice(0)) {
+      await new Promise<void>((r) => {
+        server.close(() => r());
+        server.closeAllConnections();
+      });
+    }
+  };
+  device.url = await dinle(opts.host ?? '127.0.0.1');
   return device;
 }
