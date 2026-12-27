@@ -40,6 +40,11 @@ describe('panel imzası (laffogato ↔ lafmaliyet ile bayt bayt aynı)', () => {
     expect(sign(SECRET, { timestamp: TS, method: 'GET', url: new URL('https://ladmin.laffogato.net/api/panel/pos/personel?sube=marina'), body: '' })).toBe('b6933a6b1b6469c8e430564d5f31c9002ca2ed6a2100fd3cc41df4ccc2d77f31');
   });
 
+  it('konuşulan seviye sorguda (`v=2`, §4.1 ve §4.14): maliyet listesi ve malzeme listesi; panelin testi aynı iki vektörü sabitler', () => {
+    expect(sign(SECRET, { timestamp: TS, method: 'GET', url: new URL('https://ladmin.laffogato.net/api/panel/pos/urunler?sube=marina&v=2'), body: '' })).toBe('d9bd5d77da22aedd3beeb72db860ec6dd06501f1b8d6eb0f3449e33dd2649cac');
+    expect(sign(SECRET, { timestamp: TS, method: 'GET', url: new URL('https://ladmin.laffogato.net/api/panel/pos/stok/malzemeler?sube=marina&v=2'), body: '' })).toBe('954e3fcdae5a5291f94339497910bcc6f84cc17624859449e180354b0e0bcd8a');
+  });
+
   it('sitenin çağrı yanıtı vektörü (laffogato docs/PANEL-ORDERS.md "İmza vektörü")', () => {
     // Masa çağrısına "Gördüm": sitenin belgesindeki gövde ve sonuç; kanonik metin yalnız yolu okur, alan adı imzaya girmez
     const body = JSON.stringify({ id: 'tcl-3f9a0c4b7d2e1a68', actor: 'Selin' });

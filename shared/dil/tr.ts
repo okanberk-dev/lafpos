@@ -5132,7 +5132,7 @@ export const tr = {
   'musteriEkraniAyar.gorsel.enCok': 'En çok {MUSTERI_GORSEL_MAX} görsel',
   'musteriEkraniAyar.gorsel.ekle': 'Görsel ekle',
   'musteriEkraniAyar.gorsel.not': 'JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar',
-  // Yönetim › Müşteri ekranı › İşletme logosu (0.132.0)
+  // Yönetim › Müşteri ekranı › İşletme logosu (0.133.0)
   'musteriEkraniAyar.logo.baslik': 'İşletme logosu',
   'musteriEkraniAyar.logo.aciklama': 'Yüklediğiniz logo müşteri ekranında ve çağrı ekranında görünür',
   'musteriEkraniAyar.logo.aciklamaMagaza': 'Yüklediğiniz logo müşteri ekranında görünür',
@@ -5393,6 +5393,8 @@ export const tr = {
   'malGirisi.birim': 'Birim',
   'malGirisi.birimAdi': '{name} birimi',
   'malGirisi.kaldir': '{name} satırını kaldır',
+  'malGirisi.faturaKalemi': 'Bu gün bu malzemenin fatura kalemi deftere girdi',
+  'malGirisi.faturaKalemiNot': 'Giriş {gun} gününe yazılır. Faturalı malı yeniden girmeyin, iki kez sayılır',
   'malGirisi.bos': 'Teslim aldığınız malzemeyi arayıp seçin; miktarını ve birimini yazın',
   'malGirisi.tedarikci': 'Tedarikçi',
   'malGirisi.istegeBagli': 'isteğe bağlı',

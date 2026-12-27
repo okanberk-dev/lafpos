@@ -24,6 +24,10 @@
  *    mal girişini İngilizce görür. Mağazanın denetim kaydı da İngilizce; kafeninkinde kafeye özgü cümleler Türkçe kalır.
  *    Mağazada iptal, indirim, iade ve harcamadan sonra Patron, Raporlar, Kasa, Siparişler, Müşteriler, İade, Yardım ve
  *    Denetim kaydı 320 px telefonda ve bilgisayarda: Türkçe ve kafe sözü yok.
+ *    Panele bağlı kafede (sahte panel) mal girişinin fatura kalemi uyarısı iki dilde, 320 px telefonda, tablette ve bilgisayarda:
+ *    yalnız fatura kalemi olan malzemenin satırında, "Panele yaz" açık kalır, giriş uyarısız girişin alanlarıyla gider.
+ *    Açık gün değişince (form açıkken, ekrana dönünce, 05:00'te) uyarı girişin yeni gününü izler ve panele istek gitmez;
+ *    ekran yeniden açılınca 5 dakikadan eski liste panelden yenilenir.
  * 8. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
  *    dilinde, ürünlerin satırları Türkçe ekranınkiyle aynı.
  *
@@ -33,6 +37,7 @@
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer } from './lib.mjs';
 
 /** Kenya mağazasının profili (e2e/perakende.mjs PROFIL ile aynı) */
@@ -220,6 +225,7 @@ export async function runDil(browser) {
   };
   step.sayfa = (p) => (acik = p);
   await kafe(browser, step);
+  await kafeMalGirisi(browser, step);
   await magaza(browser, step);
   return results;
 }
@@ -484,6 +490,228 @@ async function kafe(browser, step) {
     await step('kafe: kurulum', () => Promise.reject(new Error(ileti)));
   } finally {
     await server.stop();
+  }
+}
+
+/** `geri` gün önceki iş günü; 05:00'te döner (shared/time.ts businessDate) */
+const gun = (geri) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(Date.now() - 5 * 3600_000 - geri * 86400_000);
+
+/** Kafe şubesinin sahte paneli: malzeme listesi (`v=2` ile iki günün fatura kalemleri) ve mal girişi; gelen istekleri saklar */
+function sahteKafePaneli(port) {
+  const istekler = [];
+  const items = [
+    { id: 12, name: 'Örnek Süt', category: 'Süt ürünleri', units: [{ unit: 'LT', factor: 1000 }, { unit: 'ml', factor: 1 }] },
+    { id: 57, name: 'Örnek Çekirdek', category: 'Kahve', units: [{ unit: 'KG', factor: 1000 }, { unit: 'gr', factor: 1 }] },
+  ];
+  /** Fatura kalemi deftere girmiş malzemeler: bugün ve dün */
+  const fatura = [[57], [12]];
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      istekler.push({ method: req.method, yol: `${url.pathname}${url.search}`, body: raw ? JSON.parse(raw) : null });
+      if (url.pathname === '/api/panel/pos/stok/malzemeler') {
+        const v2 = Number(url.searchParams.get('v')) >= 2;
+        return send(200, { version: 1, now: new Date().toISOString(), faturali: false, items, ...(v2 ? { faturaKalemleri: fatura.map((malzemeler, geri) => ({ gun: gun(geri), malzemeler })) } : {}) });
+      }
+      if (url.pathname === '/api/panel/pos/stok/giris') return send(200, { ok: true, kayit: 1, tekrar: false });
+      return send(404, { error: 'not_found' });
+    });
+  });
+  return { istekler, fatura, adlar: items.flatMap((i) => [i.name, i.category]), listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+}
+
+const MAL_GIRISI = {
+  tr: { ara: 'Malzeme ara', miktar: (ad) => `${ad} miktarı`, yaz: 'Panele yaz', uyari: 'Bu gün bu malzemenin fatura kalemi deftere girdi', not: /^Giriş \d+ \S+ gününe yazılır\. Faturalı malı yeniden girmeyin, iki kez sayılır$/ },
+  en: { ara: 'Search ingredients', miktar: (ad) => `${ad} quantity`, yaz: 'Write to the panel', uyari: 'An invoice line for this ingredient went into the ledger on this day', not: /^The entry is dated \d+ \S+\. Don’t enter invoiced goods again, they’d be counted twice$/ },
+};
+
+/** Panele bağlı kafede mal girişi: fatura kalemi uyarısı (docs/03-ENTEGRASYON.md §4.14) */
+async function kafeMalGirisi(browser, step) {
+  const port = await freePort();
+  const panel = sahteKafePaneli(port);
+  await panel.listen();
+  const server = await startServer({ env: { LAFMALIYET_URL: `http://127.0.0.1:${port}`, LAFMALIYET_SYNC_SECRET: 'k'.repeat(40) } });
+  try {
+    const api = apiClient(server.base);
+    await api.loginAll();
+    // Kurulum modunda giriş gönderilmez; yeni kurulum şubesiz açılır
+    await api.call('patron', 'PUT', '/admin/settings', { demoMode: false, branchId: 'marina' });
+    await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
+    const girisler = () => panel.istekler.filter((i) => i.method === 'POST' && i.yol.startsWith('/api/panel/pos/stok/giris'));
+    for (const [dil, viewport] of [['tr', 'kucuk-telefon'], ['en', 'kucuk-telefon'], ['tr', 'tablet'], ['en', 'tablet'], ['tr', 'bilgisayar'], ['en', 'bilgisayar']]) {
+      await step(`kafe: mal girişinde fatura kalemi uyarısı (${dil}, ${viewport}); giriş yine yazılır`, async () => {
+        const T = MAL_GIRISI[dil];
+        await api.call('mudur', 'PATCH', '/auth/me/dil', { dil });
+        const { context, page, problems } = await openContext(browser, viewport, api.tokens.mudur);
+        step.sayfa(page);
+        const c = cihaz(page, problems, server.base, viewport, `mal-girisi-${dil}-${viewport}`);
+        const sec = async (ad) => {
+          await page.getByRole('searchbox', { name: T.ara }).fill(ad, { timeout: 15_000 });
+          await page.getByRole('button', { name: new RegExp(`^${ad}`) }).click({ timeout: 15_000 });
+        };
+        try {
+          await page.goto(`${server.base}/yonetim/mal-girisi`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          const uyari = page.getByText(T.uyari, { exact: true });
+          await sec('Örnek Süt');
+          await page.getByLabel(T.miktar('Örnek Süt'), { exact: true }).fill('3', { timeout: 15_000 });
+          bekle((await uyari.count()) === 0, 'fatura kalemi olmayan malzemede uyarı çıktı');
+          await c.denetle('uyarisiz');
+          await sec('Örnek Çekirdek');
+          // Malzeme seçilir seçilmez, miktar yazılmadan
+          await uyari.first().waitFor({ timeout: 15_000 });
+          bekle((await uyari.count()) === 1, 'uyarı yalnız kendi satırında olmalı');
+          bekle(T.not.test(await uyari.locator('xpath=following-sibling::*[1]').innerText()), 'uyarının açıklaması beklenen metin değil');
+          await page.getByLabel(T.miktar('Örnek Çekirdek'), { exact: true }).fill('2', { timeout: 15_000 });
+          const yaz = page.getByRole('button', { name: T.yaz, exact: true });
+          bekle(!(await yaz.isDisabled()), 'uyarı kaydı kapattı');
+          await uyari.scrollIntoViewIfNeeded();
+          if (dil === 'en') {
+            // Kişinin adı ve ad rozetindeki baş harfleri veridir
+            const kalan = await c.turkceKalan(page.locator('main').first(), [...panel.adlar, 'Müdür', 'MÜ']);
+            bekle(!kalan.length, `İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+          }
+          await c.denetle('uyarili');
+          const once = girisler().length;
+          await yaz.click({ timeout: 15_000 });
+          await until(async () => girisler().length === once + 1, 10_000, 'giriş panele gitmedi');
+          const govde = girisler().at(-1).body;
+          bekle(JSON.stringify(Object.keys(govde).sort()) === JSON.stringify(['anahtar', 'gun', 'kalemler', 'kisi', 'sube']), `girişin alanları değişti: ${Object.keys(govde).join(', ')}`);
+          bekle(govde.kalemler.length === 2, 'girişin kalemleri eksik');
+          await uyari.waitFor({ state: 'detached', timeout: 10_000 });
+        } finally {
+          step.sayfa(null);
+          await context.close();
+        }
+      });
+    }
+    await step('kafe: malzeme listesi form açılışı başına en çok bir kez istenir, seviyesi sorguda', async () => {
+      // Tam sayı tests/stok-girisi-fatura-uyarisi.test.ts'te: burada altı açılış 5 dakikayı aşarsa liste yenilenebilir
+      const liste = panel.istekler.filter((i) => i.yol.startsWith('/api/panel/pos/stok/malzemeler'));
+      bekle(liste.length >= 1 && liste.length <= 6 && liste.every((i) => i.yol.endsWith('?sube=marina&v=2')), `istekler: ${liste.map((i) => i.yol).join(', ')}`);
+    });
+    await malGirisiGunu(browser, step, server, api, panel);
+  } catch (e) {
+    const ileti = String(e?.message ?? e).split('\n')[0];
+    await step('kafe mal girişi: kurulum', () => Promise.reject(new Error(ileti)));
+  } finally {
+    await server.stop();
+    await panel.close();
+  }
+}
+
+/**
+ * Mal girişi ekranı açıkken ya da başka ekrandan dönünce uyarı, girişin o an yazılacağı günü izler. Saat değiştirilemediği için
+ * açık günün tarihi ve kasadaki listenin yaşı veritabanında yazılır; tarayıcının saati sayfada ilerletilir
+ */
+async function malGirisiGunu(browser, step, server, api, panel) {
+  const T = MAL_GIRISI.tr;
+  const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+  const acikGununTarihi = (date) => bekle(sqlite.prepare('UPDATE business_days SET date = ? WHERE closed_at IS NULL').run(date).changes === 1, 'açık gün bulunamadı');
+  const listeIstekleri = () => panel.istekler.filter((i) => i.yol.startsWith('/api/panel/pos/stok/malzemeler')).length;
+  const gunMetni = (g) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(`${g}T12:00:00Z`));
+  /** Formda uyarı yalnız `ad`ın satırında ve `g` gününü söylüyor */
+  const uyariBekle = async (page, ad, g, durum) => {
+    const uyarili = page.getByRole('listitem').filter({ has: page.getByText(T.uyari, { exact: true }) });
+    const oku = async () => (await uyarili.allInnerTexts()).map((m) => m.replace(/\s+/g, ' '));
+    await until(async () => {
+      const m = await oku();
+      return m.length === 1 && m[0].startsWith(ad) && m[0].includes(`Giriş ${gunMetni(g)} gününe yazılır`);
+    }, 8000, `${durum}: uyarı ${ad} satırında ${g} gününü söylemeli`).catch(async (e) => Promise.reject(new Error(`${e.message}; ekranda: ${(await oku()).join(' || ') || 'uyarı yok'}`)));
+  };
+  const ekran = async (page, yol) => {
+    await page.locator(`a[href="${yol}"]`).filter({ visible: true }).first().click({ timeout: 15_000 });
+    await page.waitForURL((u) => u.pathname === yol, { timeout: 15_000 });
+    await settle(page);
+  };
+  const malzemeleriSec = async (page) => {
+    for (const ad of ['Örnek Süt', 'Örnek Çekirdek']) {
+      await page.getByRole('searchbox', { name: T.ara }).fill(ad, { timeout: 15_000 });
+      await page.getByRole('button', { name: new RegExp(`^${ad}`) }).click({ timeout: 15_000 });
+      await page.getByLabel(T.miktar(ad), { exact: true }).fill('2', { timeout: 15_000 });
+    }
+  };
+  const durak = (ad, fn, saat = false) =>
+    step(ad, async () => {
+      const { context, page } = await openContext(browser, 'bilgisayar', api.tokens.mudur);
+      step.sayfa(page);
+      try {
+        if (saat) await page.clock.install();
+        await page.goto(`${server.base}/yonetim/mal-girisi`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await fn(page);
+      } finally {
+        step.sayfa(null);
+        await context.close();
+      }
+    });
+  try {
+    await api.call('mudur', 'PATCH', '/auth/me/dil', { dil: 'tr' });
+    await api.call('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
+
+    await durak('kafe: form açıkken gün kapanıp açılınca uyarı yeni günün malzemesine geçer, panele istek gitmez', async (page) => {
+      acikGununTarihi(gun(1));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await malzemeleriSec(page);
+      await uyariBekle(page, 'Örnek Süt', gun(1), 'dünün günü açıkken');
+      const n = listeIstekleri();
+      await api.call('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+      await api.call('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
+      await uyariBekle(page, 'Örnek Çekirdek', gun(0), 'yeni gün açılınca');
+      bekle(listeIstekleri() === n, 'gün değişince panele istek gitti');
+      // Uyarının söylediği gün girişin yazıldığı gündür
+      await page.getByRole('button', { name: T.yaz, exact: true }).click({ timeout: 15_000 });
+      await until(async () => panel.istekler.at(-1)?.body?.gun === gun(0), 10_000, 'giriş yeni güne yazılmadı');
+    });
+
+    await durak('kafe: başka ekrandayken gün değişince Mal girişi yeni günün uyarısıyla açılır, panele istek gitmez', async (page) => {
+      await malzemeleriSec(page);
+      await uyariBekle(page, 'Örnek Çekirdek', gun(0), 'bugünün günü açıkken');
+      const n = listeIstekleri();
+      await ekran(page, '/yonetim/genel');
+      acikGununTarihi(gun(1));
+      await ekran(page, '/yonetim/mal-girisi');
+      await malzemeleriSec(page);
+      await uyariBekle(page, 'Örnek Süt', gun(1), 'ekrana dönünce');
+      bekle(listeIstekleri() === n, 'ekrana dönünce panele istek gitti');
+    });
+
+    await durak(
+      "kafe: 05:00'te gün olayı olmadan değişen gün açık formda da izlenir",
+      async (page) => {
+        await malzemeleriSec(page);
+        await uyariBekle(page, 'Örnek Süt', gun(1), 'dünün günü açıkken');
+        const n = listeIstekleri();
+        acikGununTarihi(gun(0));
+        await page.clock.fastForward('24:00:00');
+        await uyariBekle(page, 'Örnek Çekirdek', gun(0), '05:00 geçince');
+        bekle(listeIstekleri() === n, 'gün dönünce panele istek gitti');
+      },
+      true,
+    );
+
+    await durak(
+      'kafe: Mal girişi yeniden açılınca kasadaki 5 dakikadan eski liste panelden yenilenir, yeni fatura uyarır',
+      async (page) => {
+        const n = listeIstekleri();
+        panel.fatura[0] = [12];
+        sqlite.prepare("UPDATE sync_state SET value = json_set(value, '$.at', json_extract(value, '$.at') - 360000) WHERE key = 'stok.malzemeler'").run();
+        await ekran(page, '/yonetim/genel');
+        // Tarayıcıdaki kopya 5 dakikadan genç, kasadaki eski: kasaya yine sorulur
+        await page.clock.fastForward('02:00');
+        await ekran(page, '/yonetim/mal-girisi');
+        await malzemeleriSec(page);
+        await uyariBekle(page, 'Örnek Süt', gun(0), 'ekran yeniden açılınca');
+        bekle(listeIstekleri() === n + 1, `panele ${listeIstekleri() - n} liste isteği gitti, beklenen 1`);
+      },
+      true,
+    );
+  } finally {
+    sqlite.close();
   }
 }
 

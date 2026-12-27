@@ -639,7 +639,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     Müşteri ekranı'ndan tema (gece ve porselen uygulamanın iki temasının değerlerinde, ev yeşili kafenin kendi rengi; §0
     "Renk sistemi"), karşılama başlığı ve alt satırı, teşekkür başlığı, en çok 6
     duyuru, karekod adresi ve yazısı, saat ve seçenekler; sağda gerçek ekranın canlı önizlemesi (aynı bileşen,
-    `CustomerDisplayView`). **İşletmenin yüklediği logo** (0.132.0; `shared/isletme-logosu.ts`, `YuklenenLogo`): her kasada
+    `CustomerDisplayView`). **İşletmenin yüklediği logo** (0.133.0; `shared/isletme-logosu.ts`, `YuklenenLogo`): her kasada
     tek kural, yüklenen logo ya da bugünkü çizim. AsilPOS karşılamasında A'nın yerinde durur (ışık logonun üstünde biter,
     zemin noktaları arkasında silinir; "Karşılamada Asil Pos işareti" kapalıyken de), kafede L'Af'ın yerinde (ortada ve sol
     üstte); siparişin başlığında ve teşekkürün sol üstünde logo ya da adın yerinde. Köşe imzası değişmez; ekran görseli
@@ -705,7 +705,8 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
   ve Asil paneli, Ağ ve uzaktan erişim (yerel adres ve Tailscale karekodu), Ayarlar, Denetim kaydı (zaman çizelgesi),
   Raporlar (dönem segmenti, Karşılaştır seçimi, rapor sekmeleri, önceki dönemle KPI şeridi; kıyas açıkken tablolar dönem,
   kıyas dönemi ve fark sütunlarıyla), Mal girişi (yalnız Asil yönetim paneline bağlı
-  kasada: malzeme arama, satır başına miktar ve birim, ana eylem "Panele yaz"; altta Son girişler durum rozetiyle).
+  kasada: malzeme arama, satır başına miktar ve birim, o gün fatura kalemi girmiş malzemenin satırı altında uyarı kutusu, ana
+  eylem "Panele yaz"; altta Son girişler durum rozetiyle).
 
 ### AsilPOS'un eklemeleri (Innex ve Area Board kitine göre)
 

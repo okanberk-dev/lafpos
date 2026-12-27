@@ -12,11 +12,11 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 27 Aralık 2026 (0.130.0'a kadar her şey ana dalda, #471).
+Son güncelleme: 27 Aralık 2026 (0.132.0'a kadar her şey ana dalda, #473; 0.133.0 bu dalda).
 
 ## 0. Şu anki durum (27 Aralık 2026)
 
-- **Main ve kanal:** main 0.130.0 (#471, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.132.0 (#473, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -656,7 +656,7 @@ PAVO_SERIAL=<cihazın seri numarası>
   bildirilmez; yerel ürünler her gün sonunda listeyle gider. Kasanın uyguladığı işaret panele yalnız bir sonraki menü
   isteğinde gider (ayrı istek atılmaz). Panele geçiş ve siteye dönüş 0.54.0'dan beri patron PIN'i ister (sunucuda
   denetlenir; "Panele geçişi dene" PIN istemez). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
-- **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026). **Yazıldı (0.132.0; göç yok, dal `isletme-logosu`):** Yönetim ›
+- **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026). **Yazıldı (0.133.0; göç yok, dal `isletme-logosu`):** Yönetim ›
   Müşteri ekranı › İşletme logosu: yükleme, açık ve gece temasında önizleme, değiştirme, kaldırma (JPEG, PNG, WebP; SVG
   reddedilir). Tek kural her kasada aynı: yüklenen logo, yoksa bugünkü çizim. Yerleri: müşteri ekranı (karşılamada
   ortadaki noktalı A'nın, siparişte ve teşekkürde adın yerine; kareye yakın logoda ad yanında kalır), çağrı ekranı

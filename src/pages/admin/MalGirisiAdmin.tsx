@@ -2,19 +2,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackagePlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { STOK_METIN, STOK_SINIR, stokAnahtari, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
-import { fmtAgo, fmtDateShort } from '@shared/time';
+import { businessDate, fmtAgo, fmtDateShort } from '@shared/time';
 import { Badge, Card, CARD, EmptyState, PageHeader } from '@/components/admin/ui';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Input, NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { useTick } from '@/lib/hooks';
 import { onLive } from '@/lib/live';
 import { foldTr } from '@shared/search';
 import { toast } from '@/lib/toast';
 import { t, useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
-import { tarihSaat } from '@/lib/rapor-bicim';
+import { gunAy, tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface Satir {
@@ -30,13 +31,16 @@ const DURUM: Record<StokGirisSatiri['durum'], { label: string; tone: 'success' |
   reddedildi: { get label() { return t('malGirisi.durum.gonderilemedi'); }, tone: 'danger' },
 };
 
+const LISTE = ['stok', 'malzemeler'];
+
 const miktarMetni = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 
 /**
  * Yönetim › Mal girişi (ST1-4k; server/sync/stok-girisi.ts, docs/03-ENTEGRASYON.md §4.14): faturası panele gelmeyen
  * şubede yetkili personel teslim aldığı malı malzeme ve miktarla Asil yönetim panelinin stoğuna yazar. Tutar yok. Panele
  * ulaşılamazsa giriş kasada bekler ve kendiliğinden yeniden gönderilir (aynı kayıt kimliğiyle; panel ikinci kez yazmaz).
- * Bölüm yalnız panele bağlı kasada görünür (sections.ts `panel`)
+ * Seçilen malzemenin fatura kalemi girişin gününde deftere girdiyse satırın altında uyarı (panelin formundaki); giriş
+ * kapanmaz, uyarı girişle gönderilmez. Bölüm yalnız panele bağlı kasada görünür (sections.ts `panel`)
  */
 export default function MalGirisiAdmin() {
   const t = useMagazaT();
@@ -59,7 +63,8 @@ function MalGirisiFormu() {
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const boot = useBoot();
-  const liste = useQuery({ queryKey: ['stok', 'malzemeler'], queryFn: () => get<StokMalzemeListesi>('/sync/lafmaliyet/stok/malzemeler'), staleTime: 5 * 60_000 });
+  // Listeyi kasanın sunucusu 5 dakika saklar: ekran her açılışta ona sorar, panele en sık o aralıkla gidilir
+  const liste = useQuery({ queryKey: LISTE, queryFn: () => get<StokMalzemeListesi>('/sync/lafmaliyet/stok/malzemeler') });
   const girisler = useQuery({
     queryKey: ['stok', 'girisler'],
     queryFn: () => get<{ girisler: StokGirisSatiri[] }>('/sync/lafmaliyet/stok/girisler'),
@@ -81,6 +86,21 @@ function MalGirisiFormu() {
     [qc],
   );
 
+  // Girişin yazılacağı gün ekran açıkken ya da başka ekrandayken değişebilir (gün kapandı, açıldı, 05:00 geçti): uyarı yeni
+  // güne kasada saklanan listeden geçer, panele istek gitmez
+  const isGunu = businessDate(useTick(60_000));
+  useEffect(() => {
+    const uyariyiYenile = async () => {
+      if (!qc.getQueryData(LISTE)) return;
+      const y = await get<Pick<StokMalzemeListesi, 'faturaUyarisi'>>('/sync/lafmaliyet/stok/fatura-uyarisi').catch(() => null);
+      if (y) qc.setQueryData<StokMalzemeListesi>(LISTE, (l) => l && { ...l, faturaUyarisi: y.faturaUyarisi });
+    };
+    void uyariyiYenile();
+    return onLive((e) => {
+      if (e.topic === 'cash' && e.kind.startsWith('day.')) void uyariyiYenile();
+    });
+  }, [qc, isGunu]);
+
   const items = liste.data?.items;
   const bulunan = useMemo(() => {
     const q = foldTr(ara.trim());
@@ -96,11 +116,12 @@ function MalGirisiFormu() {
   };
   const degistir = (id: number, patch: Partial<Satir>) => setSatirlar((s) => s.map((x) => (x.malzeme.id === id ? { ...x, ...patch } : x)));
   const eksik = satirlar.some((s) => !(s.miktar > 0));
+  const uyari = liste.data?.faturaUyarisi;
 
   const yenile = async () => {
     setBusy('yenile');
     try {
-      qc.setQueryData(['stok', 'malzemeler'], await get<StokMalzemeListesi>('/sync/lafmaliyet/stok/malzemeler?yenile=1'));
+      qc.setQueryData(LISTE, await get<StokMalzemeListesi>('/sync/lafmaliyet/stok/malzemeler?yenile=1'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -249,6 +270,11 @@ function MalGirisiFormu() {
                     <IconButton label={t('malGirisi.kaldir', { name: s.malzeme.name })} onClick={() => setSatirlar((x) => x.filter((y) => y.malzeme.id !== s.malzeme.id))}>
                       <Trash2 className="size-4" />
                     </IconButton>
+                    {uyari?.malzemeler.includes(s.malzeme.id) && (
+                      <Notice tone="warn" role="status" className="w-full" title={t('malGirisi.faturaKalemi')}>
+                        {t('malGirisi.faturaKalemiNot', { gun: gunAy(uyari.gun, dil) })}
+                      </Notice>
+                    )}
                   </li>
                 ))}
               </ul>

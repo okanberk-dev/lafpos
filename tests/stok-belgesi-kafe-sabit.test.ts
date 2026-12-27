@@ -11,6 +11,7 @@ import { type Harness, PINS, startApp } from './harness';
  * Beklenen dosya (tests/fixtures/stok-belgesi-kafe.golden.json) KP-16b'den ÖNCEKİ kodla (taban: `buyuk-katalog` ile
  * `stok-belgesi` sözleşmesinin birleşimi) üretildi; yalnız bilerek yeniden üretilir:
  * ASILPOS_GOLDEN=1 npx vitest run --project node tests/stok-belgesi-kafe-sabit.test.ts
+ * Sonradan bilerek değişen tek satır: gün sonundaki maliyet isteği `v=2` söyler (§4.1, siteye bağlı olmayan panel ürünleri).
  *
  * Kurulu sürümün adı ve derleme numarası (`ksurum`, `kbuild`) yer tutucudur: sürüm artışı bu dosyayı değiştirmez.
  * Satış, iptal, iade ve gün sonunun stok etkisi ayrıca tests/stok-kafe-sabit.test.ts'te sabittir.

@@ -20,7 +20,7 @@
  * 5. Kenya mağaza profiliyle aynı kurulum (0.97.0, K1 ve K4): panel işletme adı vermez, kasada ad yazılmaz; ad her ekranda
  *    şubenin adıdır. Kafenin adı, sloganı ve eski fiş üstü hiçbir ekranda, sekme başlığında, form alanında ve ipucunda yok.
  *
- * 6. İşletmenin yüklediği logo (0.132.0): yönetimden yüklenir, değişir, kaldırılır; her biçimde logo müşteri ekranının ve
+ * 6. İşletmenin yüklediği logo (0.133.0): yönetimden yüklenir, değişir, kaldırılır; her biçimde logo müşteri ekranının ve
  *    çağrı ekranının her boyunda kutusunda durur, hiçbir yazıya değmez; bozuk görselde bugünkü çizim. Siteye bağlı kasada
  *    logo kaldırılınca L'Af geri gelir.
  *
@@ -259,7 +259,7 @@ async function imzaOlcumu(browser, base, yol, [width, height], okunan) {
   }
 }
 /**
- * Sayfada çalışan ölçü (0.132.0): işletmenin yüklediği her logo inmiş, pencerenin içinde, oranı bozulmamış; hiçbir yazıya,
+ * Sayfada çalışan ölçü (0.133.0): işletmenin yüklediği her logo inmiş, pencerenin içinde, oranı bozulmamış; hiçbir yazıya,
  * karekod kartına ve köşe imzasına değmiyor. Döner: sorunlar ve logoların kutuları
  */
 const logoDenetimi = () => {

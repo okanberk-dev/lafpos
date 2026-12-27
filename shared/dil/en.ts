@@ -4963,7 +4963,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'musteriEkraniAyar.gorsel.enCok': 'At most {MUSTERI_GORSEL_MAX} images',
   'musteriEkraniAyar.gorsel.ekle': 'Add image',
   'musteriEkraniAyar.gorsel.not': 'JPEG, PNG or WebP; a landscape (16:9) image fills the display, others get a blurred version of themselves at the edges',
-  // Yönetim › Müşteri ekranı › İşletme logosu (0.132.0)
+  // Yönetim › Müşteri ekranı › İşletme logosu (0.133.0)
   'musteriEkraniAyar.logo.baslik': 'Business logo',
   'musteriEkraniAyar.logo.aciklama': 'The logo you upload shows on the customer display and the call screen',
   'musteriEkraniAyar.logo.aciklamaMagaza': 'The logo you upload shows on the customer display',
@@ -5224,6 +5224,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'malGirisi.birim': 'Unit',
   'malGirisi.birimAdi': '{name} unit',
   'malGirisi.kaldir': 'Remove the {name} line',
+  'malGirisi.faturaKalemi': 'An invoice line for this ingredient went into the ledger on this day',
+  'malGirisi.faturaKalemiNot': 'The entry is dated {gun}. Don’t enter invoiced goods again, they’d be counted twice',
   'malGirisi.bos': 'Search and pick the ingredient you received; enter its quantity and unit',
   'malGirisi.tedarikci': 'Supplier',
   'malGirisi.istegeBagli': 'optional',
