@@ -282,6 +282,48 @@ describe('kurulumun kök dosyaları ve kısayolları', () => {
     expect(read('scripts/kasa/windows/kurulum/asilpos.nsi')).toContain(`Delete "$INSTDIR\\${IF_PRESENT_ROOT_FILES[0]}"`);
   });
 
+  it('kısayolu o an başka bir program tutuyorsa betik kısa aralıklarla yeniden dener; olmayan dosyayı beklemez', () => {
+    // Gerçek deneme Windows CI'da (ci-kurulum.mjs F2a): kısayollar başka programda açıkken yenisi yazılır, eski adlısı bırakılınca silinir
+    const ps = read('scripts/kasa/windows/kurulum/kisayollar.ps1').replace(/\r\n/g, '\n');
+    const satirlar = ps.split('\n').filter((l) => !l.trim().startsWith('#'));
+    // Kısayollara dokunan her satır beklemeyle; silmede "erişim engellendi" de meşgul sayılır, yazmada sayılmaz
+    const silen = satirlar.filter((l) => /Remove-Item -LiteralPath \$(eskiYol|f\.FullName|dosya|gecici) /.test(l));
+    const yazan = satirlar.filter((l) => /\[System\.IO\.File\]::Copy\(|Set-Content |Move-Item /.test(l));
+    expect([silen.length, yazan.length]).toEqual([4, 6]);
+    // Dosyanın durup durmadığına her denemede yeniden bakılır (beklerken silinen dosya hata olmaz); adı günlük için verilir
+    for (const l of silen) expect(l.trim()).toMatch(/Invoke-MesgulseBekle -Silme( -Temizlik)? \{ if \(Test-Path -LiteralPath (\$[\w.]+)\) \{ Remove-Item -LiteralPath \2 -Force \} \} \2( \})?$/);
+    for (const l of yazan) expect(l.trim()).toMatch(/Invoke-MesgulseBekle \{ .+ \} \$(yol|f\.FullName)( \})?$/);
+    // Temizliğin kendi kısa bekleme hakkı var: silinemeyen kalıntı kısayolların 20 sn'sini yemez
+    expect(silen.filter((l) => l.includes('-Temizlik'))).toHaveLength(1);
+    const islev = ps.slice(ps.indexOf('function Invoke-MesgulseBekle'), ps.indexOf('\nfunction Remove-TempLink'));
+    expect(islev).toContain('-is [System.IO.IOException]');
+    expect(islev).toContain('if ($Silme -and ($neden -is [System.UnauthorizedAccessException]))');
+    for (const t of ['FileNotFoundException', 'DirectoryNotFoundException']) expect(islev).toContain(`-not ($neden -is [System.IO.${t}])`);
+    // Beklemelerin toplamı betiği çalıştıranın süresinin (60 sn) çok altında; beklendiyse günlüğe yazılır
+    expect(islev).toContain('if ($Temizlik) { $doldu = $script:temizlikBeklenen -ge 2000 } else { $doldu = $script:beklenen -ge 20000 }');
+    expect(islev).toContain('if ($Temizlik) { $script:temizlikBeklenen += 250; continue }\n      $script:beklenen += 250\n');
+    // İşleve verilen blok çağıranın değişkenlerini okur: işlevin kendi adları onları gölgelememeli
+    for (const ad of ['yol', 'gecici', 'eskiYol', 'f', 'k', 'hedef', 'dosya']) expect(islev, ad).not.toMatch(new RegExp(`\\$${ad}\\b(?!\\.)`, 'i'));
+    expect(read('scripts/kasa/windows/kurulum/kurulum-yenile.mjs').match(/timeout: 60_000/g)).toHaveLength(2);
+    expect(ps).toContain("Write-Output ('UYARI mesgul: ");
+    expect(ps).toContain("($script:mesguller -join ', ')");
+  });
+
+  it('kısayolun geçici kopyası masaüstünde ve Başlangıç\'ta kalmaz; yarıda kesilen çalışmanınki sonraki çalışmada silinir', () => {
+    const ps = read('scripts/kasa/windows/kurulum/kisayollar.ps1').replace(/\r\n/g, '\n');
+    expect(ps.match(/\$gecici = New-TempLink /g)).toHaveLength(2);
+    expect(ps.match(/finally \{\n\s+Remove-TempLink \$gecici\n/g)).toHaveLength(2);
+    // Silinemeyen kalıntı sessiz geçilmez (kısayol yazılmıştır: uyarı, hata değil)
+    expect(ps).toContain("Write-Output ('UYARI kalinti: ' + (Split-Path -Leaf $dosya) + ' silinemedi: ' + $_.Exception.Message)");
+    // Süpürme en sonda: silinemeyen eski kalıntı bu çalışmanın kendi geçici kopyalarının bekleme hakkını yemez. O an çalışan
+    // başka bir kurulumunkine dokunmaz (yaş, oluşturma anından)
+    const supurme = ps.indexOf("-Filter '~asilpos-*.lnk'");
+    expect(supurme).toBeGreaterThan(ps.lastIndexOf('Remove-TempLink $gecici'));
+    expect(supurme).toBeGreaterThan(ps.indexOf("'HATA menu: '"));
+    expect(supurme).toBeLessThan(ps.indexOf('\nexit $hata'));
+    expect(ps).toContain('if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }');
+  });
+
   it('Windows dışında kısayola dokunulmaz; kök dosyalar yine yenilenir', async () => {
     const { refreshInstall } = await load('kurulum-yenile.mjs');
     const { dir, app, home } = install();

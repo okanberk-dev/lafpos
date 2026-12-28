@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { tl } from '@shared/money';
 import { fmtAgo, fmtTime } from '@shared/time';
+import { PLATFORM_LABEL, type PlatformOrderDTO } from '@shared/platforms';
 import { isCounterFirst } from '@shared/service-mode';
 import type { OrderDTO } from '@shared/types';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -24,6 +25,7 @@ import { useTick } from '@/lib/hooks';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { PlatformBadge } from '@/components/PlatformBadge';
+import { ReddedilenAsama, useReddedilenler } from '@/components/PlatformStageRetry';
 import { ClosedOrders } from './orders/ClosedOrders';
 
 type Tab = 'acik' | 'online' | 'paket' | 'kapanan';
@@ -51,6 +53,15 @@ const DELIVERY_BADGE: Record<DeliveryStatus, { tone: BadgeTone; label: DilAnahta
   yolda: { tone: 'blue', label: 'siparisler.asama.yolda' },
   teslim: { tone: 'neutral', label: 'siparisler.teslimEdildi' },
 };
+
+/** Pano kartı: zeminde kenarsız ve yumuşak gölgeli (gecede saç teli); üstüne gelince kalkar */
+const KART =
+  'flex flex-col rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface p-4 shadow-[var(--card-shadow)] transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] motion-reduce:hover:translate-y-0';
+/** Kartın dokunulan yüzü: basılı ton dokunmatikte de geri bildirir (kenar payı içeriği yerinde tutar) */
+const YUZ = '-m-1.5 flex items-start gap-3 rounded-xl p-1.5 text-left';
+const YUZ_DOKUN = 'transition-colors duration-150 hover:bg-hover active:bg-press';
+/** Adisyonu kapanmış siparişin reddedilen aşaması bu kadar süre Paket'te durur (sonra platformda da bitmiştir) */
+const KAPANAN_MS = 12 * 3600_000;
 
 export default function OrdersPage() {
   const boot = useBoot();
@@ -103,6 +114,11 @@ export default function OrdersPage() {
   };
 
   const all = open.data ?? [];
+  // Platformun reddettiği aşama siparişin kendi kartında. Tahsilatı platformun yaptığı sipariş son aşaması reddedilince
+  // çoktan kapanmıştır: Paket sekmesinde kendi kartı olur. Paket yetkilide sorgu zaten açık (PlatformInbox); garson açık
+  // platform siparişi varken ya da Paket sekmesini açınca sorar (platformu olmayan kasada sekme açılmadan istek gitmez)
+  const reddedilenler = useReddedilenler(can('paket.yonet') || tab === 'paket' || all.some((o) => o.platform));
+  const kapanmisRet = open.data ? reddedilenler.filter((r) => (r.payload.scheduledFor ?? r.receivedAt) >= now - KAPANAN_MS && !all.some((o) => o.id === r.orderId)) : [];
   // Kapanmış, hazır kalemi teslim bekleyen tezgâh ve gel-al satışı (önce ödenen): en üstte, "Ödendi" rozetiyle. Teslim
   // yetkisi olmayan (kurye) düğmesiz kart görmez
   const awaitingHand = canHand ? (paidReady.data ?? []) : [];
@@ -149,7 +165,7 @@ export default function OrdersPage() {
   const tabOptions: { value: Tab; label: string; count?: number }[] = [
     { value: 'acik', label: t('siparisler.sekme.acik'), count: awaitingHand.length + openPos.length },
     ...(site || onlineCount ? [{ value: 'online' as const, label: t('siparisler.sekme.online'), count: onlineCount }] : []),
-    { value: 'paket', label: t('siparisler.sekme.paket'), count: all.filter((o) => o.type === 'paket' || o.type === 'gelal').length },
+    { value: 'paket', label: t('siparisler.sekme.paket'), count: all.filter((o) => o.type === 'paket' || o.type === 'gelal').length + kapanmisRet.length },
     { value: 'kapanan', label: t('siparisler.sekme.kapanan') },
   ];
 
@@ -219,7 +235,7 @@ export default function OrdersPage() {
         </div>
       ) : list.isError && !list.data ? (
         <ErrorState className={FLOAT_CARD} title={t('siparisler.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !(tab === 'paket' && kapanmisRet.length) ? (
         <EmptyState art="fis" title={empty.title} className={FLOAT_CARD}>
           {empty.body}
         </EmptyState>
@@ -246,12 +262,11 @@ export default function OrdersPage() {
             // "Teslim edildi"): elle aşama düğmesi yok, teslim kalemin Teslim edildi düğmesiyle (sunucu da reddeder)
             const stageButton = flow && !stageFromBar(o);
             const courierPick = o.type === 'paket' && couriers.length > 0;
+            const reddedilen = reddedilenler.find((r) => r.orderId === o.id);
             return (
               // Kaynak rengi: POS gri, online mor (Masalar yan paneliyle aynı); kalın tutar yalnız dolu adisyonda
-              // Pano kartı: zeminde kenarsız ve yumuşak gölgeli (gecede saç teli); üstüne gelince kalkar
-              <div key={o.id} data-order-card="" className="flex flex-col rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface p-4 shadow-[var(--card-shadow)] transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] motion-reduce:hover:translate-y-0">
-                {/* Kartın dokunulan yüzü: basılı ton dokunmatikte de geri bildirir (kenar payı içeriği yerinde tutar) */}
-                <button onClick={() => navigate(`/adisyon/${o.id}`)} className="-m-1.5 flex items-start gap-3 rounded-xl p-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press">
+              <div key={o.id} data-order-card="" className={KART}>
+                <button onClick={() => navigate(`/adisyon/${o.id}`)} className={`${YUZ} ${YUZ_DOKUN}`}>
                   <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]', o.source === 'laffogato' ? 'bg-[var(--admin-hue-violet-soft)] text-[var(--admin-hue-violet)]' : 'bg-surface-3 text-ink-2')}>
                     <Icon />
                   </span>
@@ -315,6 +330,7 @@ export default function OrdersPage() {
                     {o.deliveryAddress && <div className="mt-1 text-ink-2">{o.deliveryAddress}</div>}
                   </div>
                 )}
+                {reddedilen && <ReddedilenAsama order={reddedilen} className="mt-3" />}
                 {readyIds.length > 0 && (
                   <Button variant="primary" className="mt-3" icon={<PackageCheck className="size-4" />} loading={handing === o.id} onClick={() => void hand(o, readyIds, head ? name : `${name} #${o.no}`)}>
                     {t('siparisler.teslimEdildi')}
@@ -343,9 +359,51 @@ export default function OrdersPage() {
               </div>
             );
           })}
+          {tab === 'paket' && kapanmisRet.map((r) => <KapanmisRet key={r.id} order={r} opens={can('siparis.al') || can('odeme.al')} />)}
         </div>
       )}
     </div>
     </Stage>
+  );
+}
+
+/** Adisyonu kapanmış siparişin reddedilen aşaması. Adisyon yalnız açabilen kişide (`opens`) dokunulur: kurye açamaz */
+function KapanmisRet({ order: o, opens }: { order: PlatformOrderDTO; opens: boolean }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const Icon = o.payload.courier === 'gelal' ? ShoppingBag : Bike;
+  const ad = o.payload.customer.name ?? PLATFORM_LABEL[o.platform];
+  const yuz = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-3 text-ink-2 [&>svg]:size-[18px]">
+        <Icon />
+      </span>
+      <span className="min-w-0 flex-1">
+        {/* Uzun ad kısalır, adisyon numarası hep görünür */}
+        <span className="flex font-semibold">
+          <span className="truncate" title={ad}>
+            {ad}
+          </span>
+          {o.orderNo != null && <span className="tabular shrink-0 whitespace-pre font-normal text-muted"> #{o.orderNo}</span>}
+        </span>
+        <span className="block text-[13px] text-muted">{joinMeta([t('platformAsama.kapandi'), t('platformSerit.gelis', { saat: fmtTime(o.receivedAt) })])}</span>
+      </span>
+      <span className="tabular text-right font-semibold">{tl(o.payload.customerTotal)}</span>
+    </>
+  );
+  return (
+    <div data-order-card="" className={KART}>
+      {opens ? (
+        <button onClick={() => navigate(`/adisyon/${o.orderId}`)} className={`${YUZ} ${YUZ_DOKUN}`}>
+          {yuz}
+        </button>
+      ) : (
+        <div className={YUZ}>{yuz}</div>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <PlatformBadge platform={o.platform} code={o.payload.code} />
+      </div>
+      <ReddedilenAsama order={o} className="mt-3" />
+    </div>
   );
 }

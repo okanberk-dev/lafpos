@@ -1159,6 +1159,13 @@ dosyası hâlâ GitHub'dan (depo özel). Siteden doğrudan `.exe` vermek için i
 eklemesini ister: Vercel'de GitHub'ın salt okunur anahtarıyla sürüm dosyasının kısa ömürlü adresine yönlendiren bir uç ya
 da CI'ın dosyayı herkese açık Blob deposuna yüklemesi. Bugün siteden kurulum aynı programı kurduğu için gerekmez.
 
+Kısayolu Gezgin, dizin oluşturucu ya da virüs tarayıcısı kısa süre açık tutabilir (28 Aralık 2026, Windows denemesinde
+görüldü): o an üzerine yazılamaz ya da silinemez. Betik çeyrek saniyede bir yeniden dener; beklemelerin toplamı en çok 20 sn,
+sonra bugünkü uyarı kalır ve sonraki açılışta yeniden denenir. Güncellemede beklendiyse sunucu günlüğüne hangi kısayolun
+beklendiği yazılır ("UYARI mesgul"). Geçici kopya (`~asilpos-….lnk`) silinemezse "UYARI kalinti" yazılır; 10 dakikadan eski
+kalıntıyı kısayolların bir sonraki yazımı (çoğu zaman sonraki güncelleme) siler, bunun bekleme hakkı ayrı ve 2 sn'dir.
+Denemesi `ci-kurulum.mjs` F2a.
+
 **Kurulumun ve kısayolların dili (26 Aralık 2026).** İngilizce şubede Başlat menüsündeki adlar ("AsilPOS settings", "Restart
 server", "Server log", "Till preparation", "Setup notes", "AsilPOS (in browser)"), açılış penceresi, kasa hazırlığının
 soruları, iki kurulumun ve kaldırıcıların iletileri ve kurulum notları (`app\README-EN.txt`) İngilizcedir. Dil şubeyle gelir

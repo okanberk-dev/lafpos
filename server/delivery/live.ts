@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { ALL_PERMISSIONS } from '@shared/permissions';
-import { AUTO_ACCEPT_MAX_AGE_MS, AUTO_ACCEPT_MIN_LEFT_MS, AUTO_SKIP_PREFIX, PLATFORM_LABEL, type PlatformId, type PlatformLiveStatus, type PlatformOrderPayload, PLATFORMS } from '@shared/platforms';
+import { AUTO_ACCEPT_MAX_AGE_MS, AUTO_ACCEPT_MIN_LEFT_MS, AUTO_SKIP_PREFIX, PLATFORM_LABEL, type PlatformId, type PlatformLiveStatus, type PlatformOrderPayload, type PlatformStageRetryDTO, PLATFORMS } from '@shared/platforms';
 import { db, schema, type Tx, tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { type AuditEntry, Effects } from '../lib/effects';
@@ -28,6 +28,7 @@ import {
   platformCancelled,
   platformSettings,
 } from './service';
+import { isRetrying, pendingSteps, RECONCILE_WINDOW_MS, refusedStage, setRetrying, stageAlarms, STEP_LABEL } from './stage';
 
 /**
  * Canlı platform bağlantısı (docs/PAKET-PLATFORMLARI.md "Canlı"): yoklama (yeni sipariş, platformun iptali), kabul
@@ -83,13 +84,8 @@ export const POLL_WARN_AFTER = 3;
 /** Art arda hatada bekleme: uyarı eşiğine dek olağan aralık, sonra katlanır (en çok 5 dk) */
 const backoff = (failures: number) => Math.min(5 * 60_000, POLL_INTERVAL_MS * 2 ** Math.min(Math.max(failures - (POLL_WARN_AFTER - 1), 0), 4));
 
-/** Aşama bildirimi ve platform iptalinin yeniden denenmesi yalnız son 48 saatte kabul edilenlerde (eskisi platformda kapanmıştır) */
-export const RECONCILE_WINDOW_MS = 48 * 3600_000;
-
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const permanentOf = (e: unknown) => e instanceof PlatformHttpError && e.permanent;
-
-const STEP_LABEL: Record<PlatformNotify, string> = { hazir: 'Hazır', yolda: 'Yolda', teslim: 'Teslim edildi' };
 
 /**
  * Geçici sayılan hata (ör. Getir 14 "kurye durumu", 15, 4; ağ) bu süreden uzun sürerse patrona bir kez alarm: yeniden
@@ -491,20 +487,6 @@ export async function announceReject(row: PlatformRow, reason: string): Promise<
   return 'unsupplied';
 }
 
-/** Platforma yazılan aşamaların sırası: platform sıralı ister (hazır olmadan yolda yazılmaz) */
-const STEPS: readonly (PlatformNotify | 'picked')[] = ['picked', 'hazir', 'yolda', 'teslim'];
-
-/**
- * Adisyonun teslim aşamasından platforma yazılması gereken son adım. Platform kuryesinde teslimi platform yazar;
- * kuryeye verilişi de (`handover`: Getir) ancak bağdaştırıcı isterse
- */
-export function desiredStep(deliveryStatus: string | null, courier: PlatformOrderPayload['courier'], handover = false): PlatformNotify | null {
-  if (!deliveryStatus || deliveryStatus === 'hazirlaniyor') return null;
-  if (deliveryStatus === 'hazir') return 'hazir';
-  if (courier === 'platform') return handover ? 'yolda' : 'hazir';
-  return deliveryStatus === 'yolda' ? 'yolda' : 'teslim';
-}
-
 let reconciling: Promise<{ sent: number; failed: number }> | null = null;
 let again = false;
 
@@ -539,85 +521,286 @@ export function reconcileNotifications(now?: number): Promise<{ sent: number; fa
   return run;
 }
 
-async function reconcileOnce(now: number): Promise<{ sent: number; failed: number }> {
-  let sent = 0;
-  let failed = 0;
+/** Turun sayımı: bütün aşamaları (ya da iptali) giden ve hata alan kayıtlar */
+interface Total {
+  sent: number;
+  failed: number;
+}
+
+async function reconcileOnce(now: number): Promise<Total> {
+  const total: Total = { sent: 0, failed: 0 };
   // Son 48 saatte kabul edilenler; platform iptali kasada bekleyenler yaşından bağımsız
   const ids = db
     .select({ id: schema.platformOrders.id })
     .from(schema.platformOrders)
     .where(and(eq(schema.platformOrders.status, 'kabul'), or(isNotNull(schema.platformOrders.cancelPendingAt), gte(schema.platformOrders.decidedAt, now - RECONCILE_WINDOW_MS))))
     .all();
+  // "Yeniden dene"ye basan kişi yanıt bekliyor: sırası gelmemiş siparişlerden önce; aynı turda ikinci kez gitmez
+  const done = new Set<string>();
   for (const { id } of ids) {
-    // Tur ağ beklerken yoklama kaydı değiştirmiş olabilir (platform iptali): her kayıt işlemden hemen önce okunur
-    const row = db.select().from(schema.platformOrders).where(eq(schema.platformOrders.id, id)).get();
-    if (!row || row.status !== 'kabul' || row.payload.simulated || !row.orderId) continue;
-    // Platform iptal etmişti, kasada ödeme vardı: ödeme geri alındıysa şimdi kapanır
-    if (row.cancelPendingAt != null) {
-      retryCancellation(row);
-      continue;
-    }
-    let a: PlatformAdapter | null;
-    try {
-      a = realAdapter(row);
-    } catch {
-      continue;
-    }
-    if (!a) continue;
-    const o = db
-      .select({ deliveryStatus: schema.orders.deliveryStatus, status: schema.orders.status, cancelReason: schema.orders.cancelReason })
-      .from(schema.orders)
-      .where(eq(schema.orders.id, row.orderId))
-      .get();
-    if (!o) continue;
-    if (o.status === 'iptal') {
-      if (await announceLocalCancel(a, row, o.cancelReason, now)) sent++;
-      else failed++;
-      continue;
-    }
-    // Platform bu siparişin bir aşamasını kalıcı olarak reddetti: aşama bildirimi durur (iptal dalları sürer)
-    if (row.notifyParkedAt != null) continue;
-    const want = desiredStep(o.deliveryStatus, row.payload.courier, !!a.handover);
-    if (!want) continue;
-    const have = STEPS.indexOf((row.notifiedStatus as PlatformNotify | 'picked' | null) ?? 'picked');
-    const target = STEPS.indexOf(want);
-    if (target <= have) continue;
-    let current = row.notifiedStatus;
-    let step: PlatformNotify = want;
-    try {
-      for (let i = have + 1; i <= target; i++) {
-        step = STEPS[i] as PlatformNotify;
-        await a.notify(row.payload, step, row.payload.courier);
-        current = step;
-        patchRow(row.id, { notifiedStatus: step, lastError: null });
-      }
-      sent++;
-    } catch (e) {
-      // Platform "henüz erken" dedi (aşamalar arasında bekleme ister): hata değil, sonraki turda sürer; gidenler yazıldı
-      if (e instanceof PlatformHttpError && e.status === 425) continue;
-      failed++;
-      const permanent = permanentOf(e);
-      const why = `${a.label}: "${STEP_LABEL[step]}" bildirilemedi (${message(e)})`;
-      const ref = `${row.payload.code}, ${tl(row.payload.customerTotal)}`;
-      const key = `notify:${row.id}`;
-      const overdue = permanent ? null : transientOverdue(key, 'notify', now);
-      if (permanent) transientSince.delete(key);
-      patchRow(
-        row.id,
-        { notifiedStatus: current, lastError: why, notifyParkedAt: permanent ? Date.now() : null },
-        permanent
-          ? { action: 'platform.notify_rejected', severity: 'alarm', orderId: row.orderId, message: `${why}; platform kabul etmedi, yeniden denenmeyecek: aşamayı platform uygulamasından işaretleyin (${ref})` }
-          : overdue != null
-            ? { action: 'platform.notify_failed', severity: 'alarm', orderId: row.orderId, message: `${why}; ${overdue} dakikadır gitmiyor, yeniden denenmeye devam ediliyor: aşamayı platform uygulamasından da işaretleyin (${ref})` }
-            : !row.lastError
-              ? { action: 'platform.notify_failed', severity: 'uyari', orderId: row.orderId, message: `${why}; yeniden denenecek (${ref})` }
-              : undefined,
-      );
-      continue;
-    }
-    transientSince.delete(`notify:${row.id}`);
+    await servePresses(done, now, total);
+    if (!done.has(id)) await syncRow(id, now, total);
   }
-  return { sent, failed };
+  await servePresses(done, now, total);
+  return total;
+}
+
+/** Bir kaydı platformla eşitler: kasadaki iptal, platformun kasada bekleyen iptali ya da teslim aşamaları */
+async function syncRow(id: string, now: number, total: Total): Promise<void> {
+  // Tur ağ beklerken yoklama kaydı değiştirmiş olabilir (platform iptali): her kayıt işlemden hemen önce okunur
+  const row = db.select().from(schema.platformOrders).where(eq(schema.platformOrders.id, id)).get();
+  if (!row || row.status !== 'kabul' || row.payload.simulated || !row.orderId) return;
+  // Platform iptal etmişti, kasada ödeme vardı: ödeme geri alındıysa şimdi kapanır
+  if (row.cancelPendingAt != null) return retryCancellation(row);
+  let a: PlatformAdapter | null;
+  try {
+    a = realAdapter(row);
+  } catch {
+    return;
+  }
+  if (!a) return;
+  const o = orderOf(row);
+  if (!o) return;
+  if (o.status === 'iptal') {
+    if (await announceLocalCancel(a, row, o.cancelReason, now)) total.sent++;
+    else total.failed++;
+    return;
+  }
+  const steps = pendingSteps(row, o.deliveryStatus, !!a.handover);
+  // Platform bu siparişin bir aşamasını kalıcı olarak reddetti: aşama bildirimi durur (iptal dalları sürer); yalnız
+  // kasadan "Yeniden dene" denince gider
+  if (row.notifyParkedAt != null) return retryRefused(a, row, steps, now, total);
+  await sendSteps(a, row, steps, now, total);
+}
+
+/** Kaydın adisyonunun durumu (iptal, teslim aşaması) */
+const orderOf = (row: Pick<PlatformRow, 'orderId'>) =>
+  row.orderId
+    ? db.select({ deliveryStatus: schema.orders.deliveryStatus, status: schema.orders.status, cancelReason: schema.orders.cancelReason }).from(schema.orders).where(eq(schema.orders.id, row.orderId)).get()
+    : undefined;
+
+/** Aşamaların gidişi: kabul edilenler ve (olduysa) duran aşama ile hatası */
+interface Sent {
+  accepted: PlatformNotify[];
+  stopped?: { step: PlatformNotify; error: unknown };
+}
+
+/**
+ * Aşamaları sırayla gönderir. Kalıcı ret aşamayı bekletir ve alarm düşürür; geçici hata sonraki turda yeniden denenir.
+ * `stop`: her aşamadan önce sorulur, evetse gerisi gitmez
+ */
+async function sendSteps(a: PlatformAdapter, row: PlatformRow, steps: PlatformNotify[], now: number, total: Total, stop?: () => boolean): Promise<Sent> {
+  const accepted: PlatformNotify[] = [];
+  let current = row.notifiedStatus;
+  let step = steps[0];
+  if (!step) return { accepted };
+  try {
+    for (step of steps) {
+      if (stop?.()) break;
+      if ((await a.notify(row.payload, step, row.payload.courier)) === true) accepted.push(step);
+      current = step;
+      patchRow(row.id, { notifiedStatus: step, lastError: null });
+    }
+    total.sent++;
+  } catch (e) {
+    const stopped = { step, error: e };
+    // Platform "henüz erken" dedi (aşamalar arasında bekleme ister): hata değil, sonraki turda sürer; gidenler yazıldı
+    if (tooEarly(e)) return { accepted, stopped };
+    total.failed++;
+    const permanent = permanentOf(e);
+    const why = stepError(a, step, e);
+    const ref = `${row.payload.code}, ${tl(row.payload.customerTotal)}`;
+    const key = `notify:${row.id}`;
+    const overdue = permanent ? null : transientOverdue(key, 'notify', now);
+    if (permanent) transientSince.delete(key);
+    patchRow(
+      row.id,
+      { notifiedStatus: current, lastError: why, notifyParkedAt: permanent ? Date.now() : null },
+      permanent
+        ? { action: 'platform.notify_rejected', severity: 'alarm', orderId: row.orderId, message: `${why}; platform kabul etmedi, yeniden denenmeyecek: aşamayı platform uygulamasından işaretleyin (${ref})` }
+        : overdue != null
+          ? { action: 'platform.notify_failed', severity: 'alarm', orderId: row.orderId, message: `${why}; ${overdue} dakikadır gitmiyor, yeniden denenmeye devam ediliyor: aşamayı platform uygulamasından da işaretleyin (${ref})` }
+          : !row.lastError
+            ? { action: 'platform.notify_failed', severity: 'uyari', orderId: row.orderId, message: `${why}; yeniden denenecek (${ref})` }
+            : undefined,
+    );
+    return { accepted, stopped };
+  }
+  transientSince.delete(`notify:${row.id}`);
+  return { accepted };
+}
+
+const tooEarly = (e: unknown) => e instanceof PlatformHttpError && e.status === 425;
+const stepError = (a: PlatformAdapter, step: PlatformNotify, e: unknown) => `${a.label}: "${STEP_LABEL[step]}" bildirilemedi (${message(e)})`;
+
+/**
+ * Reddedilen (bekletilen) aşama: yalnız kasadan "Yeniden dene" denince, bir de öyle denenip platforma ulaşılamadıysa gider.
+ * Bekletme ve patronun alarmı ancak platform kabul edince (ya da aşama platformda zaten geçilmişse) kalkar; sonraki
+ * aşamalar olağan kurallarla sürer. Yine rette aşama yeniden bekletilir, ikinci alarm düşmez. Her basış ve kendiliğinden
+ * denemenin sonucu bir denetim satırıdır; kendiliğinden denemenin geçici hatası satır yazmaz
+ */
+async function retryRefused(a: PlatformAdapter, row: PlatformRow, steps: PlatformNotify[], now: number, total: Total): Promise<void> {
+  if (!steps[0] || (!presses.has(row.id) && !isRetrying(row.id))) return;
+  let step = steps[0];
+  let got: boolean | 'already' = false;
+  let error: unknown = null;
+  try {
+    // Platformda karşılığı olmayan aşama (false: istek gitmez) geçilir
+    for (step of steps) if ((got = await a.notify(row.payload, step, row.payload.courier, true))) break;
+  } catch (e) {
+    error = e;
+  }
+  // İstek yoldayken sipariş iptal edilmiş olabilir: iptal kaydına hata ve yeniden deneme yazılmaz
+  const cancelled = isCancelled(row.id);
+  const refused = permanentOf(error);
+  const early = tooEarly(error);
+  const who = presses.get(row.id)?.user;
+  const said = !error
+    ? got === 'already'
+      ? 'platform bu aşamayı zaten geçmiş'
+      : got
+        ? 'platform kabul etti'
+        : 'platformda karşılığı yok, gönderilmedi'
+    : cancelled
+      ? 'sipariş bu sırada iptal edildi'
+      : refused
+        ? `platform yine kabul etmedi (${message(error)})`
+        : early
+          ? `platform henüz erken dedi (${message(error)})`
+          : `gönderilemedi (${message(error)}); kendiliğinden yeniden denenecek`;
+  const fx = new Effects();
+  tx((t) => {
+    const set: Partial<PlatformRow> | null = !error
+      ? { notifiedStatus: step, lastError: null, notifyParkedAt: null }
+      : cancelled || early
+        ? null
+        : { lastError: stepError(a, step, error), ...(refused ? { notifyParkedAt: Date.now() } : {}) };
+    if (set) t.update(schema.platformOrders).set(set).where(eq(schema.platformOrders.id, row.id)).run();
+    setRetrying(t, row.id, !!error && !cancelled && !refused);
+    if (who || !error || refused)
+      fx.audit(t, {
+        userId: who?.id ?? null,
+        action: 'platform.notify_retry',
+        orderId: row.orderId,
+        message: who
+          ? `${who.name} ${a.label} ${row.payload.code} siparişinde "${STEP_LABEL[step]}" aşamasını yeniden denedi: ${said}`
+          : `${a.label}: "${STEP_LABEL[step]}" kendiliğinden yeniden denendi: ${said} (${row.payload.code}, ${tl(row.payload.customerTotal)})`,
+        ...(error ? {} : { data: { cleared: stageAlarms(t, row) } }),
+      });
+  });
+  fx.emit({ topic: 'delivery', kind: 'platform.sync' });
+  // Alarm kalktı: patronun ekranı yenilenir (iletisiz olay bildirim göstermez)
+  if (!error) fx.emit({ topic: 'alerts', kind: 'platform.notify_cleared', orderId: row.orderId ?? undefined });
+  fx.flush();
+  if (error) {
+    if (!early) total.failed++;
+    const base = { step, accepted: [], reason: message(error) };
+    return answer(row.id, cancelled ? { ...base, result: 'cancelled', next: null, reason: null } : refused ? { ...base, result: 'refused', next: null } : { ...base, result: early ? 'early' : 'unreachable', next: step });
+  }
+  const rest = steps.slice(steps.indexOf(step) + 1);
+  if (!rest.length) total.sent++;
+  const sent = await sendSteps(a, getPlatformOrder(db, row.id), rest, now, total, () => isCancelled(row.id));
+  answer(row.id, stageAnswer(step, got, sent));
+}
+
+/** Reddedilen aşama gitti; ardından gidenlerle birlikte kişiye verilecek yanıt */
+function stageAnswer(step: PlatformNotify, got: boolean | 'already', { accepted: later, stopped }: Sent): PlatformStageRetryDTO {
+  const accepted = got === true ? [step, ...later] : later;
+  if (stopped && !tooEarly(stopped.error)) {
+    const refused = permanentOf(stopped.error);
+    return { result: refused ? 'refused' : 'unreachable', step: stopped.step, accepted, next: refused ? null : stopped.step, reason: message(stopped.error) };
+  }
+  if (!accepted.length && !got) return idle('nothing');
+  return { result: accepted.length ? 'accepted' : 'passed', step: accepted.at(-1) ?? step, accepted, next: stopped?.step ?? null, reason: null };
+}
+
+/** Sipariş kasada ya da platformda iptal mi (platformun kasada ödeme bekleyen iptali de) */
+function isCancelled(id: string): boolean {
+  const row = db.select().from(schema.platformOrders).where(eq(schema.platformOrders.id, id)).get();
+  return !row || row.status === 'iptal' || row.cancelPendingAt != null || orderOf(row)?.status === 'iptal';
+}
+
+/** Kasadan basılmış "Yeniden dene": kaydın denemesi bitince yanıtlanır (`answer`) */
+interface Press {
+  user: AuthUser;
+  promise: Promise<PlatformStageRetryDTO>;
+  settle: (r: PlatformStageRetryDTO) => void;
+  fail: (e: unknown) => void;
+}
+const presses = new Map<string, Press>();
+/** Aynı siparişte iki "Yeniden dene" arası: her basış platforma istek demektir */
+export const STAGE_RETRY_MS = 60_000;
+/** Sipariş → kasadan son denemenin bittiği an (süreç başına) */
+const lastRetry = new Map<string, number>();
+
+function answer(id: string, r: PlatformStageRetryDTO) {
+  const press = presses.get(id);
+  if (!press) return;
+  presses.delete(id);
+  const now = Date.now();
+  for (const [k, at] of lastRetry) if (Math.abs(now - at) >= STAGE_RETRY_MS) lastRetry.delete(k);
+  if (r.step) lastRetry.set(id, now);
+  press.settle(r);
+}
+
+/** İstek gitmeden verilen yanıt */
+const idle = (result: 'nothing' | 'cancelled' | 'old'): PlatformStageRetryDTO => ({ result, step: null, accepted: [], next: null, reason: null });
+
+/** Bekleyen "Yeniden dene"ler; istek gitmediyse (sipariş o arada iptal edildi, aşama geri alındı) kişi beklemez */
+async function servePresses(done: Set<string>, now: number, total: Total) {
+  for (const id of presses.keys()) {
+    done.add(id);
+    await syncRow(id, now, total);
+    if (presses.has(id)) answer(id, idle(isCancelled(id) ? 'cancelled' : 'nothing'));
+  }
+}
+
+/**
+ * Kasadan "Yeniden dene" (docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı yeniden deneme"): platformun kalıcı reddettiği
+ * aşama hemen, var olan tek koşunun içinden gider (süren tur varsa sıradaki siparişten önce). Aynı siparişe o sırada
+ * ikinci basış aynı denemeyi bekler, ikinci istek gitmez; biten denemeden bir dakika geçmeden yenisi 429. Platform
+ * bağlantısı "Kapalı" da olsa denenir (yalnız yeni sipariş durur); anahtar yoksa 409. Yetkiyi uç denetler
+ */
+export async function retryStage(user: AuthUser, id: string): Promise<PlatformStageRetryDTO> {
+  const row = getPlatformOrder(db, id);
+  const running = presses.get(id);
+  if (running) return running.promise;
+  const now = Date.now();
+  if (isCancelled(id)) return idle('cancelled');
+  if (row.notifyParkedAt != null && row.decidedAt != null && row.decidedAt < now - RECONCILE_WINDOW_MS) return idle('old');
+  if (!refusedStage(row, orderOf(row), now)) return idle('nothing');
+  realAdapter(row);
+  const last = lastRetry.get(id);
+  // Saat geri alınırsa eski deneme ileride görünür: yine en çok bir dakika beklenir
+  const passed = last == null ? STAGE_RETRY_MS : Math.abs(now - last);
+  if (passed < STAGE_RETRY_MS) {
+    const kalan = Math.ceil((STAGE_RETRY_MS - passed) / 1000);
+    throw new HttpError(429, ileti('hata.paket.asamaAzOnce', { kalan }), 'rate_limited', { beklemeSn: kalan });
+  }
+  let settle!: Press['settle'];
+  let fail!: Press['fail'];
+  const promise = new Promise<PlatformStageRetryDTO>((ok, no) => {
+    settle = ok;
+    fail = no;
+  });
+  const press: Press = { user, promise, settle, fail };
+  presses.set(id, press);
+  void drivePress(id, press);
+  return promise;
+}
+
+/** Süren tur basışı kendi içinde gönderir; yetişmediyse (tur bitmek üzereydi) yeni tur */
+async function drivePress(id: string, press: Press) {
+  const waiting = () => presses.get(id) === press;
+  try {
+    if (reconciling) await reconciling.catch(() => undefined);
+    if (waiting()) await reconcileNotifications();
+    if (waiting()) answer(id, idle('nothing'));
+  } catch (e) {
+    if (!waiting()) return;
+    presses.delete(id);
+    press.fail(e);
+  }
 }
 
 /**

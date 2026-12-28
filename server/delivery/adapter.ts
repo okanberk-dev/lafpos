@@ -1,7 +1,7 @@
-import type { PlatformCourier, PlatformId, PlatformOrderPayload } from '@shared/platforms';
+import type { PlatformCourier, PlatformId, PlatformOrderPayload, PlatformStage } from '@shared/platforms';
 
 /** Kasadan platforma bildirilen teslim aşamaları (POST /orders/:id/delivery) */
-export type PlatformNotify = 'hazir' | 'yolda' | 'teslim';
+export type PlatformNotify = PlatformStage;
 
 /**
  * Gerçek platform bağlantısı: siparişi tek biçime çevirir (`PlatformOrderPayload`) ve kabul / ret / aşama çağrılarını
@@ -76,8 +76,12 @@ export interface PlatformAdapter {
    * 'already': platform siparişi zaten onaylı buldu (onay önceden gitmişti; kasa yeniden denetim kaydı yazmaz)
    */
   reconfirm?(order: PlatformOrderPayload): Promise<void | 'already'>;
-  /** Teslim aşaması; platformda karşılığı yoksa (platform kuryesi kendi yazar) false döner, istek gitmez */
-  notify(order: PlatformOrderPayload, status: PlatformNotify, courier: PlatformCourier): Promise<boolean>;
+  /**
+   * Teslim aşaması; platformda karşılığı yoksa (platform kuryesi kendi yazar) false döner, istek gitmez. 'already':
+   * platform bu aşamayı zaten geçmiş (yalnız söyleyebilen bağdaştırıcı: Getir'de durum okunur); aşama gitmiş sayılır.
+   * `parked`: platformun reddettiği (bekletilen) aşama yeniden deneniyor; sonuç varsayılmaz, anlaşılamıyorsa geçici hata
+   */
+  notify(order: PlatformOrderPayload, status: PlatformNotify, courier: PlatformCourier, parked?: boolean): Promise<boolean | 'already'>;
   /**
    * Bağlantı sınaması (server/sync/platform-sinama.ts): platforma TEK ve yan etkisiz istek; sipariş kabul ya da ret
    * etmez, gelen kutusunu silmez, kasada sipariş kaydı açmaz. Platform bilgileri kabul ederse döner, etmezse

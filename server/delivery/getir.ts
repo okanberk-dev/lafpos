@@ -786,9 +786,11 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
   /**
    * Aşamaya 3 (durum geçersiz) geldi: Getir'deki durum okunur. Geçilmişse başarı (yanıtı kaybolan denememiz uygulanmış
    * ya da aşama Getir'de ilerlemiş); etkinleşmemiş ileri tarihli siparişte bir aralık sonra yeniden (425); iptal ya
-   * da geride kalan durum kalıcı ret. Okunamazsa: yanıtı kaybolan deneme varsa uygulanmış sayılır, yoksa geçici
+   * da geride kalan durum kalıcı ret. Okunamazsa: yanıtı kaybolan deneme varsa uygulanmış sayılır, yoksa (ve bekletilen
+   * aşamada: Getir onu bir kez reddetti, alarmı varsayımla kalkmaz) geçici.
+   * 'already': Getir'deki durum aşamanın geçildiğini söyledi (varsayım değil)
    */
-  async function settleInvalid(orderId: string, key: string, stage: GetirStage, err: GetirHttpError): Promise<void> {
+  async function settleInvalid(orderId: string, key: string, stage: GetirStage, err: GetirHttpError, parked: boolean): Promise<true | 'already'> {
     let o: GetirOrder | null = null;
     try {
       o = await client.order(orderId);
@@ -797,7 +799,7 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
     }
     if (o) {
       const where = stageOnGetir(o, stage);
-      if (where === 'passed') return;
+      if (where === 'passed') return 'already';
       if (where === 'waiting') {
         lastCall.set(orderId, clock());
         throw new GetirHttpError(425, `Getir'de sipariş henüz hazırlık aşamasında değil (durum ${o.status}: ileri tarihli sipariş etkinleşmedi ya da yeniden onay bekliyor); ${Math.ceil(gap / 60_000)} dk sonra yeniden denenecek`);
@@ -805,7 +807,7 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
       if (where === 'cancelled') throw new GetirHttpError(err.status, `${err.message}; sipariş Getir'de iptal edilmiş`, err.code);
       throw err;
     }
-    if (uncertain.has(key)) return;
+    if (uncertain.has(key) && !parked) return true;
     throw new GetirHttpError(503, `${err.message}; Getir'deki durum okunamadı, yeniden denenecek`);
   }
 
@@ -814,18 +816,19 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
    * (74, 62) ilk gelişte bir aralık beklenip yeniden denenir. Yanıt `result: false` ise geçici hata. Yanıtı kaybolan
    * (ağ, 5xx) aşama işaretlenir; yeniden denemeye 3 gelirse `settleInvalid` karar verir
    */
-  async function step(orderId: string, path: string, what: string, stage: GetirStage, gapped = true) {
+  async function step(orderId: string, path: string, what: string, stage: GetirStage, parked: boolean, gapped = true): Promise<true | 'already'> {
     if (gapped) {
       const wait = remaining(orderId);
       if (wait > 0) throw new GetirHttpError(425, `Getir aşamalar arasında ${Math.ceil(gap / 60_000)} dk ister; ${Math.ceil(wait / 1000)} sn sonra yeniden denenecek`);
     }
     const key = `${orderId} ${path}`;
+    let done: true | 'already' = true;
     try {
       const res = await client.post(path, {});
       ensureApplied(res, what, 502);
     } catch (e) {
       if (e instanceof GetirHttpError && e.code === 3) {
-        await settleInvalid(orderId, key, stage, e);
+        done = await settleInvalid(orderId, key, stage, e, parked);
       } else {
         if (unsure(e)) uncertain.add(key);
         if (gapped && e instanceof GetirHttpError && e.code != null && GETIR_INTERVAL_CODES.has(e.code) && !intervalRetried.has(key)) {
@@ -838,6 +841,7 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
     }
     uncertain.delete(key);
     if (gapped) lastCall.set(orderId, clock());
+    return done;
   }
 
   /**
@@ -1095,24 +1099,21 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
       }
       cancelOptions.delete(id);
     },
-    async notify(order, status: PlatformNotify, courier) {
+    async notify(order, status: PlatformNotify, courier, parked = false) {
       const id = order.externalId;
       if (status === 'hazir') {
         // İleri tarihli siparişi Getir teslimden 1 saat önce kendiliğinden "hazırlanıyor"a (500) alır: 3 gelirse
         // Getir'deki durum okunur (settleInvalid)
-        await step(id, GETIR_PATHS.prepare(id), 'hazırlandı', 'prepare');
-        return true;
+        return step(id, GETIR_PATHS.prepare(id), 'hazırlandı', 'prepare', parked);
       }
       if (courier === 'platform') {
         // Getir kuryesi: kuryeye verilince handover (1 dk kuralına bağlı değil: kurye beklemesin); teslimi Getir yazar
         if (status !== 'yolda') return false;
-        await step(id, GETIR_PATHS.handover(id), 'kuryeye teslim', 'handover', false);
-        return true;
+        return step(id, GETIR_PATHS.handover(id), 'kuryeye teslim', 'handover', parked, false);
       }
       // Kendi kuryemiz: "yolda"nın Getir'de karşılığı yok, teslimde deliver
       if (status !== 'teslim') return false;
-      await step(id, GETIR_PATHS.deliver(id), 'teslim', 'deliver');
-      return true;
+      return step(id, GETIR_PATHS.deliver(id), 'teslim', 'deliver', parked);
     },
   };
 }

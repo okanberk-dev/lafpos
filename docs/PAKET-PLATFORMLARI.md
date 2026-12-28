@@ -68,8 +68,9 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
     `…/manual-delivered` (`{ actualDate }`; platform kuryesinde yolda ve teslimi platform yazar).
     Yazılamayan `platform_orders.notified_status` ve `last_error` ile kalır, sonraki turda yeniden denenir; ilk
     hata denetim kaydına uyarı. Platform kalıcı olarak reddederse (400, 404, 409, 410, 422) o siparişin aşamaları
-    yeniden denenmez (`notify_parked_at`), patrona alarm: aşama platform uygulamasından işaretlenir; kasada iptal yine
-    platforma gider. Aşama turu tek koşudur (20 sn'lik tur ile teslim olayı aynı anda isterse ikincisi bekler), son 48
+    kendiliğinden yeniden denenmez (`notify_parked_at`), patrona alarm: neden ortadan kalktıysa kasada "Yeniden dene"ye
+    basılır (aşağıda "Reddedilen aşamayı yeniden deneme"), yoksa aşama platform uygulamasından işaretlenir; kasada iptal
+    yine platforma gider. Aşama turu tek koşudur (20 sn'lik tur ile teslim olayı aynı anda isterse ikincisi bekler), son 48
     saatte kabul edilenlere bakar ve her kaydı işlemden hemen önce yeniden okur (tur ağ beklerken gelen platform iptali
     "kasada iptal" sanılmaz). Kabul ya da ret platforma giderken süre dolumu o kayda dokunmaz.
     **Kasada iptal edilen** kabul edilmiş sipariş platforma "tedarik edilemedi" (`unsupplied`) olarak gider ve kayıt
@@ -106,9 +107,10 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
   - **Yemeksepeti** (Delivery Hero POS middleware; `server/delivery/yemeksepeti.ts`, aktarıcı `api/uzaktan.ts`):
     platform siparişi kasaya değil herkese açık bir adrese iter. AsilPOS Uzaktan (Vercel) aktarıcıdır: Delivery Hero'nun
     JWT'sini (`service: middleware`, HS512/HS256) `YEMEKSEPETI_PLUGIN_SECRET` ile doğrular, siparişi Upstash Redis'teki
-    gelen kutusuna koyar ve hemen `remoteOrderId` (sipariş belirteci) ile yanıtlar. Delivery Hero'ya verilecek adresler:
-    sipariş `POST https://lafpos.vercel.app/api/yemeksepeti/order/{remoteId}`, durum bildirimi
-    `PUT https://lafpos.vercel.app/api/yemeksepeti/remoteId/{remoteId}/remoteOrder/{remoteOrderId}/posOrderStatus`
+    gelen kutusuna koyar ve hemen `remoteOrderId` (sipariş belirteci) ile yanıtlar. Delivery Hero'ya bütün restoranlar için
+    tek plugin adresi verilir (`https://lafpos.laffogato.net/api/yemeksepeti`; aşağıda "Çok restoranlı yapı"); sipariş onun
+    altında `POST /order/{remoteId}`'ye, durum bildirimi
+    `PUT /remoteId/{remoteId}/remoteOrder/{remoteOrderId}/posOrderStatus`'a gelir
     (iptal `ORDER_CANCELLED` gelen kutusundan kasaya gelir, adisyonu iptal eder). Kasa gelen kutusunu kafe anahtarıyla
     (`ASILPOS_CLOUD_SECRET`) imzalı olarak 20 saniyede bir çeker (en çok 50 kayıt ya da 2 MB); kayıtlar kasada
     yazıldıktan sonra silinir (kasa düşerse yeniden gelir, tekilleştirilir). Kayda alınmayan (Kapalı), kaydı düşen ve
@@ -285,8 +287,9 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
     siparişin akışı (325 → `/verify-scheduled` → etkinleşince 400 olarak yeniden `/verify` istiyor mu, 400'ün 5
     dakikası neye göre işliyor), yinelenen ya da geçilmiş aşamaya Getir'in 3 dönmesi ve aşamanın geçildiğini gösteren
     durum eşikleri (`GETIR_PASSED_STATUS`: hazır 500, belgede "hazırlanıyor"; kuryeye verildi 600, teslim 900 ve iptal
-    1500 belgede yok; önce swagger'daki aşama tarihlerine bakılır). Kalıcı reddedilip park edilen aşamayı kasadan
-    yeniden denetecek bir uç yok (ayrı iş): alarm personele aşamayı Getir uygulamasından işaretlemesini söyler.
+    1500 belgede yok; önce swagger'daki aşama tarihlerine bakılır). Kalıcı reddedilip park edilen aşama kasadan yeniden
+    denenir (aşağıda "Reddedilen aşamayı yeniden deneme"); alarm personele aşamayı Getir uygulamasından işaretlemesini
+    söyler.
     Kafede `.env`: `GETIR_APP_SECRET_KEY`, `GETIR_RESTAURANT_SECRET_KEY`, test ortamı için `GETIR_API_URL`
     (boşsa canlı `https://food-external-api-gateway.getirapi.com`) ve AsilPOS Uzaktan'ın `ASILPOS_CLOUD_URL`,
     `ASILPOS_CLOUD_SECRET`'i. Vercel'de: `GETIR_WEBHOOK_SECRET` (bizim ürettiğimiz; Getir'e adreslerle birlikte verilir),
@@ -315,8 +318,9 @@ dokunmak gerekmez. Sözleşmenin tamamı `docs/03-ENTEGRASYON.md` §4b "Paket se
 Sahibin adımları:
 
 1. Asil yönetim paneli › Şube ayarları › **Paket servis bağlantıları**: şubenin Trendyol Go bilgileri (satıcı no, API
-   anahtarı, gizli anahtar, isteğe bağlı işlemi yapanın e-postası) ya da Yemeksepeti bilgileri (middleware adresi,
-   kullanıcı adı, parola, restoranın POS kimliği) yazılır, kaydedilir.
+   anahtarı, gizli anahtar, isteğe bağlı işlemi yapanın e-postası) ya da Yemeksepeti'nde restoranın POS kimliği (isteğe
+   bağlı restoran koduyla) yazılır, kaydedilir. Yemeksepeti'nin middleware adresi, kullanıcı adı ve parolası panele
+   girilmez: entegratörün bilgileridir, yalnız Vercel'de durur (yukarıda "Çok restoranlı yapı").
 2. Kasa bilgileri **en geç 10 dakikada** kendiliğinden alır (panele zaten 10 dakikada bir sorduğu bağlantı sorusuyla;
    yeni istek yok). Beklemeden almak için kasada Yönetim › Bağlantı bilgileri'nde platform kartındaki **Panelden şimdi
    al**'a basılır (yalnız patron; en sık yarım dakikada bir).
@@ -596,6 +600,47 @@ restoranın çalışma durumunu okur, kapalıysa açar.
 - **Kapsam dışı:** gün sonunda restoran kendiliğinden kapatılmaz (platformun çalışma saatleri ve uygulaması yönetir).
   Yemeksepeti ve Getir'de restoranı açma ucu bağdaştırıcıda yok: orada ayar görünmez.
 
+## Reddedilen aşamayı yeniden deneme
+Platform bir teslim aşamasını kalıcı reddedince (400, 404, 409, 410, 422) aşama bekletilir: o siparişin aşamaları
+kendiliğinden gitmez, patrona alarm düşer. Neden sonradan ortadan kalkmış olabilir (platform arızada yanlış kod döndü,
+sipariş platformun uygulamasında geç onaylandı, bağlantı düzeltildi); o zaman kasada **Yeniden dene**'ye basılır
+(`POST /api/platforms/orders/:id/stage-retry`; `server/delivery/live.ts` `retryStage`, durumu `server/delivery/stage.ts`):
+- **Nerede:** platformun nedeniyle birlikte paketin durduğu yerde: Siparişler'de siparişin kartı, adisyon ekranı
+  (telefonda sepet açılmadan, ürünlerin üstünde kısa) ve Yönetim › Paket platformları'nda "Son 12 saat". Tahsilatı platformun
+  yaptığı siparişin adisyonu son aşamada çoktan kapanmıştır; o sipariş 12 saat (ileri tarihlide teslim saatinden)
+  Siparişler › Paket ve gel-al'da "Adisyon kapandı" diye ayrı kart olur. Paket yetkisi olmayan (garson) listeyi açık
+  platform siparişi varken ya da o sekmeyi açınca ister: platformu olmayan kasada sekme açılmadan istek gitmez. Patronun
+  "Dikkat isteyenler" listesindeki alarm adisyonu açar. AsilPOS Uzaktan alarmı gösterir, işlem yapmaz: düğme yok. Deneme
+  siparişi (tarayıcı demosu dahil) platforma hiç gitmediği için reddi de düğmesi de olmaz.
+- **Kim:** paketi bir sonraki aşamaya geçirebilen kişi (`POST /api/orders/:id/delivery` ile aynı: `paket.yonet` ya da
+  `siparis.al`); sunucu denetler.
+- **Ne gider:** platforma gitmemiş ilk aşama, kabul edilirse sıradakiler. Platformun kabul ettiği aşama bir daha gitmez,
+  geriye gidilmez. İstek var olan tek aşama turunun içinden çıkar (süren tur varsa sıradaki siparişten önce). İptal
+  edilen, kasada aşaması geri alınan ve 48 saatten önce kabul edilen siparişin aşaması gitmez.
+- **Yanıt** basana olanı söyler (`PlatformStageRetryDTO`): kabul edildi (hangi aşamalar), yine reddedildi (platformun
+  nedeni), ulaşılamadı, henüz erken (Getir'in aşamalar arasındaki beklemesi), platform aşamayı zaten geçmiş (bunu yalnız
+  Getir söyleyebiliyor), gönderilecek aşama kalmadı, sipariş iptal, 48 saatten eski.
+- **Ulaşılamadıysa ve erkense** kasa aşamayı olağan turda kendiliğinden sürdürür (kasa yeniden başlasa da; `sync_state`
+  `platform.notify.retry`). O sürede düğmenin yerinde "Kasa kendiliğinden yeniden deniyor" yazar.
+- **Bekletme ve alarm yalnız platform kabul edince** (ya da aşamayı zaten geçmişse) kalkar: alarm (varsa retten önceki
+  "gitmiyor" uyarılarıyla) patronun listesinden ve Uzaktan'dan düşer, Denetim kaydında durur. Yine rette aşama yeniden
+  bekletilir, ikinci alarm düşmez. Getir'deki durum okunamıyorsa kabul varsayılmaz: ulaşılamadı sayılır.
+- **Platformun uygulamasından işaretlenen aşamayı kasa göremez** (yalnız Getir söyler, yeniden denenince): uyarı hemen
+  kalkmaz, iş eksik kalmış demek değildir. Açık adisyondaki uyarı kabulden 48 saat, kapanmış adisyonun kartı 12 saat sonra
+  kendiliğinden gider; patronun alarmı o iş gününün listesinde durur.
+- **Denetim kaydı** `platform.notify_retry` (bilgi): kim, hangi sipariş, hangi aşama, sonuç. Platforma giden her basış bir
+  satır; kendiliğinden denemenin yalnız sonucu (kabul ya da ret) bir satır. Kabulün satırı kalkan alarmları taşır
+  (`data.cleared`).
+- **Sıklık:** aynı siparişte iki basış arası en az 60 saniye (429 `rate_limited`, iletide kalan süre); kasanın kendiliğinden
+  denemesi olağan turdadır (20 sn), bu sınıra bakmaz. İki kişi aynı anda basarsa tek istek gider, ikisi aynı yanıtı alır.
+- **Bağlantı düzeltilince bekletilen aşama kendiliğinden denenmez:** anahtar değişse de, platform kapatılıp açılsa da
+  düğmeye basmak gerekir (ret çoğu zaman siparişe aittir; toplu deneme aynı retleri yeniden toplardı). Anahtar reddi (401,
+  403) zaten bekletmez: o aşama her turda denenir, anahtar düzelince gider. Platform Kapalı'da da denenir (yalnız yeni
+  sipariş alınmaz); anahtar kaldırılmışsa 409 `platform_off`.
+- **Gerçek platformda denenmedi:** gerçek platform anahtarıyla bir tur atılana dek yalnız sahte platform sunucularına karşı
+  çalıştığı biliniyor (`tests/paket-asama-yeniden.test.ts`; ekranı `tests/paket-asama-ekrani.test.ts`, tarayıcıda gerçek
+  sunucuyla `e2e/paket-asama.mjs`). Hangi platformun geç gelen aşamayı kabul ettiği orada görülecek.
+
 ## Rapor
 Raporlar › Paket platformları (`rapor.gor`; `GET /api/reports/platforms?from&to`, CSV `type=platformlar`),
 `server/services/reports.ts` `platformReport`:
@@ -635,6 +680,8 @@ değişti" der: ileti uyarı olarak `alerts` olayıyla her ekrana ve patron pane
 `data`'sında; `/api/admin/audit` ve CSV'si (`/api/admin/audit.csv`) onu, ve eski kayıtların iletisindeki "%N komisyon" parçasını, `rapor.maliyet`,
 `ayar.yonet` ya da `senkron.yonet` yetkisi olmayana (yalnız patron paneli yetkilisi) maskeler, `server/delivery/commission.ts`) · `POST /api/platforms/:platform/test-order` (`autoAccepted`) ·
 `POST /api/platforms/orders/:id/accept|reject|platform-cancel|cancel-close` · teslim: `POST /api/orders/:id/delivery` ·
+platformun reddettiği aşama: `POST /api/platforms/orders/:id/stage-retry` (paketi ilerleten yetki; siparişin `stage` alanı
+yalnız yeniden denenebilen rette gelir: `step`, kendiliğinden deneniyorsa `auto`) ·
 ürün eşleme: `GET /api/platforms/products`, `PUT /api/platforms/products/:id` · rapor: `GET /api/reports/platforms`,
 `GET /api/reports/export.csv?type=platformlar` · panelden anahtar: `POST /api/admin/baglanti/panelden-al` (yalnız
 patron, en sık 30 saniyede bir; yanıt Bağlantı bilgileri görünümü, değer dönmez).
