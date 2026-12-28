@@ -168,10 +168,12 @@ describe('uzun süre gidemeyen gün sonu: patronun telefonuna tek haber', () => 
     await k.ilerle(GUN + 16 * SAAT + 5 * DK);
     expect(haberler()).toHaveLength(1);
     let tek = 1;
+    const donus = Date.now();
     k.panel.hal = 'iyi';
     k.panel.secim = (i) => (i.yol === GUN_UCU && i.gun === gun(t, 1) && tek-- > 0 ? '500' : null);
     await k.ilerle(DK * 60);
-    expect(k.panel.giden(GUN_UCU).filter((x) => x.gun === gun(t, 1)).map((x) => x.durum)).toEqual([500, 200]);
+    // Kesinti boyunca ikinci gün günde en çok bir kez yoklanır; burada dönüşten sonrası
+    expect(k.panel.giden(GUN_UCU, donus).filter((x) => x.gun === gun(t, 1)).map((x) => x.durum)).toEqual([500, 200]);
     expect(k.panel.kabul).toEqual([gun(t), gun(t, 1)]);
     await k.ilerle(GUN);
     expect(haberler()).toHaveLength(1);
