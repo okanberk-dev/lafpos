@@ -23,7 +23,7 @@ import { tarayiciDemosu } from '../sync/acilis-kasa';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, assertNoUnpricedLine, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
 import { cihazMetni } from './cihaz-metni';
-import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdir, bellekteMi, bellektenSil, bellektenYaz, cihazdaAlinmis, elleIslenecek, fisUyarisi, type ParaUyariKodu, uyariliSonuc } from './para-uyarisi';
+import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdir, bellekteIptalEt, bellekteIptalMi, bellekteMi, bellektenSil, bellektenYaz, cihazdaAlinmis, elleIslenecek, fisUyarisi, type ParaUyariKodu, uyariliSonuc } from './para-uyarisi';
 import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
 import { healSectionMap, kisimDurumu, knownSections, rememberCloudSections, unmappedRates } from './kisim';
 import { kisimYokMesaji } from '@shared/okc-kisim';
@@ -688,6 +688,16 @@ export function applySale(receiptId: string, sale: TokenxSale, source: ResultSou
  * paid = ödendi ve belge kesildi, cancelled = cihazda vazgeçildi, voided = belge cihazda iptal edildi.
  */
 export function applyResult(receiptId: string, result: FiscalResult, source: ResultSource, by?: { userId: string; approverId: string | null }) {
+  try {
+    sonucuIsle(receiptId, result, source, by);
+  } catch (e) {
+    // "Ödendi"si bellekte bekleyen fiş cihazda iptal edildi, o da yazılamadı: bekleyen artık iptaldir
+    if (result.status === 'voided') bellekteIptalEt(receiptId, () => sonucuIsle(receiptId, result, source, by));
+    throw e;
+  }
+}
+
+function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSource, by?: { userId: string; approverId: string | null }) {
   const r = db.select().from(schema.fiscalReceipts).where(eq(schema.fiscalReceipts.id, receiptId)).get();
   if (!r) return;
   const now = Date.now();
@@ -698,6 +708,8 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
 
   const stored = r.result as Partial<FiscalResult> | null;
   if (result.status === 'paid') {
+    // Fişin cihazdaki iptali yazılmayı bekliyor: bir sepet bir kez ödenir, bu eski "ödendi"nin tekrarıdır. Önce iptal yazılır
+    if (bellekteIptalMi(r.id)) return void bellektenYaz(r.id);
     // Aynı "ödendi" ikinci kez: işlenmiş (ya da işlenip hataya düşmüş) sonuç tekrarlanmaz. Fişi iptal edilmiş
     // sepete gelen "ödendi" de eski sonucun tekrarıdır (bir sepet bir kez ödenir)
     if (r.status === 'tamamlandi' || hasDocument(r) || r.status === 'fis_iptal') return bellektenKaldir(r);
@@ -1177,8 +1189,11 @@ export function handleTokenxWebhook(authHeader: string | undefined, payload: unk
   const p = payload as { operation?: string; data?: { basketID?: string; lockedBy?: string } & Partial<TokenxSale> };
   const basketId = p?.data?.basketID;
   if (!basketId) return { ok: true };
-  if (p.operation === 'BASKET_COMPLETED' && typeof p.data?.status === 'number') applySale(basketId, p.data as TokenxSale, 'webhook');
-  else if (p.operation === 'BASKET_LOCKED') setLock(basketId, true, p.data?.lockedBy ?? null);
+  if (p.operation === 'BASKET_COMPLETED' && typeof p.data?.status === 'number') {
+    applySale(basketId, p.data as TokenxSale, 'webhook');
+    // Sonuç yazılamadı, yalnız bellekte: kasa yeniden açılınca kaybolurdu. "Alındı" denmez, bulut yeniden gönderebilsin
+    if (bellekteMi(basketId)) throw new HttpError(503, 'Sonuç henüz yazılamadı', 'okc_yazilamadi');
+  } else if (p.operation === 'BASKET_LOCKED') setLock(basketId, true, p.data?.lockedBy ?? null);
   else if (p.operation === 'BASKET_UNLOCKED') setLock(basketId, false);
   return { ok: true };
 }

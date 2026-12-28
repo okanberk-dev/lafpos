@@ -51,9 +51,10 @@ const acikUyari = and(inArray(F.status, [...UYARILI_DURUM]), sql`json_extract(${
 /**
  * Veritabanına yazılamayan uyarılar (disk dolu, veritabanı kilitli): o sürede uyarı ve kilidi buradan gösterilir. `yaz` cihazın
  * sonucunu yeniden işler (ödeme yazılır ya da uyarı fişe geçer); bekleyen sepette bunu cihaz sorgusu da yapar, iptal sayılan
- * sepeti kimse sormaz. Yazılınca silinir
+ * sepeti kimse sormaz. Yazılınca silinir. `iptal`: fiş bu arada cihazda iptal edildi ama o da yazılamadı; bekleyen artık
+ * iptaldir, "ödendi" yeniden işlenmez (müşteriye dönen para adisyona yazılırdı)
  */
-const bellekte = new Map<string, { u: Omit<ParaUyarisiDTO, 'kapali'>; yaz: () => void }>();
+const bellekte = new Map<string, { u: Omit<ParaUyarisiDTO, 'kapali'>; yaz: () => void; iptal?: true }>();
 
 /** Yazılamayan uyarıyı bellekte tutar. Döner: bu fişin ilk uyarısı mı (olay bir kez yayılır) */
 export function bellegeYaz(u: Omit<ParaUyarisiDTO, 'kapali'>, yaz: () => void): boolean {
@@ -64,11 +65,22 @@ export function bellegeYaz(u: Omit<ParaUyarisiDTO, 'kapali'>, yaz: () => void): 
 export const bellektenSil = (receiptId: string): boolean => bellekte.delete(receiptId);
 export const bellekteMi = (receiptId: string): boolean => bellekte.has(receiptId);
 
+/** Bellekte bekleyen fişin cihazdaki iptali de yazılamadı: kilit durur, bundan sonra yazılacak olan iptaldir */
+export function bellekteIptalEt(receiptId: string, yaz: () => void): void {
+  const b = bellekte.get(receiptId);
+  if (b) bellekte.set(receiptId, { u: b.u, yaz, iptal: true });
+}
+export const bellekteIptalMi = (receiptId: string): boolean => !!bellekte.get(receiptId)?.iptal;
+
 /** Bellekteki uyarının sonucunu yeniden işlemeyi dener. Döner: artık bellekte değil mi (yazıldı) */
 export function bellektenYaz(receiptId: string): boolean {
   const b = bellekte.get(receiptId);
   if (!b) return true;
-  b.yaz();
+  try {
+    b.yaz();
+  } catch {
+    // Hâlâ yazılamıyor: bellekte kalır, sonra yeniden denenir
+  }
   return !bellekte.has(receiptId);
 }
 

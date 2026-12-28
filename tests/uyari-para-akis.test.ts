@@ -458,6 +458,73 @@ describe('Kayıt dosyasına yazılamıyorken', () => {
     expect((await ode(o.id, o.total)).status).toBe(200);
   });
 
+  // Müşteriye geri verilen para "ödendi" diye yazılmasın: hatırlanan artık iptaldir, cihaz bir daha söylemese de o işlenir
+  describe.each([
+    ['bekleyen sepet', async () => { const o = await adisyon(); return { o, f: await gonder(o.id) }; }],
+    ['iptal sayılan sepet', () => gecOdendi()],
+  ] as const)('%s: fiş iptali de yazılamadı', (_ad, kur) => {
+    const ikisiDe = async () => {
+      const { o, f } = await kur();
+      await bozuk({ payments: 'insert', fiscal_receipts: 'update' }, () => {
+        odendi(f);
+        expect(() => fisIptal(f)).toThrow();
+      });
+      expect(await ode(o.id, o.total)).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
+      return { o, f };
+    };
+    const iptalYazildi = async (o: OrderDTO, f: Fis) => {
+      expect(await uyarisi(f.id)).toBeUndefined();
+      expect(await fis(o.id, f.id)).toMatchObject({ status: 'fis_iptal', uyari: null });
+      expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
+      odendi(await gonder(o.id));
+      expect(await oku(o.id)).toMatchObject({ status: 'kapali', paid: o.total });
+    };
+
+    it('dosya açılınca iptal kendiliğinden yazılır; adisyon açık kalır, cihaza yeniden gider', async () => {
+      const { o, f } = await ikisiDe();
+      expect(para.bellegiYazdir()).toBe(true);
+      await iptalYazildi(o, f);
+    });
+
+    it('o arada yinelenen "ödendi" iptalin önüne geçmez', async () => {
+      const { o, f } = await ikisiDe();
+      await bozuk({ payments: 'insert', fiscal_receipts: 'update' }, () => odendi(f));
+      odendi(f);
+      await iptalYazildi(o, f);
+    });
+
+    it('"Anladım" iptali yazar, elle işlenecek tutar bırakmaz', async () => {
+      const { o, f } = await ikisiDe();
+      await bozuk({ fiscal_receipts: 'update' }, async () => {
+        expect(await anladim(f.id)).toMatchObject({ status: 409, json: { code: 'okc_uyari_yazilamiyor' } });
+      });
+      expect((await anladim(f.id)).status).toBe(200);
+      await iptalYazildi(o, f);
+    });
+  });
+
+  it('Token bulutunun bildirimi yalnız bellekteyse "alındı" denmez (503): bulut yeniden gönderince yazılır, uyarı o sırada da görünür', async () => {
+    const once = process.env.TOKENX_WEBHOOK_SECRET;
+    process.env.TOKENX_WEBHOOK_SECRET = 'deneme-gizli-anahtar-0001';
+    try {
+      const { o, f } = await gecOdendi();
+      const bildir = () =>
+        h.call('', 'POST', '/public/okc/tokenx/webhook', { operation: 'BASKET_COMPLETED', data: { basketID: f.id, status: 0, zNo: 7, receiptNo: 41, paymentItems: [{ type: 3, amount: f.amount }] } }, { authorization: `Bearer ${process.env.TOKENX_WEBHOOK_SECRET}` });
+      await bozuk({ fiscal_receipts: 'update' }, async () => {
+        for (let i = 0; i < 2; i++) expect((await bildir()).status).toBe(503);
+        expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
+      });
+      expect((await bildir()).status).toBe(200);
+      expect(para.bellekteMi(f.id)).toBe(false);
+      expect((await fis(o.id, f.id)).uyari).toMatchObject({ kod: 'K-301', acik: true });
+      expect((await bildir()).status).toBe(200);
+      await anladim(f.id);
+    } finally {
+      if (once == null) delete process.env.TOKENX_WEBHOOK_SECRET;
+      else process.env.TOKENX_WEBHOOK_SECRET = once;
+    }
+  });
+
   it('fiş iptali de yazılamıyorsa uyarı ve kilit durur (kişi bakar)', async () => {
     const { o, f } = await gecOdendi();
     await bozuk({ fiscal_receipts: 'update' }, async () => {
