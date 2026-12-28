@@ -112,7 +112,7 @@ export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
   'src/pages/admin/OkcAdmin.tsx': { bildirim: 2 },
   'src/pages/admin/OkcKurulum.tsx': { muaf: 1 },
   'src/pages/admin/RolesAdmin.tsx': { sessiz: 1 },
-  'src/pages/admin/SettingsAdmin.tsx': { bildirim: 1, muaf: 2 },
+  'src/pages/admin/SettingsAdmin.tsx': { bildirim: 2, muaf: 1 },
   'src/pages/admin/StokAdmin.tsx': { bildirim: 2, yutulan: 2 },
   'src/pages/admin/StokBelgeleri.tsx': { bildirim: 1 },
   'src/pages/cash/CashPage.tsx': { muaf: 1 },
