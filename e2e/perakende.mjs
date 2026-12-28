@@ -2780,7 +2780,10 @@ async function ekranDili(browser, server, a, failures) {
       n++;
       await page.route(/\/api\/bootstrap(\?|$)/, (r) => r.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('alert').filter({ hasText: /This device can’t reach the till[\s\S]*K-201/ }).waitFor({ timeout: 8000 });
+      // Kod ve Kopyala, uyarı bölgesinin altındaki satırda (KodSatiri)
+      await page.getByRole('alert').filter({ hasText: 'This device can’t reach the till' }).waitFor({ timeout: 8000 });
+      await page.getByText('K-201', { exact: true }).waitFor({ timeout: 2000 });
+      await page.getByRole('button', { name: 'Copy', exact: true }).waitFor({ timeout: 2000 });
       await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ timeout: 2000 });
       await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-acilis-hatasi.png') });
       n++;
