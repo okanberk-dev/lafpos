@@ -643,6 +643,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 - **Pavo bulut kanalı (UniCloud) ve masada ödeme listesi:** Pavo App Token ve belgeleri gelmeden tahmin yürütülmez
   (`docs/04-YAZARKASA.md` §8.4).
+- **Token webhook'u yeniden gönderiyor mu (0.137.0):** kayıt dosyasına yazılamazken AsilPOS'ta iptal edilmiş sepetin geç
+  ödemesi gelirse kasa uyarıyı bellekte tutar ve webhook'a 503 döner. Kasa programı o sırada yeniden başlarsa ödeme ancak
+  Token yeniden gönderirse görülür; belgesinde yazmıyor, Token'a sorulacak (`docs/04-YAZARKASA.md` §6).
 - **Reddedilen aşamayı yeniden deneme (0.135.0):** yalnız sahte platformla denendi. Gerçek bir platform geç gelen aşamayı
   kabul ediyor mu, ilk gerçek rette görülür: siparişin kartındaki nedeni okuyun, "Yeniden dene"ye basın, çıkan yazıyı
   bildirin (docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı yeniden deneme").

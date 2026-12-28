@@ -801,7 +801,8 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   Kodlu hata 20 sn durur, dokununca sayaç durur; kod cümlenin sonunda soluk ve bölünmez, Kopyala metnin altında (telefonda
   cümle daralmasın). Aynı uyarı (kodsuz olsa da) üst üste dizilmez: yinelenince yerinde kalır, açık kopya kutusu kapanmaz. Ekranda en
   çok iki bildirim durur (telefonda ve kısa ekranda bir); fazlası altta "2 uyarı daha" hapıyla söylenir, sırası gelince
-  görünür. Müşteri ekranında ve çağrı ekranında bildirim çizilmez.
+  görünür: süresi görünene dek işlemez. Aynı nedenle geri gelen birkaç masanın siparişi tek bildirimdir, masaları adıyla
+  sayar. Müşteri ekranında ve çağrı ekranında bildirim çizilmez.
 - **Para uyarısı** (`ParaUyarisiKutusu`, K-301 ve K-302): bildirim değil, kabuğun akışında duran açık kırmızı kutu (`role="alert"`,
   köşe 16, tehlike kenarı, beyaz dairede ikon); kendiliğinden gitmez. Eylemler sessiz (`secondary`): Adisyona git, Kopyala,
   Anladım. Kısa ekranda en çok 45dvh, kendi içinde kayar. Aynı kutu ödeme penceresinin başında.

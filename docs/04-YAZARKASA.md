@@ -284,8 +284,20 @@ kalan alınınca K-302 kendiliğinden kalkar. "Anladım"dan sonra fişin tutarı
 kalemleri cihaza yeniden gitmez; tutar işlenene kadar indirim, iptal edilen kalem, ikram ve taşıma da bekler (409
 `okc_elle`). Uyarının kendisi kayıt dosyasına yazılamıyorsa (disk dolu, dosya kilitli) uyarı ve kilidi kasa programının
 belleğinde durur, 30 sn'de bir yeniden denenir; o sırada "Anladım" 409 `okc_uyari_yazilamiyor` alır. Bellekteyken fiş cihazda
-iptal edilirse uyarı kalkar ve fiş `fis_iptal` olur, geri dönmez. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
+iptal edilirse uyarı kalkar ve fiş `fis_iptal` olur, geri dönmez; iptal de yazılamıyorsa hatırlanır, yeniden denenen iptaldir
+ve o sırada yinelenen "ödendi" yok sayılır. Token'ın webhook'u sonuç yalnız bellekteyken 503 alır (`okc_yazilamadi`): "alındı"
+denmez. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
 yeniden kurulunca okunur (`GET /api/okc/para-uyarilari`).
+
+Elle işlenecek tutar adisyonla birlikte gelir (`OrderDTO.elle`: `{ tutar, kalemler }`; işlenecek yoksa alan yok, Uzaktan'a
+gitmez): ekran onu fiş listesinden okumaz, ödenenden eski kalamaz. Ödeme isteği elle işlemeyi kendisi söyler (`elle: true`);
+söylemeyen ve kalem de seçmeyen ödeme o sırada 409 `okc_elle`, işlenecek tutar kalmadıysa `elle: true` 409 `okc_elle_yok`
+alır. Fişin kalemleri dışındaki kalemlerin ödemesi (öbür müşteri) elle işleme sayılmaz. Hangi ödemenin hangi fişi karşıladığı
+fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler, kalem iadesinde işaret yeni ödemeye geçer.
+
+Açık kalan: K-301 yalnız bellekteyken (kayıt dosyasına yazılamıyor) kasa programı yeniden başlarsa uyarı kaybolur. Bekleyen
+sepetin sonucu yeniden sorulur; AsilPOS'ta iptal edilmiş sepetin geç gelen ödemesi yalnız Token webhook'u yeniden gönderirse
+görülür ve 5xx alınca yeniden gönderdiği doğrulanmadı (`docs/KALANLAR.md` §3).
 
 Cihaza gönderirken yanıt gelmezse (K-303) ya da ödeme isteği yanıtsız kalırsa (K-306) sonuç bilinmez: ödeme penceresi bunu
 yazar, "Yeniden dene" aynı istek kimliğiyle (`requestId`) gider ve sunucu ikinci kez yazmaz. Bu iki kutuda "Anladım" yoktur:
@@ -297,7 +309,10 @@ sonucu belli olmadan asistan o adisyondan ödeme almaz (`src/lib/kasa-asistan.ts
 Cihaza gönderimin kimliği saklanan sepetin `istek` alanındadır (göç yok), cihaza gitmez. Aynı kimlikle gelen istek, gövdesi
 değişmiş olsa da, ilk sepetin bugünkü hâlini alır: iki aynı üründen biri cihazda ödenip yanıtı kaybolduysa yineleme ötekini
 çekmez. Ekran kimliği ilk sepetin fişini görene ya da kesin ret alana dek bırakmaz (`src/lib/cihaz-gonderimi.ts`); "Hesabı
-yazarkasaya gönder" düğmesi de aynı kimliği kullanır. Kimlik göndermeyen eski ekran eskisi gibi çalışır. Testler:
+yazarkasaya gönder" düğmesi de aynı kimliği kullanır. Yanıtsız kalan denemeden sonra tür ya da verilen nakit değişebilir:
+sonuç ekranı türü ve tutarı cihazın bildirdiğinden, para üstünü kasiyerin o tutar için son yazdığı nakitten hesaplar; bilinmiyorsa
+sıfır demez, cihazın fişine baktırır. `okc.paid` olayı kimliği (`istek`) ve fişin tutarını taşır: başka ekranın sepeti ödenince bu
+ekranın tutarı "alındı" diye yazılmaz, kendi K-303'ü durur. Kimlik göndermeyen eski ekran eskisi gibi çalışır. Testler:
 `tests/uyari-cihaz-tekrar.test.ts`, e2e `uyarilar.mjs`.
 
 ## 7. Sık sorunlar

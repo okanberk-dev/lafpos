@@ -10,11 +10,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
 - Yazarkasada alınan ama adisyona yazılamayan ödeme, bir yetkili kapatana kadar bütün kasa ekranlarında kırmızı kutuda
   durur; o adisyondan yeniden ödeme alınmaz ve hesabı değişmez. Uyarı kapatılınca aynı tutar "Başka yoldan aldım" ile
-  yazılır, cihaza ikinci kez gitmez.
+  yazılır, cihaza ikinci kez gitmez. Başka müşterinin kendi kalemi için ödediği para bu tutarın yerine sayılmaz.
 - Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz. Bağlantı dönünce
-  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz. Asistana söylenen ödeme de böyledir.
+  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz. Para üstü en son yazdığınız nakde göre hesaplanır.
+  Asistana söylenen ödeme de böyledir.
 - Kaydederken bağlantı koparsa kasa işlemin yapılmış olabileceğini söyler; yeniden denemeden önce kayda bakın.
-- Ekranda aynı anda en çok iki uyarı durur, telefonda bir; kalanların sayısı altında yazar.
+- Bağlantı yokken bekleyen sipariş kabul edilmezse uyarı hangi masa olduğunu yazar; birkaç masaysa hepsini sayar.
+- Ekranda aynı anda en çok iki uyarı durur, telefonda bir; kalanların sayısı altında yazar, sırası gelen görünür.
 - Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
