@@ -28,6 +28,7 @@ import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { cihazGonderimi, gonderilmedi } from '@/lib/cihaz-gonderimi';
 import { denemeBirakilir, newRequestId, odemeSonucu } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
@@ -41,7 +42,7 @@ import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
 import { canliMetin, compAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, hazirAd, masaNoAdi } from '@/lib/kafe-dil';
 import { CustomerModal } from './CustomerModal';
 import { OdenmezModal } from './OdenmezModal';
-import { amountPaidHereOf, OkcPanel, useOkcReceipts } from './OkcPanel';
+import { amountPaidHereOf, OkcPanel, type ReceiptDTO, useOkcReceipts } from './OkcPanel';
 import { ReasonModal } from './TableOps';
 import { TypedAmount } from './TypedAmount';
 
@@ -178,11 +179,18 @@ export function PaymentModal({
    */
   const autoSent = useRef<{ amount: number; given: number | null; methodName: string } | null>(null);
   const [deviceError, setDeviceError] = useState<string | null>(null);
+  /** Süren gönderimin kimliği: "Yeniden dene" cihaza ikinci sepet yollamaz, ilkinin sonucunu öğrenir */
+  const gonderim = useRef(cihazGonderimi());
+  /** Bu kimlikle yazılmış fiş ekranda mı (sepet cihazda bekliyor ya da sonuçlandı) */
+  const fisGorundu = (id: string) => !!okc.data?.some((r) => r.basket?.istek === id);
   /**
-   * Sepet cihaza gönderilirken yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir. Gönderirken bilinen fişler saklanır;
-   * yenisi görünürse (sepet cihazda bekliyor ya da sonuçlandı) sonuç bellidir, uyarı kalkar
+   * Sepet cihaza gönderilirken yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir. Fişi görünene dek uyarı durur, pencere
+   * kapanıp açılınca da
    */
-  const [cihazBelirsiz, setCihazBelirsiz] = useState<{ at: number; bilinen: string[] } | null>(null);
+  const [cihazBelirsizKaydi, setCihazBelirsiz] = useState<{ at: number; orderId: string; id: string } | null>(null);
+  const cihazBelirsiz = cihazBelirsizKaydi?.orderId === order.id && !fisGorundu(cihazBelirsizKaydi.id) ? cihazBelirsizKaydi : null;
+  /** Sonucu bu ekranda karşılanmış fiş: canlı olay ile yinelemenin yanıtı aynı ödemeyi iki kez göstermesin */
+  const karsilanan = useRef<string | null>(null);
   /**
    * Ödemenin yanıtı gelmedi (K-306): kasa yazmış olabilir. İstek olduğu gibi saklanır; "Yeniden dene" (ve Enter) ekranda
    * ne değişmiş olursa olsun aynı isteği aynı kimlikle yineler: sunucu yazdıysa ilk sonucu döner, ikinci kez yazmaz
@@ -208,13 +216,17 @@ export function PaymentModal({
         if (e.kind === 'okc.cancelled') {
           okcSentHere.current = null;
           autoSent.current = null;
+          gonderim.current.bitti();
         }
         return;
       }
       if (e.kind !== 'okc.paid' || e.seq === seen) return;
+      gonderim.current.bitti();
+      if (e.receiptId && e.receiptId === karsilanan.current) return;
       const { open: shown, onDone: done } = latest.current;
       if (!shown && okcSentHere.current !== order.id) return;
       seen = e.seq;
+      karsilanan.current = e.receiptId ?? null;
       okcSentHere.current = null;
       const auto = autoSent.current;
       autoSent.current = null;
@@ -255,22 +267,41 @@ export function PaymentModal({
     setComp(null);
     setCustomerOpen(false);
     setDeviceError(null);
-    setCihazBelirsiz(null);
     setOdemeBelirsiz(null);
-    // Yalnız pencere açılınca sıfırla
+    // Yalnız pencere açılınca sıfırla (sonucu öğrenilmemiş cihaz gönderimi durur)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const fisler = okc.data;
-  const cihazBelirsizOldu = () => {
+  const cihazBelirsizOldu = (id: string) => {
     const at = Date.now();
-    setCihazBelirsiz({ at, bilinen: fisler?.map((r) => r.id) ?? [] });
+    setCihazBelirsiz({ at, orderId: order.id, id });
     sonUyariEkle({ kod: 'K-303' }, at);
   };
-  // Gönderimin sonucu belli oldu: sepet cihazda bekliyor ya da fişi geldi
-  useEffect(() => {
-    if (cihazBelirsiz && fisler?.some((r) => !cihazBelirsiz.bilinen.includes(r.id))) setCihazBelirsiz(null);
-  }, [cihazBelirsiz, fisler]);
+  /**
+   * Yinelenen gönderimin yanıtı ilk sepetin bugünkü hâlidir. Bekliyorsa pencere onu gösterir; ödendiyse satış burada
+   * tamamlanır (canlı olay bağlantı kopukken kaçmış olabilir); ödenmediyse nedeni yazar, sonraki basış yeni gönderimdir
+   */
+  const yinelemeSonucu = (r: ReceiptDTO, son: OrderDTO) => {
+    if (r.status === 'gonderildi' || r.status === 'kilitli') return;
+    gonderim.current.bitti();
+    const auto = autoSent.current;
+    okcSentHere.current = null;
+    autoSent.current = null;
+    // Para uyarısı (K-301, K-302) kendi kutusunda durur
+    if (r.uyari || r.id === karsilanan.current) return;
+    if (r.status !== 'tamamlandi') return setDeviceError(r.error ?? tt('odeme.cihazAlmadi'));
+    karsilanan.current = r.id;
+    const closed = son.status === 'kapali';
+    if (!auto) {
+      toast.ok(tt('odeme.cihazdaOdendi'));
+      onDone(closed);
+      return;
+    }
+    // Kör kasada kapanan adisyonun ödemeleri gelmez: tür ve para üstü cihazın fişinden okunur
+    const yazilan = son.payments.filter((p) => r.paymentIds?.includes(p.id));
+    const sonucu = deviceResult({ ...auto, methodName: hazirAd('odeme', auto.methodName) }, yazilan.length ? yazilan.map((p) => ({ kind: boot.paymentMethods.find((m) => m.id === p.methodId)?.kind ?? '', name: hazirAd('odeme', p.methodName), amount: p.amount })) : undefined);
+    setResult({ change: sonucu.change, closed, amount: r.amount, tip: 0, method: sonucu.method, share: null });
+  };
 
   // Bu adisyonun para uyarısı: parası cihazda alınmış ödeme (K-301) kapatılmadan yeniden ödeme alınmaz (sunucu da reddeder)
   const paraUyarisi = useParaUyarilari().find((u) => u.orderId === order.id);
@@ -438,6 +469,8 @@ export function PaymentModal({
    */
   const payOnDevice = async () => {
     if (!method || busy) return;
+    const { id: requestId, yineleme } = gonderim.current.kimlik(order.id, fisGorundu);
+    const onceki = cihazBelirsiz;
     setBusy(true);
     setDeviceError(null);
     setCihazBelirsiz(null);
@@ -446,12 +479,19 @@ export function PaymentModal({
     try {
       // Nüsha basan kasa ekranıysa cihaz ödeyince nüsha sunucuda bekler (useDeviceCopies müşteri ve işyeri nüshasını kendi ayarıyla basar)
       // Seçilen tür (nakit, kart, yemek kartı) cihazda hazır gelir (Pavo, Token kablolu): kasiyer cihazda yeniden seçmez
-      await post(`/okc/orders/${order.id}/send`, { items: mode === 'kalem' ? picked : null, storeCopy: deviceCopyHere(boot), ...(method.kind === 'nakit' || method.kind === 'kart' || method.kind === 'yemek' ? { odeme: method.kind, methodId: method.id } : {}) });
+      const res = await post<{ receipt: ReceiptDTO; order: OrderDTO }>(`/okc/orders/${order.id}/send`, { items: mode === 'kalem' ? picked : null, storeCopy: deviceCopyHere(boot), requestId, ...(method.kind === 'nakit' || method.kind === 'kart' || method.kind === 'yemek' ? { odeme: method.kind, methodId: method.id } : {}) });
+      if (yineleme) yinelemeSonucu(res.receipt, res.order);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : null;
+      const kesin = e instanceof ApiError && gonderilmedi(e);
+      if (kesin) gonderim.current.bitti();
       if (code === 'network') {
         // Yanıt gelmedi: sepet cihaza ulaşmış, ödeme alınmış olabilir (K-303). Sonuç gelirse yine burada karşılanır
-        cihazBelirsizOldu();
+        cihazBelirsizOldu(requestId);
+      } else if (onceki && !kesin && code !== 'okc_unknown') {
+        // Yineleme de sonucu öğrenemedi (oturum, yetki, kasa programı): ilk gönderimin sonucu hâlâ belirsiz
+        setCihazBelirsiz(onceki);
+        toast.err(errorMessage(e));
       } else if (code !== 'okc_pending' && code !== 'okc_unknown') {
         okcSentHere.current = null;
         autoSent.current = null;
@@ -730,7 +770,10 @@ export function PaymentModal({
       onSend={() => {
         okcSentHere.current = order.id;
       }}
+      gonderimKimligi={() => gonderim.current.kimlik(order.id, fisGorundu)}
+      onReddedildi={() => gonderim.current.bitti()}
       onBelirsiz={cihazBelirsizOldu}
+      onYinelendi={yinelemeSonucu}
     />
   );
   const hasExtra = (okcOn && !devicePending) || order.payments.length > 0 || (order.status === 'acik' && order.source === 'pos' && !magaza);
@@ -799,7 +842,7 @@ export function PaymentModal({
         <div className="min-w-0 sm:flex-1">
           {cihazBelirsiz ? (
             // "Başka yoldan aldım" burada yok: cihaz ödemeyi almış olabilir
-            <SonucBelirsiz metin={tt('uyariKod.K303.metin')} uyari={{ kod: 'K-303', at: cihazBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo, yazarkasa: saglayici }} />
+            <SonucBelirsiz metin={tt('uyariKod.K303.metin')} ek={route.send && !payStep ? tt('uyariKod.K303.tekrar') : null} uyari={{ kod: 'K-303', at: cihazBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo, yazarkasa: saglayici }} />
           ) : deviceError ? (
             // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
             // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
@@ -1514,10 +1557,11 @@ function SplitPanel({
 }
 
 /** Sonucu belli olmayan ödeme (K-303, K-306): kırmızı kutu, kod ve Kopyala; kendiliğinden gitmez */
-function SonucBelirsiz({ metin, uyari }: { metin: string; uyari: EkranUyarisi }) {
+function SonucBelirsiz({ metin, ek, uyari }: { metin: string; ek?: string | null; uyari: EkranUyarisi }) {
   return (
     <div role="alert" className="min-w-0 rounded-xl border border-[var(--admin-danger)] bg-[var(--admin-danger-soft)] px-3 pb-1 pt-2 sm:flex-1">
       <p className="text-sm font-medium leading-snug text-ink">{metin}</p>
+      {ek && <p className="mt-0.5 text-sm leading-snug text-ink-2">{ek}</p>}
       <KodSatiri uyari={uyari} />
     </div>
   );

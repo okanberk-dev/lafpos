@@ -238,6 +238,14 @@ function mealMethodOf(opts: { odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: str
   return m;
 }
 
+/** Bu kimlikle yazılmış sepet (gönderimin kimliği saklanan sepetin `istek` alanında; göç yok) */
+const gonderimiBul = (orderId: string, requestId: string) =>
+  db
+    .select()
+    .from(schema.fiscalReceipts)
+    .where(and(eq(schema.fiscalReceipts.orderId, orderId), sql`json_extract(${schema.fiscalReceipts.basket}, '$.istek') = ${requestId}`))
+    .get();
+
 /**
  * Adisyonu (ya da seçilen kalemleri) cihaza gönderir. `storeCopy`: sepeti gönderen ekran ödemeden sonra nüsha basan kasa
  * ekranı (fiş yazıcısı var, müşteri ve işyeri nüshasından en az birinin ayarı açık; her kâğıt kendi ayarıyla basılır);
@@ -247,11 +255,16 @@ export async function sendOrderToDevice(
   actor: Actor,
   orderId: string,
   selection: { itemId: string; qty: number }[] | null,
-  opts: { storeCopy?: boolean; odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string } = {},
+  opts: { storeCopy?: boolean; odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string; requestId?: string } = {},
   /** İç: kısım eşlemesi cihazdan onarıldı, gönderim baştan (bütün denetimlerle) bir kez daha */
   healed = false,
 ): Promise<ReceiptDTO> {
   needDirect(actor, 'odeme.al');
+  // Yanıtı kaybolan gönderim yeniden geldiyse (K-303, "Yeniden dene") ikinci sepet yazılmaz, ilkinin bugünkü hâli döner.
+  // Kimlik gövdeye bakmadan geçerlidir: ilki cihazda ödendiyse iki aynı üründen öteki de çekilirdi (28 Aralık 2026).
+  // Kısım okuması beklenirken gelen yineleme de buradan döner: onarımdan sonra gönderim baştan geçer
+  const onceki = opts.requestId ? gonderimiBul(orderId, opts.requestId) : null;
+  if (onceki) return receiptDTO(onceki);
   // Yemek kartı isteği hangi kart olduğunu söylemeli (durum denetimlerinden önce: eksik istek 409'a değil 400'e düşer)
   const mealMethod = mealMethodOf(opts);
   const s = getSettings();
@@ -414,7 +427,7 @@ export async function sendOrderToDevice(
       status: 'gonderildi',
       amount: built.amount,
       items: built.lines,
-      basket: built.basket,
+      basket: opts.requestId ? { ...built.basket, istek: opts.requestId } : built.basket,
       sentBy: actor.user.id,
       storeCopy: opts.storeCopy ? 'bekliyor' : null,
       createdAt: now,

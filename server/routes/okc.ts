@@ -256,10 +256,12 @@ okcRoutes.post('/orders/:id/send', async (c) => {
       odeme: z.enum(['nakit', 'kart', 'yemek']).optional(),
       /** Seçilen ödeme türü (yemek kartında hangi kart: Token operatörü, Pavo ödeme aracı ondan) */
       methodId: z.string().max(64).optional(),
+      /** Gönderimin kimliği: yanıtı kaybolan istek aynı kimlikle yinelenir, ikinci sepet yazılmaz (eski ekran göndermez) */
+      requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish(),
     }),
   );
   const actor = actorFrom(c);
-  const receipt = await sendOrderToDevice(actor, c.req.param('id'), input.items?.length ? input.items : null, { storeCopy: input.storeCopy, odeme: input.odeme, methodId: input.methodId });
+  const receipt = await sendOrderToDevice(actor, c.req.param('id'), input.items?.length ? input.items : null, { storeCopy: input.storeCopy, odeme: input.odeme, methodId: input.methodId, requestId: input.requestId ?? undefined });
   return c.json({ receipt, order: blindOrder(c.get('user'), getOrderDTO(db, c.req.param('id'))) });
 });
 

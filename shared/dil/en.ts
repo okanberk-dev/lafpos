@@ -10620,6 +10620,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uyariKod.K303.neden': 'The connection dropped while sending the amount to the device; the device may have taken the payment.',
   'uyariKod.K303.yap': 'Check the device’s screen and receipt first. If approved, don’t charge again.',
   'uyariKod.K303.metin': 'We couldn’t get the device’s result. Check its screen first: if approved, don’t charge again.',
+  'uyariKod.K303.tekrar': 'Try again won’t charge the same amount twice.',
   'uyariKod.K306.baslik': 'Not known whether the payment was recorded',
   'uyariKod.K306.neden': 'The connection dropped while sending the payment; the till may have recorded it.',
   'uyariKod.K306.yap': 'If the payment window is still open, tap Try again: it won’t be recorded twice. If it’s closed, check the bill’s payments first.',

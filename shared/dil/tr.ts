@@ -10821,6 +10821,7 @@ export const tr = {
   'uyariKod.K303.neden': 'Tutar cihaza gönderilirken bağlantı kesildi; cihaz ödemeyi almış olabilir.',
   'uyariKod.K303.yap': 'Önce cihazın ekranına ve fişine bakın. Onaylandıysa yeniden çekmeyin.',
   'uyariKod.K303.metin': 'Cihazın sonucu öğrenilemedi. Önce cihazın ekranına bakın: onaylandıysa yeniden çekmeyin.',
+  'uyariKod.K303.tekrar': 'Yeniden dene aynı tutarı ikinci kez çekmez.',
   'uyariKod.K306.baslik': 'Ödemenin yazılıp yazılmadığı belli değil',
   'uyariKod.K306.neden': 'Ödeme gönderilirken bağlantı kesildi; kasa kaydetmiş olabilir.',
   'uyariKod.K306.yap': 'Ödeme penceresi açıksa Yeniden dene\'ye dokunun: aynı ödeme iki kez yazılmaz. Kapandıysa önce adisyonun ödemelerine bakın.',

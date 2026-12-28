@@ -122,6 +122,7 @@ seçilir. Cihaz ödeyince
 | Cihaz reddetti, cihazda vazgeçildi, cihaza ulaşılamadı | Sade neden ve **Yeniden dene**; adisyon açık kalır, ödeme yazılmaz |
 | Yanıt alınamadı (`okc_unknown`) | Sepet bekleyen kalır, sonucu sorgulanır (§7) |
 | Çift dokunuş, yeniden deneme | Tek sepet: süren istek düğmeyi kilitler; bekleyen sepet varken sunucu ikincisini yazmaz (`okc_pending`, pencere bunu hata saymaz) |
+| Kasadan yanıt gelmedi (K-303) | Uyarı fişi görünene dek durur, pencere kapanıp açılsa da. **Yeniden dene** aynı kimlikle (`requestId`) gider: sunucu ilk sepeti bulursa yenisini yazmaz, onun sonucunu döner (§6) |
 
 Online ödenmiş sipariş cihaza gitmez ve tahsil edilmez; ikram, ödenmez ve zayi ödeme penceresinin ciro dışı kapanışıyla
 bugünkü gibi. Ayar kapalıysa ya da bağlantı masada ödemedeyse pencere bugünkü gibidir. Testler:
@@ -283,7 +284,13 @@ kalan alınınca K-302 kendiliğinden kalkar. Liste yoklanmaz: ekran açılınca
 yeniden kurulunca okunur (`GET /api/okc/para-uyarilari`).
 
 Cihaza gönderirken yanıt gelmezse (K-303) ya da ödeme isteği yanıtsız kalırsa (K-306) sonuç bilinmez: ödeme penceresi bunu
-yazar, "Yeniden dene" aynı istek numarasıyla gider ve sunucu ikinci kez yazmaz.
+yazar, "Yeniden dene" aynı istek kimliğiyle (`requestId`) gider ve sunucu ikinci kez yazmaz.
+
+Cihaza gönderimin kimliği saklanan sepetin `istek` alanındadır (göç yok), cihaza gitmez. Aynı kimlikle gelen istek, gövdesi
+değişmiş olsa da, ilk sepetin bugünkü hâlini alır: iki aynı üründen biri cihazda ödenip yanıtı kaybolduysa yineleme ötekini
+çekmez. Ekran kimliği ilk sepetin fişini görene ya da kesin ret alana dek bırakmaz (`src/lib/cihaz-gonderimi.ts`); "Hesabı
+yazarkasaya gönder" düğmesi de aynı kimliği kullanır. Kimlik göndermeyen eski ekran eskisi gibi çalışır. Testler:
+`tests/uyari-cihaz-tekrar.test.ts`, e2e `uyarilar.mjs`.
 
 ## 7. Sık sorunlar
 

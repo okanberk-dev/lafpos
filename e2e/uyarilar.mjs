@@ -4,8 +4,8 @@
  * 1. Cihazda alınan ama adisyona yazılamayan ödeme (K-301): açık ekranda kendiliğinden belirir, her ekranda durur, sayfa ve
  *    kasa programı yeniden açılınca kaybolmaz, müşteri ekranında görünmez; ödeme penceresi yeniden ödeme aldırmaz. İki
  *    dilde, telefon, dar telefon, tablet, kasa bilgisayarı ve koyu temada taşma ve 44 px. Kasiyer yetkili PIN'iyle kapatır.
- * 2. Yanıtı kaybolan cihaz gönderimi (K-303): kasiyer cihaza bakmaya yönlenir. Yanıtı kaybolan ödeme (K-306): "Yeniden
- *    dene" aynı isteği yollar, ödeme bir kez yazılır.
+ * 2. Yanıtı kaybolan cihaz gönderimi (K-303): kasiyer cihaza bakmaya yönlenir, "Yeniden dene" ikinci sepet yollamaz.
+ *    Yanıtı kaybolan ödeme (K-306): "Yeniden dene" aynı isteği yollar, ödeme bir kez yazılır.
  * 3. Kodlu bildirim ve Kopyala: metin panoya gider, pano kapalıysa seçili kutuda çıkar; Yardım'da Son uyarılar ve kod araması.
  * 4. Çizimi bozulan ekran boş kalmaz (K-901), menü çalışır; müşteri ekranı nedensiz bekler. Hata kaydında kod ve Kopyala.
  * 5. Kasa kapalıyken açılan ekran oturumu düşürmez, kasa dönünce kaldığı yerden sürer.
@@ -188,6 +188,58 @@ export async function runUyarilar(browser, yalniz = null) {
           await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
           assert((await dialog.getByRole('button', { name: /Başka yoldan|another way/i }).count()) === 0, 'belirsiz gönderimde cihazsız kayıt düğmesi var');
           await denetle(page, problems, viewport, `k303-${dil}`, [/ERR_FAILED/]);
+        });
+      }
+    });
+
+    await step('K-303\'ten sonra Yeniden dene kartı ikinci kez çekmez: iki aynı üründen biri cihazda ödendi, ikinci sepet gitmez', async () => {
+      for (const [viewport, dil, yenidenAc] of [
+        ['telefon', 'tr', false],
+        ['dokunmatik-pc', 'en', true],
+      ]) {
+        const bos = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const o = await api.call('kasa', 'POST', `/orders/${bos.id}/items`, { items: [{ productId: urun.id, qty: 2 }] });
+        const fisler = () => api.call('kasa', 'GET', `/okc/orders/${o.id}/receipts`);
+        await sayfada(viewport, 'kasa', dil, async ({ page, ac }) => {
+          // Ekran sonucu öğrenemez: canlı olay ve fiş listesi de gelmiyor
+          await page.route('**/api/events', (route) => route.abort());
+          await page.route(`**/api/okc/orders/${o.id}/receipts`, (route) => route.abort());
+          await ac(`/adisyon/${o.id}`);
+          let dialog = await odemeyiAc(page);
+          const sec = async () => {
+            await dialog.getByText(/^(Kalem seç|Select items)$/).click();
+            await dialog.getByRole('button', { name: /^(Artır|Increase)$/ }).first().click();
+            await dialog.getByRole('button', { name: /^(Kredi Kartı|Card|Credit card|Kart)$/i }).first().click();
+          };
+          await sec();
+          const kimlikler = [];
+          let kes = true;
+          await page.route(`**/api/okc/orders/${o.id}/send`, async (route) => {
+            kimlikler.push(route.request().postDataJSON().requestId);
+            const response = await route.fetch();
+            return kes ? route.abort() : route.fulfill({ response });
+          });
+          await dialog.getByRole('button', { name: /( al|^Take .+)$/ }).last().click();
+          await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
+          await dialog.getByText(/^(Yeniden dene aynı tutarı ikinci kez çekmez\.|Try again won’t charge the same amount twice\.)$/).waitFor({ timeout: 3000 });
+          const [ilk] = await fisler();
+          await api.call('kasa', 'POST', `/okc/simulator/baskets/${ilk.id}/pay`, { payments: [{ type: 3, amount: ilk.amount }] });
+          if (yenidenAc) {
+            // Pencere kapanıp açılınca uyarı ve gönderimin kimliği durur
+            await dialog.getByRole('button', { name: /^(Kapat|Close)$/ }).first().click();
+            await dialog.waitFor({ state: 'detached', timeout: 5000 });
+            dialog = await odemeyiAc(page);
+            await sec();
+            await dialog.getByText(/K-303/).waitFor({ timeout: 3000 });
+          }
+          kes = false;
+          await dialog.getByRole('button', { name: /^(Yeniden dene|Try again)$/ }).click();
+          await page.getByRole('heading', { name: /^(Ödeme alındı|Payment received)$/ }).waitFor({ timeout: 8000 });
+          await page.screenshot({ path: join(ROOT, `e2e/out/uyari-k303-yineleme-${dil}-${viewport}.png`) });
+          assert(kimlikler.length === 2 && kimlikler[0] && kimlikler[0] === kimlikler[1], `gönderim kimliği aynı değil: ${JSON.stringify(kimlikler)}`);
+          assert((await fisler()).length === 1, 'cihaza ikinci sepet gitti');
+          const son = await api.call('patron', 'GET', `/orders/${o.id}`);
+          assert(son.payments.length === 1 && son.paid === ilk.amount && son.status === 'acik', `ödeme ${son.payments.length} kez yazıldı`);
         });
       }
     });

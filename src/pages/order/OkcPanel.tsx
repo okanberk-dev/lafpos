@@ -11,6 +11,7 @@ import { deviceCopyHere } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { gonderilmedi } from '@/lib/cihaz-gonderimi';
 import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
 import { canliMetin } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
@@ -38,6 +39,8 @@ export interface ReceiptDTO {
   paymentIds?: string[];
   /** Fişin para uyarısı (K-301, K-302): kapatılmış olsa da fişin yanında kodu yazar */
   uyari?: { kod: ParaUyariKodu; acik: boolean; kayit: number | null } | null;
+  /** Saklanan sepet; `istek`: gönderimin kimliği (`lib/cihaz-gonderimi.ts`) */
+  basket?: { istek?: string } | null;
 }
 
 const PENDING = ['gonderildi', 'kilitli'];
@@ -88,7 +91,20 @@ export function amountPaidHereOf(order: OrderDTO, receipts: ReceiptDTO[] | undef
  * gider; ödeme ve mali fiş cihazda alınır, sonuç gelince adisyon kendiliğinden kapanır. "Ödendi" sonucunu ödeme
  * penceresi karşılar (pencere Kapat'la kapatılmış olsa da); `onSend` sepetin bu cihazdan gittiğini ona bildirir.
  */
-export function OkcPanel({ order, items, onSend, onBelirsiz, auto = false }: { order: OrderDTO; amount: number; items: { itemId: string; qty: number }[] | null; onSend?: () => void; onBelirsiz: () => void; auto?: boolean }) {
+export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, onBelirsiz, onYinelendi, auto = false }: {
+  order: OrderDTO;
+  amount: number;
+  items: { itemId: string; qty: number }[] | null;
+  onSend?: () => void;
+  /** Gönderimin kimliği ödeme penceresinindir: elle ve otomatik gönderim aynı sepeti iki kez yollamaz */
+  gonderimKimligi: () => { id: string; yineleme: boolean };
+  /** Sepet cihaza gitmedi (kesin ret) */
+  onReddedildi: () => void;
+  onBelirsiz: (id: string) => void;
+  /** Yinelenen gönderimin yanıtı: ilk sepetin bugünkü hâli */
+  onYinelendi: (r: ReceiptDTO, son: OrderDTO) => void;
+  auto?: boolean;
+}) {
   const t = useT();
   const dil = useDilDegeri();
   const boot = useBoot();
@@ -115,16 +131,19 @@ export function OkcPanel({ order, items, onSend, onBelirsiz, auto = false }: { o
 
   const send = async () => {
     setBusy(true);
+    const { id: requestId, yineleme } = gonderimKimligi();
     // İstek gitmeden: yanıtı kaybolan sepet de cihaza ulaşmış olabilir (okc_unknown), ödenirse sonuç bu cihazda karşılanır
     onSend?.();
     try {
       // Nüsha basan kasa ekranıysa cihaz ödeyince nüsha sunucuda bekler (useDeviceCopies müşteri ve işyeri nüshasını kendi ayarıyla basar)
-      await post(`/okc/orders/${order.id}/send`, { items, storeCopy: deviceCopyHere(boot) });
+      const res = await post<{ receipt: ReceiptDTO; order: OrderDTO }>(`/okc/orders/${order.id}/send`, { items, storeCopy: deviceCopyHere(boot), requestId });
       await qc.invalidateQueries({ queryKey: ['okc', order.id] });
+      if (yineleme && !PENDING.includes(res.receipt.status)) return onYinelendi(res.receipt, res.order);
       toast.info(provider === 'simulator' ? t('yazarkasa.egitimeGitti') : boot.integrations.okc.mode === 'anlik' ? t('yazarkasa.gonderildi') : t('yazarkasa.listeyeEklendi'));
     } catch (e) {
       // Yanıt gelmedi: sepet cihaza ulaşmış, ödeme alınmış olabilir (K-303); uyarı pencerenin altında, sonuç belli olana dek durur
-      if (e instanceof ApiError && e.code === 'network') onBelirsiz();
+      if (e instanceof ApiError && gonderilmedi(e)) onReddedildi();
+      if (e instanceof ApiError && e.code === 'network') onBelirsiz(requestId);
       else toast.err(errorMessage(e));
     } finally {
       setBusy(false);
