@@ -15,6 +15,9 @@
  * - Ödeme ödeme penceresinin yolundan geçer: yazarkasaya giden ödeme cihaza gönderilir (`deviceRoute`), penceredeki onay
  *   (telefondan yemek kartı, cihazsız kart) aynı metinle sorulur (`payConfirmFor`), yetkili PIN'i gerekirse sorulur.
  *   Bölünmüş, kısmen ödenmiş, online ya da platform siparişi ve açık hesap asistanla ödenmez: kart adisyonu açtırır.
+ * - Yanıtı gelmeyen ödeme "alınmadı" sayılmaz (K-303, K-306): istek kimliğiyle ödeme penceresinin deposunda kalır
+ *   (src/lib/cihaz-gonderimi.ts). Asistan onu yinelemez, o adisyondan başka türle de ödeme almaz; kişi ödeme penceresinde
+ *   "Yeniden dene" ile aynı kimlikle sonucunu öğrenir, ikinci sepet ya da ikinci ödeme yazılmaz.
  *
  * Yan etkiler `AsistanOrtami` ile içeri verilir (testler sahtesini verir); bu dosya DOM'a dokunmaz.
  */
@@ -29,7 +32,9 @@ import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi'
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { kodluMetin } from '@shared/uyari-kodlari';
 import { tokenOperatorFor } from '@shared/yemek-karti';
+import { bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi } from './cihaz-gonderimi';
 import { hazirAd } from './kafe-dil';
+import { sonUyariEkle } from './son-uyarilar';
 import { etkinMagaza } from './sunucu-metni';
 import { defaultPicks, missingChoice, pendingProblem, pickSingle, productGroups, sendableOptions } from './boot';
 import { productTap } from '../pages/order/productTap';
@@ -72,6 +77,8 @@ export interface AsistanOrtami {
   istekKimligi: () => string;
   hataMetni: (e: unknown) => string;
   hataKodu: (e: unknown) => string | null;
+  /** Sunucunun HTTP durumu (0: yanıt gelmedi); istek hatası değilse null */
+  hataDurumu: (e: unknown) => number | null;
   simdi: () => number;
 }
 
@@ -374,10 +381,13 @@ async function adisyonBul(o: AsistanOrtami, soz: unknown): Promise<{ adisyon: Or
 type Odeme =
   | { durum: 'kapandi' | 'acik' | 'yazarkasada'; tutar: number; paraUstu: number | null }
   | { durum: 'vazgecildi' }
-  | { durum: 'ekrandan' | 'hata'; neden: string; kart: KartMetni };
+  | { durum: 'ekrandan' | 'hata' | 'belirsiz'; neden: string; kart: KartMetni };
 
 const ekrandan = (neden: string, kart: KartMetni): Odeme => ({ durum: 'ekrandan', neden, kart });
 const odemeHatasi = (neden: string, kart: KartMetni = ham(neden)): Odeme => ({ durum: 'hata', neden, kart });
+/** Ödemenin alınıp alınmadığı bilinmiyor: ne "alındı" ne "alınmadı" denir, asistan yinelemez */
+const belirsiz = (neden: string, kart: KartMetni = ham(neden)): Odeme => ({ durum: 'belirsiz', neden, kart });
+const oncekiBelirsiz = (): Odeme => belirsiz('Bu adisyonun önceki ödemesinin sonucu belli değil; asistan bir şey göndermedi', sozluk('asistan.kart.oncekiBelirsiz'));
 
 /**
  * Adisyonun kalanını ödeme penceresinin kuralıyla alır. Yalnız hiç ödeme alınmamış, bölünmemiş, kasada açılmış adisyon:
@@ -397,6 +407,8 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   if (kalan <= 0) return odemeHatasi('Ödenecek tutar yok', sozluk('asistan.kart.tutarYok'));
   const given = method.kind === 'nakit' ? verilen : null;
   if (given != null && given < kalan) return odemeHatasi(`Verilen ${tl(given)} hesaptan (${tl(kalan)}) az`, sozluk('asistan.kart.verilenAz', { verilen: tl(given), kalan: tl(kalan) }));
+  // Yanıtı gelmeyen ödeme isteği (K-306; ekrandan ya da asistanla): kasa yazmış olabilir, yenisi alınmaz
+  if (bekleyenOku(order.id).odeme) return oncekiBelirsiz();
   const okc = boot.integrations.okc;
   // Yazarkasada bu adisyonun bekleyen sepeti (ödeme ekranından gönderilmiş): sunucu ödemeyi de ikinci sepeti de reddeder
   // (okc_pending). Ödeme penceresi gibi (`useOkcReceipts`) onaydan ÖNCE bakılır: "Ödemeyi aldınız mı?" sorulup kişi
@@ -404,14 +416,20 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   if (okc.provider !== 'kapali') {
     let bekleyen: boolean;
     try {
-      const fisler = await o.get<{ status: string }[]>(`/okc/orders/${order.id}/receipts`);
+      const fisler = await o.get<{ status: string; basket?: { istek?: string } | null; uyari?: unknown }[]>(`/okc/orders/${order.id}/receipts`);
       bekleyen = fisler.some((r) => r.status === 'gonderildi' || r.status === 'kilitli');
+      // Süren gönderimin fişi ödenmeden kapanmış: sonucu belli, yeni gönderim yeni kimlikle gider
+      const suren = bekleyenOku(order.id).gonderim;
+      const fis = suren && fisler.find((r) => r.basket?.istek === suren.id);
+      if (fis && ['iptal', 'silindi', 'hata'].includes(fis.status) && !fis.uyari) gonderimBitti(order.id);
     } catch (e) {
       return odemeHatasi(o.hataMetni(e));
     }
     if (bekleyen)
       return ekrandan('Adisyonun yazarkasada bekleyen sepeti var; asistan ödeme almadı, cihaza bir şey göndermedi: ödeme ekranından bakın', sozluk('asistan.kart.cihazdaBekliyor'));
   }
+  // Sonucu öğrenilmemiş cihaz gönderimi (K-303): cihaz parayı almış olabilir; hangi tür seçilirse seçilsin yeniden alınmaz
+  if (bekleyenOku(order.id).gonderim) return oncekiBelirsiz();
   const route = deviceRoute({
     provider: okc.provider,
     mode: okc.mode,
@@ -436,28 +454,62 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   const off = offDeviceLabel(route, method, kalan);
   const ask = payConfirmFor({ method: { ...method, name: hazirAd('odeme', method.name) }, amount: kalan, tip: 0, withoutDevice: false, offDeviceConfirm: !!off?.confirm, toDevice: route.send }, etkinDil());
   if (ask && !(await o.sor(ask))) return { durum: 'vazgecildi' };
+  /** İsteğin hatası; kasadan gelmeyen hata (program) yarıda kalmış sayılır */
+  const hataOf = (e: unknown) => ({ status: o.hataDurumu(e) ?? 500, code: o.hataKodu(e) });
+  /** Asistanın isteği yineleme değildir: kasa reddettiyse (4xx) bu istekten ödeme yoktur */
+  const kesinRet = (h: { status: number }) => h.status >= 400 && h.status < 500;
   if (route.send) {
+    // Kimlik ödeme penceresinin deposunda: yanıt kaybolursa pencere aynı kimlikle sürdürür (K-303). Onay beklenirken pencereden
+    // gönderim başladıysa asistan onun üstüne göndermez
+    const { id: requestId, yineleme } = gonderimKimligi(order.id, o.istekKimligi);
+    if (yineleme) return oncekiBelirsiz();
+    gonderimYaz(order.id, requestId, { auto: { amount: kalan, given, methodName: method.name } });
     try {
-      await o.post(`/okc/orders/${order.id}/send`, { items: null, storeCopy: o.nushaBurada(), ...(method.kind === 'nakit' || method.kind === 'kart' || method.kind === 'yemek' ? { odeme: method.kind, methodId: method.id } : {}) });
+      await o.post(`/okc/orders/${order.id}/send`, { items: null, storeCopy: o.nushaBurada(), requestId, ...(method.kind === 'nakit' || method.kind === 'kart' || method.kind === 'yemek' ? { odeme: method.kind, methodId: method.id } : {}) });
+      // Kasa sepeti biliyor: sonucu ondan gelir, ikinci sepeti sunucu reddeder (okc_pending)
+      gonderimBitti(order.id);
     } catch (e) {
-      const kod = o.hataKodu(e);
-      // Cihazda bu adisyonun başka bir sepeti bekliyor (ödeme ekranından gönderilmiş, belki kalem seçilerek): asistan bir
-      // şey göndermedi, tutarı da bilinmez. Ödeme penceresi bekleyen sepeti gösterir; asistan "gönderildi" demez
-      if (kod === 'okc_pending') return ekrandan('Adisyonun yazarkasada bekleyen sepeti var; asistan cihaza bir şey göndermedi: ödeme ekranından bakın', sozluk('asistan.kart.cihazdaBekliyor'));
-      // Yanıtı alınamadı: bu sepet cihaza ulaşmış olabilir, sonuç cihazdan gelir (ödeme penceresiyle aynı)
+      const hata = hataOf(e);
+      if (gonderilmedi(hata) || kesinRet(hata)) {
+        gonderimBitti(order.id);
+        // Cihazda bu adisyonun başka bir sepeti bekliyor (ödeme ekranından gönderilmiş, belki kalem seçilerek): asistan bir
+        // şey göndermedi, tutarı da bilinmez. Ödeme penceresi bekleyen sepeti gösterir; asistan "gönderildi" demez
+        if (hata.code === 'okc_pending') return ekrandan('Adisyonun yazarkasada bekleyen sepeti var; asistan cihaza bir şey göndermedi: ödeme ekranından bakın', sozluk('asistan.kart.cihazdaBekliyor'));
+        return odemeHatasi(o.hataMetni(e));
+      }
       // Kasadan yanıt gelmediyse cihaz ödemeyi almış olabilir (K-303): önce cihazın ekranına baktırır
-      if (kod === 'network') return odemeHatasi(kodluMetin(etkinDil(), 'K-303'));
-      if (kod !== 'okc_unknown') return odemeHatasi(o.hataMetni(e));
+      if (hata.code === 'network') {
+        const at = o.simdi();
+        gonderimYaz(order.id, requestId, { belirsizAt: at });
+        sonUyariEkle({ kod: 'K-303' }, at);
+        return belirsiz(kodluMetin(etkinDil(), 'K-303'));
+      }
+      // Cihazın yanıtı alınamadı (okc_unknown): sepet bekliyor, sonuç cihazdan gelir (ödeme penceresiyle aynı). Kalanında (kasa
+      // programı yarıda kaldı) sepet cihaza gitmiş olabilir: kimlik durur
+      if (hata.code !== 'okc_unknown') return belirsiz(o.hataMetni(e));
     }
     return { durum: 'yazarkasada', tutar: kalan, paraUstu: null };
   }
-  const requestId = o.istekKimligi();
+  const istek: OdemeIstegi = {
+    method,
+    tip: 0,
+    given,
+    refGovdesi: () => ({}),
+    asma: { current: false },
+    govde: { methodId: method.id, amount: kalan, tip: 0, given, items: null, requestId: o.istekKimligi() },
+  };
   let res: OdemeYaniti | null;
   try {
-    res = await o.yetkiliyle((pin) => o.post<OdemeYaniti>(`/orders/${order.id}/payments`, { methodId: method.id, amount: kalan, tip: 0, given, items: null, requestId, approverPin: pin }));
+    res = await o.yetkiliyle((pin) => o.post<OdemeYaniti>(`/orders/${order.id}/payments`, { ...istek.govde, approverPin: pin }));
   } catch (e) {
-    // Yanıt gelmedi: kasa ödemeyi yazmış olabilir (K-306)
-    return odemeHatasi(o.hataKodu(e) === 'network' ? kodluMetin(etkinDil(), 'K-306', { anahtar: magazaAnahtari('uyariKod.K306.asistan', etkinMagaza()) }) : o.hataMetni(e));
+    const hata = hataOf(e);
+    if (kesinRet(hata)) return odemeHatasi(o.hataMetni(e));
+    if (hata.code !== 'network') return belirsiz(o.hataMetni(e));
+    // Yanıt gelmedi: kasa ödemeyi yazmış olabilir (K-306); istek pencerede kimliğiyle kalır
+    const at = o.simdi();
+    odemeBekliyor(order.id, { at, istek });
+    sonUyariEkle({ kod: 'K-306' }, at);
+    return belirsiz(kodluMetin(etkinDil(), 'K-306', { anahtar: magazaAnahtari('uyariKod.K306.asistan', etkinMagaza()) }));
   }
   if (!res) return { durum: 'vazgecildi' };
   const paraUstu = method.kind === 'nakit' && given != null ? res.change : null;
@@ -487,6 +539,12 @@ function odemeSonucu(order: OrderDTO, method: PaymentMethodDTO, r: Odeme, satirl
         ],
         ac: { yol, tur: 'adisyon' },
       },
+    };
+  }
+  if (r.durum === 'belirsiz') {
+    return {
+      ajana: { tamam: false, belirsiz: true, hata: `${r.neden}. Kişiye ödemenin sonucunun belli olmadığını söyle, yeniden deneme: ödeme ekranından baksın`, adisyon: ad, kalemler: satirlar },
+      kart: { ton: 'bekliyor', adisyon, baslik: sozluk('asistan.kart.odemeBelirsiz'), satirlar: [...kalemSatirlari(satirlar), r.kart], ac: { yol, tur: 'odeme' } },
     };
   }
   const neden = 'neden' in r ? r.neden : 'Ödeme alınmadı (vazgeçildi)';

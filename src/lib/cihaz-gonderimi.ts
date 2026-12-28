@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { PaymentMethodDTO } from '@shared/types';
 import { newRequestId, odemeSonucu } from './requestId';
 
 /** Süren cihaz gönderimi */
@@ -8,6 +9,16 @@ export interface Gonderim {
   auto: { amount: number; given: number | null; methodName: string } | null;
   /** Yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir; fişi görünene dek uyarı durur */
   belirsizAt: number | null;
+}
+/** Gönderilen ödeme isteği: yanıtı gelmezse olduğu gibi yinelenir; sonuç ekranı da ekrandaki girdilerden değil buradan yazılır */
+export interface OdemeIstegi {
+  method: PaymentMethodDTO;
+  tip: number;
+  given: number | null;
+  refGovdesi: () => object;
+  /** "Yine de kullan" işareti; isteği başka pencere yinelese de istek kendi işaretini okur */
+  asma: { current: boolean };
+  govde: Record<string, unknown> & { requestId: string };
 }
 /** Adisyonun sonucu öğrenilmemiş işleri: cihaza giden sepet (K-303) ve yanıtı gelmeyen ödeme isteği (K-306) */
 export interface Bekleyen<Istek = unknown> {
@@ -21,7 +32,8 @@ export interface Bekleyen<Istek = unknown> {
  *
  * Gönderimin kimliği sonucu ekranda karşılanana dek değişmez: "Yeniden dene" (K-303), bağlantı geri gelince yapılan ilk dokunuş
  * ve elle gönderim aynı kimlikle gider; sunucu ilk gönderimi bulursa ikinci sepet yazmaz, onun sonucunu döner. Fişin listede
- * görünmesi yetmez: sonucu karşılanmadan yeni kimlik verilse aynı dokunuş ikinci sepeti yollardı
+ * görünmesi yetmez: sonucu karşılanmadan yeni kimlik verilse aynı dokunuş ikinci sepeti yollardı. Asistanın ödemesi de aynı
+ * depoyu kullanır (src/lib/kasa-asistan.ts): sonucu bilinmeyen isteğini kendisi yinelemez, pencere aynı kimlikle sürdürür
  */
 export const useBekleyenler = create<{ kayitlar: Record<string, Bekleyen> }>(() => ({ kayitlar: {} }));
 

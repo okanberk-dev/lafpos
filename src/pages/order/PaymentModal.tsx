@@ -28,7 +28,7 @@ import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Bekleyen, bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, useBekleyenler } from '@/lib/cihaz-gonderimi';
+import { type Bekleyen, bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi, useBekleyenler } from '@/lib/cihaz-gonderimi';
 import { denemeBirakilir, newRequestId, odemeSonucu } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
@@ -66,17 +66,6 @@ const PAY_ICON: Record<PaymentMethodDTO['kind'], LucideIcon> = { nakit: Banknote
 
 /** Bölüm etiketi (Ödeme türü, Verilen, Ciro dışı kapat): 13 px, gri */
 export const SECTION = 'mb-2 text-[13px] font-medium text-muted';
-
-/** Gönderilen ödeme isteği: yanıtı gelmezse olduğu gibi yinelenir; sonuç ekranı da ekrandaki girdilerden değil buradan yazılır */
-interface OdemeIstegi {
-  method: PaymentMethodDTO;
-  tip: number;
-  given: number | null;
-  refGovdesi: () => object;
-  /** "Yine de kullan" işareti; isteği başka pencere yinelese de istek kendi işaretini okur */
-  asma: { current: boolean };
-  govde: Record<string, unknown> & { requestId: string };
-}
 
 /**
  * Ödeme penceresi. Telefonda tek sütun; tablet ve bilgisayarda solda tutar (tuş takımı, kalem seçimi ya da paylar) ve

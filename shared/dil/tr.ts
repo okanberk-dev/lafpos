@@ -366,6 +366,8 @@ export const tr = {
   'asistan.kart.tur.online': '#{no} Online',
   'asistan.kart.odeme': '{adisyon} · {tutar} · {tur}',
   'asistan.kart.odemeYok': '{adisyon}: ödeme alınmadı',
+  'asistan.kart.odemeBelirsiz': '{adisyon}: ödemenin sonucu belli değil',
+  'asistan.kart.oncekiBelirsiz': 'Önceki ödemenin sonucu belli değil, asistan bir şey göndermedi: ödeme ekranından bakın',
   'asistan.kart.eklendi': '{adisyon} · eklendi',
   'asistan.kart.yazarkasada': 'Yazarkasada: müşteri cihazda ödeyince kapanır',
   'asistan.kart.kapandi': 'Ödendi, kapandı',

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { OrderDTO } from '@shared/types';
+import type { BootstrapDTO, OrderDTO } from '@shared/types';
 import { bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor } from '../src/lib/cihaz-gonderimi';
+import { type AracCalismasi, aracCalistir, type AsistanOrtami } from '../src/lib/kasa-asistan';
+import { newRequestId } from '../src/lib/requestId';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -156,10 +158,171 @@ describe('Gönderimin kimliği (ekran)', () => {
 
   it('cihaza her gönderim yolu kimlik taşır', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const f of ['src/pages/order/PaymentModal.tsx', 'src/pages/order/OkcPanel.tsx']) {
+    for (const f of ['src/pages/order/PaymentModal.tsx', 'src/pages/order/OkcPanel.tsx', 'src/lib/kasa-asistan.ts']) {
       const satirlar = readFileSync(f, 'utf8').split('\n').filter((x) => x.includes('/send`,'));
       expect(satirlar.length).toBeGreaterThan(0);
       for (const s of satirlar) expect(s).toMatch(/\brequestId\b/);
     }
+  });
+});
+
+/**
+ * Asistan ödeme penceresinin deposunu paylaşır: yanıtı kaybolan gönderim ya da ödeme orada kimliğiyle durur, asistan onu
+ * kendisi yinelemez (sesle "yeniden dene" ikinci sepet olmasın); kişi ödeme penceresinde aynı kimlikle sonucunu öğrenir
+ */
+describe('Asistanın ödemesi: yanıtı kaybolan istek', () => {
+  class Hata extends Error {
+    constructor(
+      readonly status: number,
+      readonly code: string | null,
+      m: string,
+    ) {
+      super(m);
+    }
+  }
+  /** `kaybet`: istek kasaya ulaşır ve işlenir ama yanıtı düşer. `once`: istek kasaya hiç ulaşmadan ne olsun */
+  async function asistan(auto = true) {
+    const b = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot: BootstrapDTO = { ...b, integrations: { ...b.integrations, okc: { ...b.integrations.okc, provider: 'simulator', mode: 'anlik', auto } } };
+    const durum = { kaybet: false, hata: null as Hata | null, sorulan: 0, giden: [] as { yol: string; govde: Record<string, unknown> }[] };
+    const istek = async <T,>(method: string, yol: string, govde?: unknown): Promise<T> => {
+      const r = await h.call<T & { error?: string; code?: string }>('kasa', method, yol, govde);
+      if (r.status !== 200) throw new Hata(r.status, r.json.code ?? null, r.json.error ?? '');
+      return r.json;
+    };
+    const o: AsistanOrtami = {
+      boot: () => boot,
+      can: (p) => boot.me.permissions.includes(p),
+      get: (y) => istek('GET', y),
+      post: async <T,>(yol: string, govde?: unknown): Promise<T> => {
+        const para = /\/(send|payments)$/.test(yol);
+        if (para) durum.giden.push({ yol, govde: govde as Record<string, unknown> });
+        if (para && durum.hata) throw durum.hata;
+        const r = await istek<T>('POST', yol, govde ?? {});
+        if (para && durum.kaybet) throw new Hata(0, 'network', 'yanıt gelmedi');
+        return r;
+      },
+      yetkiliyle: async (fn) => fn(),
+      sor: async () => (durum.sorulan++, true),
+      bekleyenKalem: () => false,
+      yazdir: () => {},
+      nushaBurada: () => false,
+      ac: () => {},
+      tazele: () => {},
+      istekKimligi: newRequestId,
+      hataMetni: (e) => (e instanceof Error ? e.message : String(e)),
+      hataKodu: (e) => (e instanceof Hata ? e.code : null),
+      hataDurumu: (e) => (e instanceof Hata ? e.status : null),
+      simdi: Date.now,
+    };
+    return { o, durum };
+  }
+  const ode = (o: AsistanOrtami, no: number, tur = 'kredi kartı') => aracCalistir(o, 'kasa_adisyonu_ode', { adisyon: `#${no}`, odeme_turu: tur });
+  /** "Ödeme alınmadı" denmez: ne karta ne ajana */
+  const belirsizMi = (r: AracCalismasi) => {
+    expect(r.ajana).toMatchObject({ tamam: false, belirsiz: true });
+    expect(r.kart).toMatchObject({ ton: 'bekliyor', baslik: { anahtar: 'asistan.kart.odemeBelirsiz' }, ac: { tur: 'odeme' } });
+    expect(JSON.stringify(r)).not.toMatch(/asistan\.kart\.(odemeYok|satisAcik|adisyonAcik)|açık kaldı|alınmadı/);
+  };
+
+  it('cihaza gidip yanıtı kaybolan satış: tek sepet; asistan yinelemez, başka tür de almaz; pencerenin "Yeniden dene"si aynı kimlikle sonucu bulur', async () => {
+    const { o, durum } = await asistan();
+    durum.kaybet = true;
+    const a = await adisyon(1);
+    const r = await ode(o, a.no);
+    belirsizMi(r);
+    expect(JSON.stringify(r)).toContain('K-303');
+    const suren = bekleyenOku(a.id).gonderim!;
+    expect(suren).toMatchObject({ id: durum.giden[0].govde.requestId, belirsizAt: expect.any(Number), auto: { amount: a.total, given: null } });
+    const [ilk] = await fisler(a.id);
+    // Cihaz ödemeyi almadan sepeti kaldırmadı; kasiyer sesle yeniden denese de, türü değiştirse de hiçbir para isteği gitmez
+    durum.kaybet = false;
+    for (const tur of ['kredi kartı', 'nakit']) expect((await ode(o, a.no, tur)).ajana.tamam).toBe(false);
+    expect(durum.giden).toHaveLength(1);
+    expect(await fisler(a.id)).toHaveLength(1);
+    // Ödeme penceresi: aynı depo, aynı kimlik
+    const { id, yineleme } = gonderimKimligi(a.id);
+    expect([id, yineleme]).toEqual([suren.id, true]);
+    odendi(ilk);
+    expect((await gonder(a.id, { requestId: id, odeme: 'kart' })).json).toMatchObject({ receipt: { id: ilk.id, status: 'tamamlandi' }, order: { status: 'kapali', paid: a.total } });
+    expect(await fisler(a.id)).toHaveLength(1);
+    gonderimBitti(a.id);
+  });
+
+  it('istek kasaya hiç ulaşmadıysa da asistan kendisi yeniden göndermez, onay sormaz; kişi pencereden gönderir', async () => {
+    const { o, durum } = await asistan();
+    durum.hata = new Hata(0, 'network', 'ulaşılamadı');
+    const a = await adisyon(1);
+    belirsizMi(await ode(o, a.no));
+    expect(await fisler(a.id)).toEqual([]);
+    durum.hata = null;
+    durum.sorulan = 0;
+    for (const tur of ['kredi kartı', 'nakit', 'multinet']) belirsizMi(await ode(o, a.no, tur));
+    expect([durum.giden.length, durum.sorulan]).toEqual([1, 0]);
+    expect((await h.ok<OrderDTO>('kasa', 'GET', `/orders/${a.id}`)).paid).toBe(0);
+    gonderimBitti(a.id);
+  });
+
+  it('kasa programı yarıda kaldıysa (500) sonuç bilinmez; kesin retse kimlik bırakılır, sonraki deneme gider', async () => {
+    const { o, durum } = await asistan();
+    durum.hata = new Hata(500, 'internal', 'İşlem tamamlanamadı. (K-900)');
+    const a = await adisyon(1);
+    belirsizMi(await ode(o, a.no));
+    durum.giden.length = 0;
+    belirsizMi(await ode(o, a.no));
+    expect(durum.giden).toEqual([]);
+    gonderimBitti(a.id);
+    durum.hata = new Hata(502, 'okc_send', 'Cihaz sepeti almadı');
+    expect((await ode(o, a.no)).ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('Cihaz sepeti almadı') });
+    expect(bekleyenOku(a.id).gonderim).toBeNull();
+    durum.hata = null;
+    expect((await ode(o, a.no)).ajana).toMatchObject({ tamam: true, durum: expect.stringContaining('yazarkasaya gönderildi') });
+    // Yanıtı gelen gönderimi kasa bilir: kimlik ekranda beklemez, bekleyen sepeti sunucu korur
+    expect(bekleyenOku(a.id).gonderim).toBeNull();
+    expect(new Set(durum.giden.map((x) => x.govde.requestId)).size).toBe(2);
+  });
+
+  it('sonucu belli olan gönderim (cihazda vazgeçildi) yeni denemeyi engellemez, yenisi yeni kimlikle gider', async () => {
+    const { o, durum } = await asistan();
+    durum.kaybet = true;
+    const a = await adisyon(2);
+    belirsizMi(await ode(o, a.no));
+    const [ilk] = await fisler(a.id);
+    servis.applyResult(ilk.id, { status: 'cancelled', payments: [], zNo: null, receiptNo: null } as never, 'simulator');
+    expect((await fisler(a.id))[0].status).toBe('iptal');
+    durum.kaybet = false;
+    expect((await ode(o, a.no)).ajana).toMatchObject({ tamam: true });
+    const iki = await fisler(a.id);
+    expect(iki.map((f) => f.status).sort()).toEqual(['gonderildi', 'iptal']);
+  });
+
+  it('kasaya yazılan ödemenin yanıtı kaybolduysa (K-306) istek pencereye kimliğiyle kalır: yineleme ikinci kez yazmaz', async () => {
+    const { o, durum } = await asistan(false);
+    durum.kaybet = true;
+    const a = await adisyon(1);
+    const r = await ode(o, a.no, 'nakit');
+    belirsizMi(r);
+    expect(JSON.stringify(r)).toContain('K-306');
+    expect(await h.ok<OrderDTO>('kasa', 'GET', `/orders/${a.id}`)).toMatchObject({ status: 'kapali', paid: a.total });
+    const istek = bekleyenOku(a.id).odeme!.istek as { govde: Record<string, unknown>; tip: number; refGovdesi: () => object };
+    expect(istek).toMatchObject({ tip: 0, govde: JSON.parse(JSON.stringify(durum.giden[0].govde)) });
+    expect(istek.refGovdesi()).toEqual({});
+    await h.ok('kasa', 'POST', `/orders/${a.id}/payments`, istek.govde);
+    // Kör kasada kapanan adisyonun ödemeleri kasiyere gelmez: patron sayar
+    const son = await h.ok<OrderDTO>('patron', 'GET', `/orders/${a.id}`);
+    expect([son.paid, son.payments.length]).toEqual([a.total, 1]);
+    odemeBekliyor(a.id, null);
+  });
+
+  it('sonucu bilinmeyen ödeme varken asistan o adisyondan ödeme almaz', async () => {
+    const { o, durum } = await asistan(false);
+    durum.hata = new Hata(0, 'network', 'ulaşılamadı');
+    const a = await adisyon(1);
+    belirsizMi(await ode(o, a.no, 'nakit'));
+    durum.hata = null;
+    belirsizMi(await ode(o, a.no, 'kredi kartı'));
+    expect(durum.giden).toHaveLength(1);
+    odemeBekliyor(a.id, null);
+    expect((await ode(o, a.no, 'nakit')).ajana).toMatchObject({ tamam: true });
   });
 });

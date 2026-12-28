@@ -334,6 +334,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'asistan.kart.tur.online': '#{no} Online',
   'asistan.kart.odeme': '{adisyon} · {tutar} · {tur}',
   'asistan.kart.odemeYok': '{adisyon}: payment not taken',
+  'asistan.kart.odemeBelirsiz': '{adisyon}: we don’t know if it was paid',
+  'asistan.kart.oncekiBelirsiz': 'We don’t know the result of the earlier payment; the assistant sent nothing. Check the payment screen',
   'asistan.kart.eklendi': '{adisyon} · added',
   'asistan.kart.yazarkasada': 'On the cash register: closes when the customer pays on the device',
   'asistan.kart.kapandi': 'Paid and closed',

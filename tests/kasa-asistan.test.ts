@@ -385,6 +385,7 @@ class HataYaniti extends Error {
   constructor(
     readonly code: string | null,
     m: string,
+    readonly status = 409,
   ) {
     super(m);
   }
@@ -431,7 +432,7 @@ function ortamOf(who: string, degis?: (b: BootstrapDTO) => BootstrapDTO, ek: Par
     const r = await h.call<T & { error?: string; code?: string }>(who, method, yol, govde);
     if (r.status !== 200) {
       const j = r.json as { error?: string; code?: string };
-      throw new HataYaniti(j?.code ?? null, j?.error ?? `HTTP ${r.status}`);
+      throw new HataYaniti(j?.code ?? null, j?.error ?? `HTTP ${r.status}`, r.status);
     }
     return r.json as T;
   };
@@ -457,6 +458,7 @@ function ortamOf(who: string, degis?: (b: BootstrapDTO) => BootstrapDTO, ek: Par
     istekKimligi: () => randomBytes(16).toString('hex'),
     hataMetni: (e) => (e instanceof Error ? e.message : String(e)),
     hataKodu: (e) => (e instanceof HataYaniti ? e.code : null),
+    hataDurumu: (e) => (e instanceof HataYaniti ? e.status : null),
     simdi: Date.now,
     ...ek,
   };
@@ -777,7 +779,7 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     const r = await aracCalistir(t.o, 'kasa_satis_yap', { kalemler: [{ urun: 'zeytin latte', adet: 1 }], odeme_turu: 'kredi kartı' });
     expect(r.ajana).toMatchObject({ tamam: true, durum: expect.stringContaining('yazarkasaya gönderildi') });
     expect(gonderilen).toHaveLength(1);
-    expect(gonderilen[0]).toEqual([expect.stringMatching(/^\/okc\/orders\/.+\/send$/), { items: null, storeCopy: false, odeme: 'kart', methodId: expect.any(String) }]);
+    expect(gonderilen[0]).toEqual([expect.stringMatching(/^\/okc\/orders\/.+\/send$/), { items: null, storeCopy: false, requestId: expect.stringMatching(/^[0-9a-f]{32}$/), odeme: 'kart', methodId: expect.any(String) }]);
     expect(t.kayit.postlar.some((y) => y.endsWith('/payments'))).toBe(false);
   });
 
@@ -787,7 +789,7 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     const asil = t.o.post;
     let kod = 'okc_pending';
     t.o.post = async <T,>(y: string, g?: unknown): Promise<T> => {
-      if (y.startsWith('/okc/')) throw new HataYaniti(kod, 'Bu adisyonun cihazda bekleyen sepeti var; önce onu tamamlayın ya da iptal edin');
+      if (y.startsWith('/okc/')) throw new HataYaniti(kod, 'Bu adisyonun cihazda bekleyen sepeti var; önce onu tamamlayın ya da iptal edin', kod === 'okc_unknown' ? 502 : 409);
       return asil<T>(y, g);
     };
     await t.tazele();
