@@ -1750,7 +1750,7 @@ export async function deviceEndOfDay(dayId: string | null, actorId: string | nul
   const rec: PavoEodRecord =
     reading.kind === 'ok'
       ? { ...tried, ...(reading.summary ?? {}), status: 'ok', message: reading.message, ...cardBasis(dayId, earlier) }
-      : { ...tried, status: reading.kind, errorCode: reading.code, message: reading.message };
+      : { ...tried, status: reading.kind, errorCode: reading.code, message: cihazMetni(reading.message) };
   if (rec.status !== 'ok') recordError(`Cihaz gün sonu: ${rec.message}`);
   else clearError();
   saveEod(rec, actorId);

@@ -12,8 +12,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   durur; o adisyondan yeniden ödeme alınmaz ve hesabı değişmez. Uyarı kapatılınca aynı tutar "Başka yoldan aldım" ile
   yazılır, cihaza ikinci kez gitmez.
 - Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz. Bağlantı dönünce
-  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz.
-- Yardım sayfasında o cihazın son uyarıları durur; kodu yazınca anlamı ve yapılacak iş çıkar.
+  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz. Asistana söylenen ödeme de böyledir.
+- Kaydederken bağlantı koparsa kasa işlemin yapılmış olabileceğini söyler; yeniden denemeden önce kayda bakın.
+- Ekranda aynı anda en çok iki uyarı durur, telefonda bir; kalanların sayısı altında yazar.
+- Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
+  anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
 
 ## 0.136.0 (28 Aralık 2026)

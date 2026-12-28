@@ -799,11 +799,16 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   `data-toast-ust` işaretli ekranda (Etiket bas) telefonda da, alttaki soru ve liste örtülmesin.
   "Geri al" gibi tek eylem taşıyabilir, eylem bir kez çalışır; hata ve uyarı hemen okunur ve daha uzun kalır.
   Kodlu hata 20 sn durur, dokununca sayaç durur; kod cümlenin sonunda soluk ve bölünmez, Kopyala metnin altında (telefonda
-  cümle daralmasın). Aynı kodlu uyarı üst üste dizilmez.
+  cümle daralmasın). Aynı kodlu uyarı üst üste dizilmez: yinelenince yerinde kalır, açık kopya kutusu kapanmaz. Ekranda en
+  çok iki bildirim durur (telefonda ve kısa ekranda bir); fazlası altta "2 uyarı daha" hapıyla söylenir, sırası gelince
+  görünür. Müşteri ekranında ve çağrı ekranında bildirim çizilmez.
 - **Para uyarısı** (`ParaUyarisiKutusu`, K-301 ve K-302): bildirim değil, kabuğun akışında duran açık kırmızı kutu (`role="alert"`,
   köşe 16, tehlike kenarı, beyaz dairede ikon); kendiliğinden gitmez. Eylemler sessiz (`secondary`): Adisyona git, Kopyala,
   Anladım. Kısa ekranda en çok 45dvh, kendi içinde kayar. Aynı kutu ödeme penceresinin başında.
-  Sonucu belli olmayan ödeme (K-303, K-306) aynı renkte küçük kutuyla ödeme penceresinin altında, Öde'nin yanında yazar.
+  Sonucu belli olmayan ödeme (K-303, K-306) aynı renkte küçük kutuyla ödeme penceresinin altında, Öde'nin yanında yazar;
+  Anladım'ı yoktur, sonuç belli olunca kalkar.
+- **Yardım** (`/yardim`): arama en üstte; uyarının kodu ("K-301", "301") ya da kopyalanan metnin tamamı yazılınca kodun
+  açıklaması çıkar. Altında bu cihazın Son uyarılar'ı: üç satır, gerisi "Tümünü göster" ile. Arama yazılırken liste gizlenir.
 - **Hata sınırı** (`HataSiniri`): çizimi bozulan ekran boş kalmaz; kabuğun içinde `ErrorState`, kökte açılış ekranı. Müşterinin
   gördüğü ekranda neden ve kod yoktur, ekran bir dakikada bir kendiliğinden yenilenir.
 - **Kapanış hatırlatması** (`src/components/ClosingReminder.tsx`, 25 Kasım 2026, sahibin isteği): geçici bildirim değil,

@@ -280,11 +280,19 @@ ekranlarında kırmızı kutu durur. Uyarı fişin `result` alanında saklanır 
 da görünür. K-301 varken o adisyona kart ya da nakit ödeme, cihaza yeni sepet ve ciro dışı kapanış kabul edilmez (409
 `okc_alindi`): aynı para iki kez alınmaz. Kapatma ("Anladım") denetim kaydına yazılır (`okc.uyari_onay`); K-301'i
 `odeme.iade`, K-302'yi `odeme.al` yetkisi kapatır, yetkisi olmayan yetkili PIN'i ister. Fiş cihazda iptal edilince ikisi de,
-kalan alınınca K-302 kendiliğinden kalkar. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
+kalan alınınca K-302 kendiliğinden kalkar. "Anladım"dan sonra fişin tutarı yalnız elle işlenir ("Başka yoldan aldım"):
+kalemleri cihaza yeniden gitmez; tutar işlenene kadar indirim, iptal edilen kalem, ikram ve taşıma da bekler (409
+`okc_elle`). Uyarının kendisi kayıt dosyasına yazılamıyorsa (disk dolu, dosya kilitli) uyarı ve kilidi kasa programının
+belleğinde durur, 30 sn'de bir yeniden denenir; o sırada "Anladım" 409 `okc_uyari_yazilamiyor` alır. Bellekteyken fiş cihazda
+iptal edilirse uyarı kalkar ve fiş `fis_iptal` olur, geri dönmez. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
 yeniden kurulunca okunur (`GET /api/okc/para-uyarilari`).
 
 Cihaza gönderirken yanıt gelmezse (K-303) ya da ödeme isteği yanıtsız kalırsa (K-306) sonuç bilinmez: ödeme penceresi bunu
-yazar, "Yeniden dene" aynı istek kimliğiyle (`requestId`) gider ve sunucu ikinci kez yazmaz.
+yazar, "Yeniden dene" aynı istek kimliğiyle (`requestId`) gider ve sunucu ikinci kez yazmaz. Bu iki kutuda "Anladım" yoktur:
+sonuç belli olana dek durur. K-306'da yalnız aynı istek yinelenir; K-303'te başka yoldan almak önce onay sorar ("cihaz
+ödemeyi almış olabilir"). Sesli ya da yazılı asistanın gönderdiği ödemenin yanıtı
+kaybolursa da aynıdır: asistan ödemeyi yinelemez, "yapılmış olabilir" der, uyarı aynı kimlikle ödeme penceresinde bekler ve
+sonucu belli olmadan asistan o adisyondan ödeme almaz (`src/lib/kasa-asistan.ts`).
 
 Cihaza gönderimin kimliği saklanan sepetin `istek` alanındadır (göç yok), cihaza gitmez. Aynı kimlikle gelen istek, gövdesi
 değişmiş olsa da, ilk sepetin bugünkü hâlini alır: iki aynı üründen biri cihazda ödenip yanıtı kaybolduysa yineleme ötekini
