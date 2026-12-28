@@ -226,18 +226,18 @@ describe('kasa sunucusu → panel (imzalı iletim)', () => {
     expect(mod.fotoAgHatasi(Object.assign(new Error('zaman'), { name: 'TimeoutError' }))).toMatchObject({ kod: 'gecici', yeniden: true });
   });
 
-  it('durum sorusu zaman aşımına düşerse "İnternet yok" (dış hat kopuk, bağlantı düşmüyor); gönderimde "yeniden deneyin" kalır', async () => {
+  it('durum sorusu zaman aşımına düşerse "panel şu an yanıt vermiyor"; kopan bağlantıda "İnternet yok"', async () => {
     const was = mod.fotoZamanlama.durumSuresiMs;
     mod.fotoZamanlama.durumSuresiMs = 150;
     durumHook = (c, res) => void setTimeout(() => json(res, 200, durumOf(c.url.searchParams.get('date') ?? '')), 1000);
     try {
       const r = await status();
       expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ durum: 'internet_yok', mesaj: FOTO_METIN.internetYok });
+      expect(r.json).toMatchObject({ durum: 'hata', mesaj: FOTO_METIN.gecici });
     } finally {
       mod.fotoZamanlama.durumSuresiMs = was;
     }
-    // Kopan bağlantı da aynı metin
+    // Kopan bağlantı: internet yok
     durumHook = (_c, res) => void res.socket?.destroy();
     expect((await status()).json).toMatchObject({ durum: 'internet_yok', mesaj: FOTO_METIN.internetYok });
     // İnternet dönünce kart dakikada bir yeniden sorar (internet yok ya da hata durumunda da)

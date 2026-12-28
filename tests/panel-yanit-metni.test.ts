@@ -91,6 +91,46 @@ describe('panelin yanıtı insan diline', () => {
   });
 });
 
+describe('yalnız okuyan düğmeler bekleyen kayıt sözü vermez', () => {
+  const DENEYIN = 'birkaç dakika sonra yeniden deneyin';
+  it.each([
+    ['POST', '/sync/lafmaliyet/costs/pull'],
+    ['GET', '/sync/lafmaliyet/stok/malzemeler?yenile=1'],
+    ['GET', '/admin/ladmin-personel?yenile=1'],
+    ['POST', '/sync/lafmaliyet/modpos/pull'],
+  ] as const)('%s %s', async (method, yol) => {
+    // Kasa kabul edilmiş, sonra panel düşmüş
+    k.baslat();
+    await k.ilerle(DK);
+    k.durdur();
+    for (const [hal, soz] of [
+      ['500', `HTTP 500 (server_error): Asil yönetim paneli şu an yanıt vermiyor; ${DENEYIN}`],
+      ['anahtar', `HTTP 503 (not_configured): Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; ${DENEYIN}`],
+      ['sure', `Asil yönetim paneli zamanında yanıt vermedi; ${DENEYIN}`],
+    ] as const) {
+      k.panel.hal = hal;
+      await k.ilerle(20 * DK);
+      const r = await k.h.call<{ error?: string; hata?: string }>('patron', method, yol);
+      const metin = r.json.error ?? r.json.hata ?? '';
+      expect(metin).toContain(soz);
+      expect(metin).not.toMatch(/kayıtlar|kendiliğinden/);
+      ingilizcesi(metin, 'try again in a few minutes');
+    }
+  });
+
+  it('gider kategorileri (ekran isteyince arkada çekilir): saklanan hata da öyle', async () => {
+    const { getSyncState } = await import('../server/lib/settings');
+    for (const [hal, soz] of [['500', `HTTP 500 (server_error): Asil yönetim paneli şu an yanıt vermiyor; ${DENEYIN}`], ['sure', `Asil yönetim paneli zamanında yanıt vermedi; ${DENEYIN}`]] as const) {
+      k.panel.hal = hal;
+      await k.ilerle(10 * DK);
+      expect(await k.lm.categoriesIfStale()).toBe(true);
+      const hata = getSyncState<{ lastError: string }>('lafmaliyet.expenseCategories')!.lastError;
+      expect(hata).toContain(soz);
+      ingilizcesi(hata, 'try again in a few minutes');
+    }
+  });
+});
+
 describe('menü kartının ve düğmelerin sözü İngilizce de', () => {
   const MENU = 'kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak';
   it.each([

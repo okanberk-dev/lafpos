@@ -58,6 +58,8 @@ export interface StokGirisSatiri {
   hata: string | null;
   /** Bekleyen girişin bir sonraki denemesi */
   sonraki: number | null;
+  /** Panelin reddettiği, henüz "gördüm" denmemiş giriş: Genel bakış › Dikkat bunları sayar */
+  yeniRet: boolean;
 }
 
 /** Arayüzün gönderdiği kalem: malzeme ve panelin verdiği birim çiftlerinden biri */
@@ -87,7 +89,7 @@ export const STOK_METIN = {
   eskiPanel: 'Asil yönetim paneli bu ekranı henüz sunmuyor; panel güncellenince açılır. O zamana dek mal girişini Asil yönetim panelinden yapın',
   kuyrukta: 'Asil yönetim paneline şu an ulaşılamadı; giriş kasada bekliyor ve kendiliğinden yeniden gönderilecek',
   gonderildi: 'Mal girişi Asil yönetim paneline yazıldı',
-  gunGecti: 'Giriş günü geçti (panel yalnız bugünü ve dünü kabul eder): bu malı Asil yönetim panelinde Stok sayımı › Mal girişi’nden girin',
+  gunGecti: 'Giriş günü panelin kabul ettiği süreyi geçti: bu malı Asil yönetim panelinde Stok sayımı › Mal girişi’nden girin',
   /**
    * Panel 400 `field: "donem"`: giriş günü sayımla kapatılmış (mühürlü) stok dönemine düşüyor. Kasa girişi hep açık iş
    * gününe yazar, tarih seçtirmez: bugünün tarihiyle giriş panelden yapılır (panelin ret metniyle aynı anlam)

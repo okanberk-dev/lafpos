@@ -4,23 +4,29 @@ import { istekleriIzle } from './signature';
 /**
  * Asil yönetim paneli yanıt veriyor mu (docs/03-ENTEGRASYON.md §4.2a "Panel yanıt veremeyince"). Yeni istek atmaz: panele giden
  * her imzalı isteğin sonucu izlenir (server/lib/signature.ts), internet durumu (server/lib/internet.ts) gibi. Panel
- * internet varken de yanıt veremeyebilir (veritabanı kapalı, bakım, barındırma hatası); o zaman giden kutusu kendi artan
- * beklemesine düşer ve panel dönünce saatlerce boşuna bekler. Dönüş bir kez haber verilir, bekleyenler hemen gönderilir
+ * internet varken de yanıt veremeyebilir (veritabanı kapalı, bakım, barındırma hatası). Her iyi yanıt, bir dönüşse panelin
+ * ne kadardır yanıt veremediğiyle birlikte, dinleyiciye söylenir; bekleyen kayıtlara ne olacağına o karar verir
  * (server/sync/catch-up.ts).
  *
- * Dönüş uç uç sayılır: bir dakikadan uzun süredir düşen bir uç yanıt verince. Bağlantı sorusu yanıt alırken gün sonu ucu
- * düşüyorsa soru hiç düşmemiştir, dönüş de yoktur: 10 dakikada bir yeniden denenen bir döngü doğmaz. Süreç başladıktan
- * sonraki ilk iyi yanıt da dönüştür (kasa kesinti sırasında kapanıp açılmış olabilir)
+ * Dönüş uç uç sayılır: bir dakikadan uzun süredir düşen bir uç yanıt verince. Bağlantı sorusu yanıt alırken başka bir uç
+ * düşüyorsa soru hiç düşmemiştir, dönüş de yoktur. Süreç başladıktan sonraki ilk iyi yanıt da dönüştür (kasa kesinti
+ * sırasında kapanıp açılmış olabilir). Gün sonu ucunun kendi yanıtı dönüş sayılmaz: günlerin sırasını giden kutusunun turu
+ * kendisi yürütür
  */
 
 /** Bundan kısa düşüş dönüş sayılmaz (tek günün hatası ve hemen ardından gelen iyi yanıt; ilk bekleme zaten 2 dakikadır) */
 export const PANEL_KISA_KESINTI_MS = 60_000;
+/** Gün sonu ucu (server/sync/lafmaliyet.ts) */
+export const GUN_SONU_YOLU = '/api/pos/gun';
 
 /** Uç → art arda düşen yanıtların ilki. İyi yanıtta silinir */
 const dusukler = new Map<string, number>();
-const dinleyiciler = new Set<() => void>();
+type Dinleyici = (sessiz: number | null) => void;
+const dinleyiciler = new Set<Dinleyici>();
 let iyiGoruldu = false;
-let donusAni = 0;
+let sonIyi = 0;
+/** Gün sonu dışındaki uçların son düşen yanıtı */
+let sonDusuk = 0;
 
 /** Belge numarası gibi uzayan yollar tek uç sayılır */
 const ucAdi = (yol: string) => yol.split('/').slice(0, 6).join('/');
@@ -49,6 +55,19 @@ function panele(secret: string, url: URL): boolean {
   }
 }
 
+/** İyi yanıt bir dönüşse panelin sessiz kaldığı süre (bilinmiyorsa 0), değilse null */
+function donusu(uc: string, now: number): number | null {
+  if (uc === GUN_SONU_YOLU) return null;
+  const beri = dusukler.get(uc);
+  dusukler.delete(uc);
+  const ilk = !iyiGoruldu;
+  iyiGoruldu = true;
+  if (!ilk && (beri === undefined || now - beri < PANEL_KISA_KESINTI_MS)) return null;
+  // Dönüş tektir: öbür uçların kendi iyi yanıtı aynı dönüşü ikinci kez haber vermez
+  dusukler.clear();
+  return beri === undefined ? 0 : now - beri;
+}
+
 /** İmzalı isteğin sonucu; `status` null: yanıt gelmedi. Panelin isteği değilse hiçbir şey yapmaz */
 function panelSonucu(secret: string, url: URL, status: number | null, json: unknown) {
   if (!panele(secret, url)) return;
@@ -57,44 +76,41 @@ function panelSonucu(secret: string, url: URL, status: number | null, json: unkn
   const a = anlami(status, json);
   if (a === 'ret') return;
   if (a === 'dusuk') {
+    if (uc === GUN_SONU_YOLU) return;
+    sonDusuk = now;
     if (!dusukler.has(uc)) dusukler.set(uc, now);
     return;
   }
-  const beri = dusukler.get(uc);
-  dusukler.delete(uc);
-  const donus = !iyiGoruldu || (beri !== undefined && now - beri >= PANEL_KISA_KESINTI_MS);
-  iyiGoruldu = true;
-  if (!donus) return;
-  donusAni = now;
-  // Dönüş tektir: öbür uçların kendi iyi yanıtı aynı dönüşü ikinci kez haber vermez
-  dusukler.clear();
+  sonIyi = now;
+  const sessiz = donusu(uc, now);
   for (const fn of dinleyiciler) {
     try {
-      fn();
+      fn(sessiz);
     } catch (e) {
       // Dinleyicinin hatası yanıtı bozmaz: isteği yapan sonucunu yine alır
-      console.warn('[panel] dönüş', e instanceof Error ? e.message : e);
+      console.warn('[panel] iyi yanıt', e instanceof Error ? e.message : e);
     }
   }
 }
 
 istekleriIzle(panelSonucu);
 
-/** Panel dönünce çağrılacak iş (kaldırmak için dönen fonksiyon) */
-export function panelDonunce(fn: () => void): () => void {
+/** Panelden her iyi yanıtta çağrılacak iş (kaldırmak için dönen fonksiyon) */
+export function panelIyiYanitinda(fn: Dinleyici): () => void {
   dinleyiciler.add(fn);
   return () => dinleyiciler.delete(fn);
 }
 
-/** Bu süreçte panelden iyi yanıt geldi mi: kasanın anahtarı panelde tanımlıdır */
+/** Bu süreçte panelden (gün sonu dışında) iyi yanıt geldi mi: kasanın anahtarı panelde tanımlıdır */
 export const panelIyiGoruldu = () => iyiGoruldu;
 
-/** Son dönüşün anı; yoksa 0 */
-export const panelDonusAni = () => donusAni;
+/** Panel şu an yanıt veriyor mu: gün sonu dışındaki uçların son yanıtı düşük değil (gün sonunun 200'ü de iyi yanıttır) */
+export const panelAyakta = () => sonIyi > sonDusuk;
 
 /** Testler için: süreç yeni başlamış gibi */
 export function resetPanelDurumu() {
   dusukler.clear();
   iyiGoruldu = false;
-  donusAni = 0;
+  sonIyi = 0;
+  sonDusuk = 0;
 }

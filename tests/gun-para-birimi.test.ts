@@ -421,7 +421,8 @@ describe('Kenya profili (KES, kesir 0)', () => {
         // Geçici: ilk bekleme 2 dk (Retry-After okunmaz), alarm yok, işaret yok
         expect(wait).toBeGreaterThan(60_000);
         expect(wait).toBeLessThanOrEqual(120_000);
-        expect(row.response).toBeNull();
+        // Park işareti yok; yalnız son denemenin anı (gün sırası)
+        expect(row.response).toEqual({ denendi: expect.any(Number) });
         expect(audits('sync.lafmaliyet_rejected')).toHaveLength(alarms);
       }
       expect(lm.lafmaliyetStatus().failing).toBeGreaterThan(0);

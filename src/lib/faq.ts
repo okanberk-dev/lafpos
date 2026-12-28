@@ -331,7 +331,7 @@ const ENTRIES: Entry[] = [
     question: 'İnternet giderse satış durur mu?',
     answer: (c) =>
       `Hayır. Kasa kendi bilgisayarında çalışır: ${internetsizSurenler(c.profil)} internetsiz sürer.` +
-      ` Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu,${siteVar(c) ? ' sitenin Tükendi bilgisi,' : ''} Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.`,
+      ` Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu${kapiAcik('malGirisi', c.profil) ? ' ve mal girişi' : ''},${siteVar(c) ? ' sitenin Tükendi bilgisi,' : ''} Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.`,
   },
   {
     id: 'yazarkasa',

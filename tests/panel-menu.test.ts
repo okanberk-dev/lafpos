@@ -468,7 +468,14 @@ describe('hata kodları: kasa son menüyle sürer, satış durmaz', () => {
     expect(suskun).toMatchObject({ durum: 'hata' });
     expect((await kart()).lastError).toBe('Asil yönetim paneli şu an yanıt vermiyor; kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak');
     await satisYap();
-    panel.sustu = false;
+    // Listenin ilk sayfası geldi, devamı süresinde gelmedi: söz aynı, yarım liste uygulanmaz
+    const islenen = durum()!.uygulanan;
+    const sayfa = panel.sayfa;
+    Object.assign(panel, { sustu: 'devam', sayfa: 2 });
+    expect(await tur()).toMatchObject({ durum: 'hata' });
+    expect((await kart()).lastError).toBe('Asil yönetim paneli şu an yanıt vermiyor; kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak');
+    expect(durum()!.uygulanan).toEqual(islenen);
+    Object.assign(panel, { sustu: false, sayfa });
 
     // 400: aynı işaret için yeniden denenmez
     panel.zorla = { status: 400, body: { error: 'invalid', field: 'kip' } };

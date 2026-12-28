@@ -215,12 +215,11 @@ export async function fotoDurumu(dayId: string, now = Date.now()): Promise<FotoD
     const res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, fotoZamanlama.durumSuresiMs);
     value = durumYaniti(res.status, res.json, day.date, gonderildi);
   } catch (e) {
-    // Durum sorusunun yan etkisi yok: zaman aşımı da "internet yok" sayılır (dış hat kopukken DNS ya da bağlantı 8 sn'de
-    // düşmeyebilir). Gönderimde zaman aşımı "yeniden deneyin" kalır: panel kaydetmiş olabilir
+    // Zaman aşımı panelin yanıt vermemesidir, "internet yok" denmez. Sorunun yan etkisi yok: gönderimin "iki kez
+    // kaydedilmez" sözü burada gerekmez
     const r = fotoAgHatasi(e);
-    const zamanAsimi = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    const yok = zamanAsimi || (!r.ok && r.kod === 'internet_yok');
-    value = { durum: yok ? 'internet_yok' : 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: yok ? FOTO_METIN.internetYok : r.ok ? null : r.mesaj };
+    const yok = !r.ok && r.kod === 'internet_yok';
+    value = { durum: yok ? 'internet_yok' : 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: r.ok ? null : r.mesaj === FOTO_METIN.zamanAsimi ? FOTO_METIN.gecici : r.mesaj };
   }
   durumlar.set(dayId, { at: now, value });
   return value;

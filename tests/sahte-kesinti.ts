@@ -13,8 +13,8 @@ export const DK = 60_000;
 export const SAAT = 3600_000;
 export const GUN = 24 * SAAT;
 
-/** Panelin yanıt veremediği hâller: gövdeli 503 (`anahtar`: `not_configured`), 500, 401, zaman aşımı ve bağlantı reddi */
-export type PanelHali = 'iyi' | 'anahtar' | '503' | '502' | '500' | '401' | 'sure' | 'ulasilmaz';
+/** Panelin yanıt veremediği hâller: gövdeli 503 (`anahtar`: `not_configured`), 500, 401, 404, zaman aşımı ve bağlantı reddi */
+export type PanelHali = 'iyi' | 'anahtar' | '503' | '502' | '500' | '401' | '404' | 'sure' | 'ulasilmaz';
 
 export interface Istek {
   at: number;
@@ -41,6 +41,7 @@ function halYaniti(hal: PanelHali): Response | null {
   if (hal === '502') return new Response('<html>502</html>', { status: 502, headers: { 'content-type': 'text/html' } });
   if (hal === '500') return json(500, { error: 'server_error' });
   if (hal === '401') return json(401, { error: 'unauthorized' });
+  if (hal === '404') return new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } });
   if (hal === 'sure') throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
   if (hal === 'ulasilmaz') throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
   return null;
@@ -55,6 +56,10 @@ export class KesintiPaneli {
   gunYaniti = new Map<string, { status: number; body: unknown; headers?: Record<string, string> }>();
   /** Tek kullanımlık yanıtlar: sıradaki isteğe */
   tek: ((i: Istek) => Response | null)[] = [];
+  /** İsteğe göre hâl (`uc`'tan önce gelir): dalgalanan panel, tek uçta tek hata */
+  secim: ((i: Istek) => PanelHali | null) | null = null;
+  /** Yanıtın süresi (ms): yoldaki istek sürerken başka işler koşar */
+  gecikme: ((i: Istek) => number) | null = null;
   /** Bağlantı sorusunun yanıtına eklenen alanlar */
   ek: Record<string, unknown> = {};
   istekler: Istek[] = [];
@@ -69,7 +74,10 @@ export class KesintiPaneli {
     const gun = typeof body?.date === 'string' ? body.date : typeof body?.gun === 'string' ? body.gun : null;
     const i: Istek = { at: Date.now(), method, yol: url.pathname, gun, durum: 0 };
     this.istekler.push(i);
-    const res = this.tek.shift()?.(i) ?? halYaniti(this.uc.get(url.pathname) ?? this.hal) ?? this.iyiYanit(i, body);
+    const hal = this.secim?.(i) ?? this.uc.get(url.pathname) ?? this.hal;
+    const sure = this.gecikme?.(i) ?? 0;
+    if (sure) await new Promise((r) => setTimeout(r, sure));
+    const res = this.tek.shift()?.(i) ?? halYaniti(hal) ?? this.iyiYanit(i, body);
     i.durum = res.status;
     return res;
   }
@@ -214,11 +222,12 @@ export async function kesintiKasasi(basla: number, opts: { uzaktan?: boolean; ti
     durdur,
     /** AsilPOS Uzaktan'ın yanıtı: durum kodu ya da `yok` (internet yok) */
     uzaktanHali: (h: number | 'yok') => void (uzaktanHali = h),
-    /** Kapanmış, satışsız gerçek bir iş günü o an giden kutusuna girer (gün kapanışındaki gibi, hemen denenir) */
-    gunKapat(date: string, opts: { gonder?: boolean } = {}): string {
+    /** Kapanmış, satışsız gerçek bir iş günü o an giden kutusuna girer (gün kapanışındaki gibi, hemen denenir); `kuyruksuz`: girmez */
+    gunKapat(date: string, opts: { gonder?: boolean; kuyruksuz?: boolean } = {}): string {
       const id = ulid();
       const at = Date.now();
       db.insert(schema.businessDays).values({ id, date, zNo: ++zNo, openedAt: at - 12 * SAAT, openingCash: 0, closedAt: at, trainingDay: false }).run();
+      if (opts.kuyruksuz) return id;
       lm.enqueueDay(id);
       if (opts.gonder !== false) void lm.flushOutbox();
       return id;
@@ -243,7 +252,7 @@ export async function kesintiKasasi(basla: number, opts: { uzaktan?: boolean; ti
       const { eq, or, like } = await import('drizzle-orm');
       const S = schema.syncState;
       db.delete(S).where(or(like(S.key, 'lafmaliyet.%'), like(S.key, 'bildirim.%'), eq(S.key, 'stok.belgeler'))).run();
-      Object.assign(panel, { hal: 'iyi', uc: new Map(), gunYaniti: new Map(), tek: [], ek: {}, istekler: [], kabul: [], girisler: [], bildirimler: [], uzaktan: [] });
+      Object.assign(panel, { hal: 'iyi', uc: new Map(), gunYaniti: new Map(), tek: [], secim: null, gecikme: null, ek: {}, istekler: [], kabul: [], girisler: [], bildirimler: [], uzaktan: [] });
       uzaktanHali = 200;
       await bellegiUnut();
       for (const [who, pin] of Object.entries(PINS)) await h.login(who, pin);

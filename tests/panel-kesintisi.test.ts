@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DK, GIRIS_UCU, GUN, GUN_UCU, type KesintiKasasi, kesintiKasasi, magazaYap, type PanelHali, SAAT, SORU } from './sahte-kesinti';
+import { DK, GIRIS_UCU, GUN, GUN_UCU, type KesintiKasasi, kesintiKasasi, magazaYap, PANEL, type PanelHali, SAAT, SORU } from './sahte-kesinti';
 
 /**
  * Asil yönetim paneli saatlerce ya da günlerce yanıt veremez, sonra döner (server/lib/panel-durumu.ts,
  * server/sync/catch-up.ts, server/sync/lafmaliyet.ts `sendDue`; docs/03-ENTEGRASYON.md §4). Kasanın gerçek zamanlayıcıları
  * sahte saatle koşar; panelin her hâli ayrı denenir: gövdeli 503 (`not_configured`), gövdesiz 503, 500, 401, zaman aşımı ve
  * bağlantı reddi. Sınananlar: dönüşte bekleyenler bir kez ve gün sırasıyla gider, teslim ucu düşükken döngü olmaz, kalıcı
- * ret ve `Retry-After` kendi beklemesinde kalır, sonraki gün geçici hatayla bekleyen önceki günü geçmez (en çok 30 dakika)
+ * ret ve `Retry-After` kendi beklemesinde kalır, sonraki gün geçici hatayla bekleyen önceki günü geçmez (en çok 30 dakika).
+ * Sıranın kuralı ve istek sayıları tests/panel-gun-sirasi.test.ts'te
  */
 /** 1 Aralık 2026 Salı 22:00 (İstanbul); her test kendi haftasında koşar */
 const ILK = Date.parse('2026-12-01T22:00:00+03:00');
@@ -72,19 +73,25 @@ describe('panel geri gelince bekleyenler hemen gider', () => {
     expect(k.panel.kabul).toEqual([gun(t)]);
   });
 
-  it('dönüş bağlantı sorusundan önce başka bir iyi yanıtla da anlaşılır (elle gönderilen gün)', async () => {
+  it('dönüş bağlantı sorusundan önce başka bir iyi yanıtla da anlaşılır; gün sonunun kendi kabulü dönüş değildir', async () => {
     const t = an(8);
     await k.kesit(t);
     await k.ilerle(DK);
     k.panel.hal = 'anahtar';
     const id = k.gunKapat(gun(t));
     k.gunKapat(gun(t, -1));
+    k.gunKapat(gun(t, -2));
+    await k.h.call('mudur', 'GET', '/sync/lafmaliyet/stok/malzemeler');
     await k.ilerle(11 * SAAT + 2 * DK);
     k.panel.hal = 'iyi';
-    // Elle gönderilen gün hemen gider; öbürü onun iyi yanıtıyla, sorunun sırasını beklemeden
+    // Elle gönderilen gün hemen ve tek başına gider
     await k.lm.pushDayNow(id);
     await k.ilerle(1_000);
-    expect([...k.panel.kabul].sort()).toEqual([gun(t, -1), gun(t)]);
+    expect(k.panel.kabul).toEqual([gun(t)]);
+    // Mal girişi ekranı malzeme listesini aldı: sorunun sırası beklenmez
+    await k.h.ok('mudur', 'GET', '/sync/lafmaliyet/stok/malzemeler?yenile=1');
+    await k.ilerle(1_000);
+    expect(k.panel.kabul).toEqual([gun(t), gun(t, -2), gun(t, -1)]);
   });
 
   it('panel soruya yanıt verip teslimi reddederse döngü yok: bugünkü artan bekleme, fazladan istek yok', async () => {
@@ -191,6 +198,28 @@ describe('panel geri gelince bekleyenler hemen gider', () => {
     expect([-5, -4, -3, -2, -1].map((i) => k.kayit(gun(t, i))!.nextAttemptAt)).toEqual(once);
   });
 
+  it('para birimi kapısı ve kapalı fotoğraf deposu panelin kendi cevabıdır: ne kesinti ne dönüş', async () => {
+    const t = an(22) + 3 * GUN;
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.uc.set(GUN_UCU, '500');
+    k.gunKapat(gun(t));
+    await k.ilerle(3 * SAAT);
+    const oncekiler = k.panel.giden(GUN_UCU).length;
+    const sonraki = k.kayit(gun(t))!.nextAttemptAt;
+    // Bir uç yarım saat bu kodu verir, sonra 200: panel hiç susmamıştı, bekleyen gün öne alınmaz
+    for (const kod of ['currency_not_ready', 'no_storage']) {
+      const { signedFetch } = await import('../server/lib/signature');
+      const sor = () => signedFetch('l'.repeat(40), 'GET', new URL('/api/panel/pos/gun-fotografi', PANEL));
+      k.panel.tek.push(() => new Response(JSON.stringify({ error: kod }), { status: 503 }));
+      await sor();
+      await k.ilerle(2 * DK);
+      await sor();
+      expect(k.kayit(gun(t))!.nextAttemptAt).toBe(sonraki);
+    }
+    expect(k.panel.giden(GUN_UCU)).toHaveLength(oncekiler);
+  });
+
   it('mal girişi: 503 ve 401 saatlik beklemesi dönüşte kalkar; reddedilen, hız sınırı ve eski panel bekler', async () => {
     const t = an(14);
     await k.kesit(t);
@@ -257,7 +286,7 @@ describe('panel geri gelince bekleyenler hemen gider', () => {
 });
 
 describe('gün sonları iş günü sırasıyla gider', () => {
-  it('yeni kapanan gün, beklemesi uzun olan önceki günü öne alır: önce eski, sonra yeni', async () => {
+  it('yalnız gün sonu ucu düşükken geçilen gün: yeni kapanan gün onu beklemez, kabulüyle o da aynı anda gider', async () => {
     const t = an(16);
     await k.kesit(t);
     k.panel.uc.set(GUN_UCU, '500');
@@ -269,29 +298,28 @@ describe('gün sonları iş günü sırasıyla gider', () => {
     expect(k.panel.kabul).toEqual([]);
     k.gunKapat(gun(t, 1));
     await k.ilerle(1_000);
-    expect(k.panel.kabul).toEqual([gun(t), gun(t, 1)]);
+    expect(k.panel.kabul).toEqual([gun(t, 1), gun(t)]);
   });
 
-  it('eski gün geçici hatayla dönmeye devam ederse yeni gün en çok 30 dakika bekler; geçilen gün bir daha kimseyi tutmaz', async () => {
+  it('eski gün kendi nedeniyle dönmeye devam ederse yeni gün en çok 30 dakika bekler; geçilen gün bir daha kimseyi tutmaz', async () => {
     const t = an(17);
     await k.kesit(t);
     await k.ilerle(DK);
     k.panel.gunYaniti.set(gun(t), { status: 500, body: { error: 'server_error' } });
     k.gunKapat(gun(t));
-    await k.ilerle(GUN);
-    const kapanis = Date.now();
+    await k.ilerle(DK);
     k.gunKapat(gun(t, 1));
-    await k.ilerle(29 * DK);
+    await k.ilerle(28 * DK);
     expect(k.panel.kabul).toEqual([]);
     // Tutulan gün denenmedi, hata almadı: "bekliyor"
     expect(k.kayit(gun(t, 1))).toMatchObject({ attempts: 0, lastError: null, sentAt: null });
-    await k.ilerle(2 * DK);
+    await k.ilerle(12 * DK);
     expect(k.panel.kabul).toEqual([gun(t, 1)]);
-    // Bu yarım saatte eski gün en çok beş kez yeniden denendi
-    expect(k.panel.giden(GUN_UCU, kapanis).filter((x) => x.gun === gun(t)).length).toBeLessThanOrEqual(6);
-    await k.ilerle(GUN - 31 * DK);
-    // Ertesi gün: eski günün kendi nedeni belli, yeni gün hiç beklemez ve eskisini öne almaz. Kabul edilen gün eskisine bir
-    // deneme daha verir (panel gün alıyor), o da kendi uzun beklemesine döner
+    // Bu sürede eski gün kendi takvimiyle denendi: 0, 2, 6, 14, 30 ve payın sonu
+    expect(k.panel.giden(GUN_UCU, t).filter((x) => x.gun === gun(t)).length).toBeLessThanOrEqual(6);
+    await k.ilerle(GUN - 42 * DK);
+    // Ertesi gün: eski günün kendi nedeni belli, yeni gün hiç beklemez. Kabul edilen gün eskisine bir deneme daha verir
+    // (panel gün alıyor), o da kendi uzun beklemesine döner
     const ertesi = Date.now();
     k.gunKapat(gun(t, 2));
     await k.ilerle(1_000);
@@ -304,7 +332,7 @@ describe('gün sonları iş günü sırasıyla gider', () => {
     expect(k.panel.kabul).toEqual([gun(t, 1), gun(t, 2), gun(t)]);
   });
 
-  it('dönüşte eski gün bir kez daha düşerse yeni gün onu geçmez, ikisi dakikalar içinde sırayla gider', async () => {
+  it('dönüşte eski gün bir kez daha düşerse yeni gün onu geçmez, ikisi yarım saatte sırayla gider', async () => {
     const t = an(18);
     await k.kesit(t);
     k.panel.hal = '503';
@@ -317,7 +345,7 @@ describe('gün sonları iş günü sırasıyla gider', () => {
     await k.ilerle(10 * DK + 5_000);
     expect(k.panel.kabul).toEqual([]);
     k.panel.gunYaniti.clear();
-    await k.ilerle(5 * DK);
+    await k.ilerle(31 * DK);
     expect(k.panel.kabul).toEqual([gun(t), gun(t, 1)]);
   });
 
@@ -403,24 +431,75 @@ describe('gün sonları iş günü sırasıyla gider', () => {
 });
 
 describe('ekranda bekleyenler', () => {
+  const RED = (field: string) => () => new Response(JSON.stringify({ error: 'invalid', field }), { status: 400 });
+  const giris = (n: string) => k.h.ok('mudur', 'POST', '/sync/lafmaliyet/stok/giris', { anahtar: `ornek-giris-anahtari-${n}`, kalemler: [{ malzeme: 12, miktar: 3, birim: 'LT', carpan: 1000 }] });
+  type Liste = { girisler: { anahtar: string; durum: string; hata: string | null; yeniRet: boolean }[] };
+
   it('bekleyen mal girişi internet satırında ve toplamda; reddedilen ayrı sayılır, toplama girmez', async () => {
     const t = an(23);
     await k.kesit(t);
     const { h, panel } = k;
-    const giris = (n: string) => h.ok('mudur', 'POST', '/sync/lafmaliyet/stok/giris', { anahtar: `ornek-giris-anahtari-${n}`, kalemler: [{ malzeme: 12, miktar: 3, birim: 'LT', carpan: 1000 }] });
     await h.ok('mudur', 'GET', '/sync/lafmaliyet/stok/malzemeler');
     const cu = await import('../server/sync/catch-up');
     expect(cu.pendingCounts()).toEqual({ lafmaliyet: 0, mal: 0, malRed: 0, site: 0, cloud: 0, reports: 0, total: 0 });
-    panel.tek.push(() => new Response(JSON.stringify({ error: 'invalid', field: 'gun' }), { status: 400 }));
+    panel.tek.push(RED('gun'));
     await giris('ret2');
     panel.hal = '503';
     await giris('bek3');
     expect(cu.pendingCounts()).toMatchObject({ mal: 1, malRed: 1, total: 1 });
     const s = await h.ok<{ internet: { pending: { mal: number; malRed: number; total: number } } }>('patron', 'GET', '/sync/status');
     expect(s.internet.pending).toMatchObject({ mal: 1, malRed: 1, total: 1 });
-    // Okunup kapatılan eski ret sonsuza dek uyarmaz: 14 günden eski ret sayılmaz
+    // Kimse kapatmasa da sonsuza dek uyarmaz: 14 günden eski ret sayılmaz
     await k.ilerle(1_000);
     expect(cu.pendingCounts(Date.now() + 15 * GUN).malRed).toBe(0);
+  });
+
+  it('uyarı "yeniden girin" demez, nedenin yerini söyler; gördüm denince kapanır, sonra gelen ret yeniden uyarır', async () => {
+    const t = an(23) + 2 * GUN;
+    await k.kesit(t);
+    const { h, panel } = k;
+    const cu = await import('../server/sync/catch-up');
+    const { STOK_METIN } = await import('@shared/stok-girisi');
+    const { tr } = await import('@shared/dil/tr');
+    const { en } = await import('@shared/dil/en');
+    expect(tr['genel.dikkat.malRedDetay']).toBe('Kendiliğinden gitmez; nedeni ve ne yapılacağı Mal girişi › Son girişler’de');
+    expect(`${tr['genel.dikkat.malRedDetay']} ${en['genel.dikkat.malRedDetay']}`).not.toMatch(/yeniden|again|oradan/);
+    await h.ok('mudur', 'GET', '/sync/lafmaliyet/stok/malzemeler');
+    panel.tek.push(RED('donem'));
+    await giris('ret3');
+    const once = await h.ok<Liste>('mudur', 'GET', '/sync/lafmaliyet/stok/girisler');
+    expect(once.girisler).toMatchObject([{ durum: 'reddedildi', yeniRet: true, hata: STOK_METIN.donem }]);
+    expect(once.girisler[0]!.hata).toMatch(/yeniden girmeyin/);
+    // Liste okunduktan sonra bir giriş daha reddedildi: kişi onu görmedi
+    panel.tek.push(RED('malzeme'));
+    await giris('ret4');
+    expect(cu.pendingCounts().malRed).toBe(2);
+    expect((await h.call('garson', 'POST', '/sync/lafmaliyet/stok/girisler/goruldu', { anahtarlar: ['ornek-giris-anahtari-ret3'] })).status).toBe(403);
+    const sonra = await h.ok<Liste>('mudur', 'POST', '/sync/lafmaliyet/stok/girisler/goruldu', { anahtarlar: once.girisler.map((g) => g.anahtar) });
+    expect(sonra.girisler.map((g) => [g.anahtar.slice(-4), g.durum, g.yeniRet])).toEqual([['ret4', 'reddedildi', true], ['ret3', 'reddedildi', false]]);
+    expect(cu.pendingCounts().malRed).toBe(1);
+    await h.ok('mudur', 'POST', '/sync/lafmaliyet/stok/girisler/goruldu', { anahtarlar: ['ornek-giris-anahtari-ret4'] });
+    expect(cu.pendingCounts().malRed).toBe(0);
+  });
+
+  it('sayılan ret 20 yeni girişin altında kalsa da Son girişler’de görünür; eski sürümden kalan ret uyarmaz', async () => {
+    const t = an(23) + 4 * GUN;
+    await k.kesit(t);
+    const { h, panel, db, schema } = k;
+    const cu = await import('../server/sync/catch-up');
+    await h.ok('mudur', 'GET', '/sync/lafmaliyet/stok/malzemeler');
+    panel.tek.push(RED('birim'));
+    await giris('ret5');
+    const kayit = db.select().from(schema.outbox).all().find((r) => r.dedupeKey === 'stok:ornek-giris-anahtari-ret5')!;
+    const { id: _id, ...ornek } = kayit;
+    const anahtarli = (n: string, ek: object) => ({ ...ornek, payload: { ...(ornek.payload as object), govde: { ...(ornek.payload as { govde: object }).govde, anahtar: `ornek-giris-anahtari-${n}` } }, dedupeKey: `stok:ornek-giris-anahtari-${n}`, ...ek });
+    // Önceki sürümün reddi: `uyar` izi yok
+    db.insert(schema.outbox).values(anahtarli('esk5', { response: { reddedildi: true } })).run();
+    for (let i = 10; i < 32; i++) db.insert(schema.outbox).values(anahtarli(`ok${i}`, { sentAt: Date.now(), response: null, lastError: null })).run();
+    expect(cu.pendingCounts().malRed).toBe(1);
+    const l = await h.ok<Liste>('mudur', 'GET', '/sync/lafmaliyet/stok/girisler');
+    expect(l.girisler).toHaveLength(21);
+    expect(l.girisler.at(-1)).toMatchObject({ anahtar: 'ornek-giris-anahtari-ret5', durum: 'reddedildi', yeniRet: true });
   });
 });
 

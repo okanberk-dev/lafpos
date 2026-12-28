@@ -4,7 +4,7 @@ import { DK, GUN, GUN_UCU, type KesintiKasasi, kesintiKasasi, SAAT } from './sah
 /**
  * Gün sonu uzun süre Asil yönetim paneline gidemeyince patronun telefonuna tek haber (server/sync/lafmaliyet.ts
  * `bekleyenGunHaberi`; docs/03-ENTEGRASYON.md §4.2a, docs/07-UZAKTAN-ERISIM.md §4): 12 saat sonra ve yalnız 10:00 ile
- * 21:00 arasında, üç günü geçerse bir kez daha. Panel, saat ve zamanlayıcılar tests/sahte-kesinti.ts'ten
+ * 21:00 arasında, üç günü geçerse bir kez daha; ikisi de kesinti başınadır ve kasanın kapalı olduğu süre sayılmaz. Panel, saat ve zamanlayıcılar tests/sahte-kesinti.ts'ten
  */
 const ILK = Date.parse('2026-12-01T22:00:00+03:00');
 const an = (hafta: number) => ILK + hafta * 7 * GUN;
@@ -18,7 +18,8 @@ beforeAll(async () => {
 afterAll(() => k?.kapat());
 
 const haberler = () => k.panel.bildirimler.filter((b) => b.kind === 'lafmaliyet');
-const anahtarlar = async () => ((await import('../server/lib/settings')).getSyncState<string[]>('lafmaliyet.alarms') ?? []).filter((a) => a.startsWith('bekliyor:'));
+/** Kesintinin kasadaki izi: ne zamandır, kasa açıkken ne kadar, kaç haber */
+const izi = async () => (await import('../server/lib/settings')).getSyncState<{ kesinti?: { haber: number } }>('lafmaliyet.bekleyis') ?? null;
 
 describe('uzun süre gidemeyen gün sonu: patronun telefonuna tek haber', () => {
   it.each(['anahtar', 'sure'] as const)('22:00’de kapanan gün gece haber vermez; ertesi sabah 10:00’da bir kez, ne bekliyor ve ne yapılacak (%s)', async (hal) => {
@@ -82,7 +83,8 @@ describe('uzun süre gidemeyen gün sonu: patronun telefonuna tek haber', () => 
     k.panel.hal = 'iyi';
     await k.ilerle(11 * DK);
     expect(k.panel.kabul).toHaveLength(6);
-    expect(await anahtarlar()).toEqual([]);
+    await k.ilerle(5 * DK);
+    expect(await izi()).toBeNull();
     await k.ilerle(GUN);
     expect(haberler()).toHaveLength(2);
     k.panel.hal = '503';
@@ -121,6 +123,112 @@ describe('uzun süre gidemeyen gün sonu: patronun telefonuna tek haber', () => 
     expect(haberler()).toEqual([]);
   });
 
+  it('tatil: cuma 22:01’de bir 502, kasa üç gün kapalı, salı ilk deneme yine 502: kapalı geçen süre sayılmaz, haber yok', async () => {
+    const t = an(12);
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.hal = '500';
+    k.gunKapat(gun(t));
+    await k.ilerle(DK);
+    k.durdur();
+    await k.ilerle(3 * GUN + 12.5 * SAAT);
+    await k.yenidenBaslat();
+    await k.ilerle(4 * SAAT);
+    expect(haberler()).toEqual([]);
+    k.panel.hal = 'iyi';
+    await k.ilerle(11 * DK);
+    expect(k.panel.kabul).toEqual([gun(t)]);
+  });
+
+  it('internetsiz kapanan gün, gece kapalı kasa, sabah ilk deneme 401: haber yok', async () => {
+    const t = an(13);
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.hal = 'ulasilmaz';
+    k.uzaktanHali('yok');
+    k.gunKapat(gun(t));
+    await k.ilerle(5 * DK);
+    k.durdur();
+    await k.ilerle(12 * SAAT);
+    k.panel.hal = '401';
+    k.uzaktanHali(200);
+    await k.yenidenBaslat();
+    await k.ilerle(20 * DK);
+    expect(haberler()).toEqual([]);
+  });
+
+  it('dönüşte bir gün gider, öbürü bir kez daha düşerse ikinci haber çıkmaz', async () => {
+    const t = an(14);
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.hal = '503';
+    k.gunKapat(gun(t));
+    await k.ilerle(GUN);
+    k.gunKapat(gun(t, 1));
+    await k.ilerle(GUN + 16 * SAAT + 5 * DK);
+    expect(haberler()).toHaveLength(1);
+    let tek = 1;
+    k.panel.hal = 'iyi';
+    k.panel.secim = (i) => (i.yol === GUN_UCU && i.gun === gun(t, 1) && tek-- > 0 ? '500' : null);
+    await k.ilerle(DK * 60);
+    expect(k.panel.giden(GUN_UCU).filter((x) => x.gun === gun(t, 1)).map((x) => x.durum)).toEqual([500, 200]);
+    expect(k.panel.kabul).toEqual([gun(t), gun(t, 1)]);
+    await k.ilerle(GUN);
+    expect(haberler()).toHaveLength(1);
+  });
+
+  it('her dönüşünde bir gün alıp yine düşen panel: kesinti boyunca en çok iki haber', async () => {
+    const t = an(15);
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.hal = '503';
+    for (let i = 0; i < 5; i++) {
+      k.gunKapat(gun(t, i));
+      await k.ilerle(GUN);
+    }
+    // Akşam, sonra ertesi gün boyunca iki saatte bir döner: bir gün alır, düşer
+    await k.ilerle(12 * SAAT);
+    for (let i = 0; i < 5; i++) {
+      let alinan = 0;
+      k.panel.hal = 'iyi';
+      k.panel.secim = (x) => (x.yol === GUN_UCU && alinan++ > 0 ? '503' : null);
+      await k.ilerle(10 * DK);
+      k.panel.hal = '503';
+      k.panel.secim = null;
+      await k.ilerle(110 * DK);
+    }
+    expect(k.panel.kabul.length).toBeGreaterThanOrEqual(3);
+    expect([...k.panel.kabul]).toEqual([...k.panel.kabul].sort());
+    expect(haberler()).toHaveLength(2);
+  });
+
+  it('gün sonu yoldayken haber gitmez: önce onun sonucu', async () => {
+    const t = an(16);
+    await k.kesit(t);
+    await k.ilerle(DK);
+    k.panel.hal = '500';
+    k.gunKapat(gun(t));
+    await k.ilerle(11 * SAAT + 50 * DK);
+    expect(haberler()).toEqual([]);
+    k.durdur();
+    // 10:10: elle gönderilen gün 14 saniyedir yolda
+    await k.ilerle(20 * DK);
+    const { db, schema } = k;
+    const { setSyncState, getSyncState } = await import('../server/lib/settings');
+    setSyncState('lafmaliyet.bekleyis', { ...getSyncState<object>('lafmaliyet.bekleyis'), at: Date.now() - DK });
+    db.update(schema.outbox).set({ nextAttemptAt: Date.now() + SAAT }).run();
+    k.panel.hal = 'iyi';
+    k.panel.gecikme = (i) => (i.yol === GUN_UCU ? 14_000 : 0);
+    const id = db.select().from(schema.businessDays).all().find((d) => d.date === gun(t))!.id;
+    const giden = k.lm.pushDayNow(id);
+    await k.ilerle(1_000);
+    expect(await k.lm.bekleyenGunHaberi(Date.now())).toBe(false);
+    await k.ilerle(15_000);
+    await giden;
+    expect(k.panel.kabul).toEqual([gun(t)]);
+    expect(haberler()).toEqual([]);
+  });
+
   it('kendi nedeniyle günlerdir bekleyen gün, yeni kesintinin haberini susturmaz', async () => {
     const t = an(7);
     await k.kesit(t);
@@ -151,7 +259,7 @@ describe('uzun süre gidemeyen gün sonu: patronun telefonuna tek haber', () => 
     expect(denemeler).toBeLessThanOrEqual(7);
     const { pendingNotices } = await import('../server/sync/bildirim');
     expect(pendingNotices()).toBe(0);
-    expect(await anahtarlar()).toEqual([]);
+    expect((await izi())?.kesinti?.haber).toBe(0);
     k.panel.hal = 'iyi';
     await k.ilerle(11 * DK);
     k.uzaktanHali(200);

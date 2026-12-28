@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { type FaturaKalemiGunu, STOK_ANAHTAR, STOK_METIN, STOK_SINIR, type StokGirisKalemi, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
 import { addDays, businessDate, isCalendarDate } from '@shared/time';
@@ -11,7 +11,7 @@ import { getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { subeGerekli } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
-import { httpErrorText, lafmaliyetConfigured, lazyErrorText, networkErrorText, TRAINING_MESSAGE } from './lafmaliyet';
+import { httpErrorText, lafmaliyetConfigured, lazyErrorText, networkErrorText, PANEL_DENEYIN, TRAINING_MESSAGE } from './lafmaliyet';
 
 /**
  * Kasadan mal girişi (ST1-4k, kasa payı; panel ST1-4b, 4 Aralık 2026). Sözleşme panelin docs/ASILPOS.md › "Kasadan mal
@@ -136,8 +136,8 @@ async function listeCek(sube: string): Promise<SaklananListe> {
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, stokZamanlama.listeSuresiMs);
   } catch (e) {
-    if (saklanan) return { ...saklanan, hata: networkErrorText(e) };
-    throw new HttpError(503, `Malzeme listesi alınamadı: ${networkErrorText(e)}`, 'ladmin_unavailable');
+    if (saklanan) return { ...saklanan, hata: networkErrorText(e, PANEL_DENEYIN) };
+    throw new HttpError(503, `Malzeme listesi alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`, 'ladmin_unavailable');
   }
   if (res.status === 404 || res.status === 405) return { at: Date.now(), sube, faturali: false, items: [], eskiPanel: true, hata: STOK_METIN.eskiPanel };
   if (res.status === 409 && (res.json as { error?: unknown } | null)?.error === 'wrong_branch') throw yanlisSube(res.json, sube);
@@ -242,7 +242,7 @@ function temiz(s: string | null | undefined, max: number): string | undefined {
 
 /**
  * Girişin iş günü: açık gün (gece yarısını geçmiş olabilir) bugünün ya da dünün iş günüyse onun tarihi, değilse şu anın
- * iş günü. Panel yalnız bu ikisini kabul eder; gün sonu unutulmuş eski açık gün girişi reddettirmesin
+ * iş günü. Eski panel yalnız bu ikisini kabul eder; gün sonu unutulmuş eski açık gün girişi reddettirmesin
  */
 export function girisGunu(now = Date.now()): string {
   const bugun = businessDate(now);
@@ -256,6 +256,11 @@ const kaydiOku = (payload: unknown): StokKaydi | null => {
 };
 
 type OutboxRow = typeof schema.outbox.$inferSelect;
+
+/** Panelin reddettiği giriş `uyar` izi taşır; "gördüm" denince iz kalkar. Eski sürümün retleri izsizdir, uyarmaz */
+const uyariyor = (response: unknown) => (response as { uyar?: unknown } | null)?.uyar === true;
+/** Görülmemiş ret bu süre boyunca uyarır */
+export const YENI_RET_MS = 14 * 86400_000;
 
 function satirOf(row: OutboxRow): StokGirisSatiri | null {
   const k = kaydiOku(row.payload);
@@ -272,6 +277,7 @@ function satirOf(row: OutboxRow): StokGirisSatiri | null {
     durum,
     hata: row.sentAt != null ? null : row.lastError,
     sonraki: durum === 'bekliyor' ? row.nextAttemptAt : null,
+    yeniRet: durum === 'reddedildi' && uyariyor(row.response),
   };
 }
 
@@ -282,17 +288,38 @@ const kayitByAnahtar = (anahtar: string) =>
     .where(and(eq(schema.outbox.target, STOK_HEDEF), eq(schema.outbox.dedupeKey, `stok:${anahtar}`)))
     .get();
 
-/** Son girişler (en yeni üstte, en çok 20) */
-export function sonGirisler(): StokGirisSatiri[] {
+/** Panelin reddettiği, henüz "gördüm" denmemiş girişler (en yeni üstte): Genel bakış bunları sayar, Son girişler gösterir */
+export function yeniRetler(now = Date.now()): OutboxRow[] {
   return db
     .select()
     .from(schema.outbox)
-    .where(eq(schema.outbox.target, STOK_HEDEF))
+    .where(and(eq(schema.outbox.target, STOK_HEDEF), isNull(schema.outbox.sentAt), isNotNull(schema.outbox.response), gt(schema.outbox.createdAt, now - YENI_RET_MS)))
     .orderBy(desc(schema.outbox.id))
-    .limit(20)
     .all()
-    .map(satirOf)
-    .filter((s): s is StokGirisSatiri => !!s);
+    .filter((r) => uyariyor(r.response));
+}
+
+/** Son girişler (en yeni üstte): son 20 ve onlardan eski olsa da görülmemiş retler */
+export function sonGirisler(): StokGirisSatiri[] {
+  const son = db.select().from(schema.outbox).where(eq(schema.outbox.target, STOK_HEDEF)).orderBy(desc(schema.outbox.id)).limit(20).all();
+  const eski = yeniRetler().filter((r) => !son.some((s) => s.id === r.id));
+  return [...son, ...eski].map(satirOf).filter((s): s is StokGirisSatiri => !!s);
+}
+
+export const stokGorulduSemasi = z.object({ anahtarlar: z.array(z.string().regex(STOK_ANAHTAR)).min(1).max(200) });
+
+/** "Reddedilenleri gördüm": yalnız kişinin listede gördüğü retlerin uyarısı kapanır, kayıtları kalır */
+export function retleriGor(anahtarlar: readonly string[]): StokGirisSatiri[] {
+  const gorulen = new Set(anahtarlar.map((a) => `stok:${a}`));
+  const satirlar = yeniRetler().filter((r) => r.dedupeKey && gorulen.has(r.dedupeKey));
+  if (satirlar.length) {
+    db.update(schema.outbox)
+      .set({ response: { reddedildi: true } })
+      .where(inArray(schema.outbox.id, satirlar.map((r) => r.id)))
+      .run();
+    bus.publish({ topic: 'sync', kind: 'stok.giris' });
+  }
+  return sonGirisler();
 }
 
 /**
@@ -455,7 +482,7 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
       sent++;
     } else {
       db.update(schema.outbox)
-        .set({ attempts: deneme, lastError: sonuc.metin, nextAttemptAt: now + sonuc.bekle, response: sonuc.kalici ? { reddedildi: true } : null })
+        .set({ attempts: deneme, lastError: sonuc.metin, nextAttemptAt: now + sonuc.bekle, response: sonuc.kalici ? { reddedildi: true, uyar: true } : null })
         .where(eq(schema.outbox.id, row.id))
         .run();
       // Birim ya da malzeme reddi: saklanan liste eskimiş, ekran yeniden açılınca panelden çekilsin

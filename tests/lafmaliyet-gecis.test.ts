@@ -214,11 +214,11 @@ describe('lafmaliyet geçişi', () => {
     // Geçiş günü gelecekte: o güne kadar gönderilecek geçmiş gün yok
     expect(s.backfill).toEqual({ from: switchDay, to: day(1), unsent: null });
 
-    // Önde bekleyen başka bir gün gönderilir ama bu gün 409 alır: "Gönder" 502 der, kayıtlı Z yazılır
+    // Önünde başka bir gün beklerken bu gün tek başına gider ve 409 alır: "Gönder" 502 der, kayıtlı Z yazılır
     const d2 = insertDay(day(19), 11);
     const d3 = insertDay(day(18), 12);
     lm.enqueueDay(d2);
-    dayReplies.push(dayReply(day(19)), { status: 409, body: { error: 'z_conflict', date: day(18), zNo: 7 } });
+    dayReplies.push({ status: 409, body: { error: 'z_conflict', date: day(18), zNo: 7 } });
     const rejected = await h.call<{ code: string; error: string }>('kasa', 'POST', `/sync/lafmaliyet/gun/${d3}/push`);
     expect(rejected.status).toBe(502);
     expect(rejected.json.code).toBe('lafmaliyet_push');
@@ -227,6 +227,9 @@ describe('lafmaliyet geçişi', () => {
     // Kalıcı ret yeniden denenmez: metin bunu ve yolu söyler, "tekrar denenecek" demez
     expect(rejected.json.error).toMatch(/Kendiliğinden yeniden denenmez: .*Kasa › Geçmiş günler › Z › Gönder ile yeniden gönderin$/);
     expect(rejected.json.error).not.toMatch(/tekrar denenecek|buradan/);
+    // Bekleyen gün kendi turunda gider
+    expect(await status()).toMatchObject({ pending: 2, failing: 1 });
+    await lm.flushOutbox();
     expect(await status()).toMatchObject({ pending: 1, failing: 1 });
     expect(dayRow(d2).exportedAt).toBeGreaterThan(0);
     expect(dayRow(d3).exportedAt).toBeNull();

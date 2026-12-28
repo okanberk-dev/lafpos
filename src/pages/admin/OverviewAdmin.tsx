@@ -184,7 +184,7 @@ export default function OverviewAdmin() {
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
   if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: sunucuMetni(dil, s.lafmaliyet.lastError) ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
-  // Panelin reddettiği mal girişi kendiliğinden gitmez: yeniden girilmezse panelin stoğunda eksik kalır
+  // Panelin reddettiği mal girişi kendiliğinden gitmez. Ne yapılacağı nedene göre değişir (bazen yeniden girilmez): Son girişler’de yazar
   if (s?.internet.pending.malRed) attention.push({ key: 'mal-red', tone: 'warning', title: t('genel.dikkat.malRed', { sayi: s.internet.pending.malRed }), detail: t('genel.dikkat.malRedDetay'), to: to('/yonetim/mal-girisi') });
   if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: sunucuMetni(dil, s.online.soldOutPush.lastError) ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: t('genel.dikkat.siteReddetti', { sayi: s.online.soldOutPush.rejected }), detail: t('genel.dikkat.siteReddettiDetay'), to: integration });

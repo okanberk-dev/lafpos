@@ -223,7 +223,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     question: 'Do sales stop if the internet goes down?',
     answer: (c) => {
       const list = ['sales', ...(kapiAcik('masa', c.profil) ? ['tables'] : []), 'payments', ...(kapiAcik('yazarkasa', c.profil) ? ['Pavo'] : [])];
-      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day to the Asil admin panel,${siteVar(c) ? ' Sold out for the website,' : ''} the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
+      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day${kapiAcik('malGirisi', c.profil) ? ' and goods received entries' : ''} to the Asil admin panel,${siteVar(c) ? ' Sold out for the website,' : ''} the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
     },
   },
   yazarkasa: {

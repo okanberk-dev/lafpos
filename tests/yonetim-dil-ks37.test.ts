@@ -110,11 +110,14 @@ describe('sunucunun bilinen metinleri', () => {
       NOT_LISTED_TEXT: 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir',
       PANEL_ANAHTAR_METNI,
       PANEL_BEKLER: 'bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider',
+      PANEL_DENEYIN: 'birkaç dakika sonra yeniden deneyin',
       MENU_BEKLER: 'kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak',
       SITE_PANELI,
       ASIL_PANELI,
     };
-    const kaynak = `${ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => SABIT[ad] ?? tam)}\n${kurulanMetinler().join('\n')}`;
+    // `${sonu}`: panelin yanıt veremediği metnin sonu, gönderimde ve okumada ayrı (server/sync/lafmaliyet.ts)
+    const acik = (sonu: string) => ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => (ad === 'sonu' ? sonu : SABIT[ad]) ?? tam);
+    const kaynak = [acik(SABIT.PANEL_BEKLER!), acik(SABIT.PANEL_DENEYIN!), ...kurulanMetinler()].join('\n');
     const eksik = anahtarlar
       .filter((a) => a.startsWith('sunucu.') && !URETILEN.test(a) && !(a in PANELIN_CUMLELERI))
       .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p.replace(/^[.;:] /, '').replace(/(: | \()$/, ''))).map((p) => `${k}: ${p}`));
