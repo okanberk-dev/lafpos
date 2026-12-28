@@ -6720,7 +6720,8 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
         await route.abort();
       });
       await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
-      await page.getByText(/^Could not print the labels/).first().waitFor({ timeout: 8000 });
+      // Yanıt kayboldu: basılmış olabilir, "basılamadı" denmez
+      await page.getByText(/^It’s not certain whether the labels were printed/).first().waitFor({ timeout: 8000 });
       const bitti = (id) => until(async () => {
         const { is } = await a.call('kasa', 'GET', '/etiket');
         return is?.id === id && is.asama === 'bitti';
