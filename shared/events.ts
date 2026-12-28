@@ -79,6 +79,8 @@ export interface LiveEvent {
    * (`/okc/store-copies/:id/claim`); eski sürümün olayında yok, ekran o zaman bekleyen nüshaları sorar
    */
   receiptId?: string;
+  /** okc.paid: sepeti gönderen isteğin kimliği (`src/lib/cihaz-gonderimi.ts`); kimliksiz sepette yok */
+  istek?: string;
   /**
    * okc.error: kodlu para uyarısı (K-301, K-302), adisyon no ve hata kaydının satırı. Ekran cümleyi kodla kendi dilinde
    * kurar (`shared/uyari-kodlari.ts`); eski sekme yalnız `message`'ı gösterir
@@ -86,7 +88,7 @@ export interface LiveEvent {
   kod?: string;
   no?: number;
   kayit?: number;
-  /** okc.error (K-301): cihazın fişindeki tutar ve adisyonun artık açık olmadığı (ParaUyarisiDTO ile aynı) */
+  /** okc.paid ve okc.error (K-301): cihazın fişindeki tutar. okc.error: adisyon artık açık değil (ParaUyarisiDTO ile aynı) */
   tutar?: number;
   kapali?: boolean;
 }

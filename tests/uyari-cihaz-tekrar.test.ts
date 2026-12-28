@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { LiveEvent } from '@shared/events';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
-import { bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor } from '../src/lib/cihaz-gonderimi';
+import { bekleyenOku, type Deneme, denemeEkle, gonderilmedi, gonderimBitti, gonderimSonucu, gonderimKimligi, gonderimYaz, odemeBekliyor } from '../src/lib/cihaz-gonderimi';
 import { type AracCalismasi, aracCalistir, type AsistanOrtami } from '../src/lib/kasa-asistan';
 import { newRequestId } from '../src/lib/requestId';
 import { type Harness, startApp } from './harness';
@@ -101,6 +102,25 @@ describe('K-303: "Yeniden dene" kartı ikinci kez çekmez', () => {
     }
   });
 
+  it('"ödendi" olayı gönderimin kimliğini ve fişin tutarını taşır: ekran kendi sepetini başkasınınkinden ayırır', async () => {
+    const olaylar: Omit<LiveEvent, 'seq' | 'at'>[] = [];
+    const { bus } = await import('../server/lib/events');
+    const dinle = (e: LiveEvent) => void olaylar.push(e);
+    bus.on('event', dinle);
+    try {
+      const o = await adisyon(1);
+      odendi((await gonder(o.id, { requestId: KIMLIK })).json.receipt);
+      const kimliksiz = await adisyon(1);
+      odendi((await gonder(kimliksiz.id, {})).json.receipt);
+      const olay = (id: string) => olaylar.find((e) => e.kind === 'okc.paid' && e.orderId === id);
+      expect(olay(o.id)).toMatchObject({ istek: KIMLIK, tutar: o.total });
+      expect(olay(kimliksiz.id)).toMatchObject({ tutar: o.total });
+      expect(olay(kimliksiz.id)).not.toHaveProperty('istek');
+    } finally {
+      bus.off('event', dinle);
+    }
+  });
+
   it('kimliksiz istek (eski ekran) bugünkü gibi çalışır', async () => {
     const o = await adisyon(1);
     expect((await gonder(o.id, {})).status).toBe(200);
@@ -134,9 +154,59 @@ describe('Gönderimin kimliği (ekran)', () => {
     gonderimBitti('a');
     const son = gonderimKimligi('a', yeni);
     gonderimYaz('a', id, { belirsizAt: 9 });
-    expect(bekleyenOku('a').gonderim).toEqual({ id: son.id, auto: null, belirsizAt: null });
+    expect(bekleyenOku('a').gonderim).toEqual({ id: son.id, denemeler: [], belirsizAt: null });
     gonderimBitti('a');
     expect(bekleyenOku('a')).toEqual({ gonderim: null, odeme: null });
+  });
+
+  // Sonuç ekranı kasiyere ne kadar para üstü vereceğini söyler: ilk denemenin bilgisiyle yazılırsa yanlış para verilir
+  describe('yanıtı kaybolan gönderimin sonuç ekranı', () => {
+    const kart = (amount = 24500) => ({ kind: 'kart', methodName: 'Kart', amount, given: null }) as const;
+    const nakit = (given: number | null, amount = 24500) => ({ kind: 'nakit', methodName: 'Nakit', amount, given }) as const;
+    const cihaz = (kind: string, amount = 24500) => [{ kind, name: kind === 'nakit' ? 'Nakit' : 'Kart', amount }];
+    const sonuc = (denemeler: Deneme[], paid: ReturnType<typeof cihaz> | undefined, tutar = 24500, istek?: string) => {
+      const { id } = gonderimKimligi('a', yeni);
+      for (const d of denemeler) denemeEkle('a', id, d);
+      const g = bekleyenOku('a').gonderim;
+      gonderimBitti('a');
+      return gonderimSonucu(g, { istek: istek ?? id, tutar, paid });
+    };
+
+    it.each([
+      ['tek deneme, nakit ₺300', [nakit(30000)], 'nakit', 5500],
+      ['kart kayboldu, nakit ₺300 verildi', [kart(), nakit(30000)], 'nakit', 5500],
+      ['nakit ₺300 kayboldu, ₺250 olarak düzeltildi', [nakit(30000), nakit(25000)], 'nakit', 500],
+      ['nakit ₺300 kayboldu, verilen silindi (tam para)', [nakit(30000), nakit(null)], 'nakit', 0],
+      ['nakit denendi, kasaya giden ilk karttı', [kart(), nakit(30000)], 'kart', 0],
+      ['kart denendi, kasaya giden ilk nakitti', [nakit(30000), kart()], 'nakit', 5500],
+      ['müşteri kart yerine nakit ödedi', [kart()], 'nakit', 0],
+    ] as [string, Deneme[], string, number][])('%s', (_ad, denemeler, odenen, paraUstu) => {
+      expect(sonuc(denemeler, cihaz(odenen))).toEqual({ change: paraUstu, method: odenen === 'nakit' ? 'Nakit' : 'Kart' });
+    });
+
+    it('verilen başka tutar için yazıldıysa para üstü tahmin edilmez; o tutarın verileni varsa o', () => {
+      expect(sonuc([kart(), nakit(50000, 49000)], cihaz('nakit'))).toMatchObject({ change: null });
+      expect(sonuc([nakit(30000), nakit(50000, 49000)], cihaz('nakit'))).toMatchObject({ change: 5500 });
+      expect(sonuc([kart(), nakit(50000, 49000)], cihaz('kart'))).toMatchObject({ change: 0 });
+    });
+
+    it('cihazın ödemeleri okunamıyorsa (kör kasa) para üstü cihazın fişinden; verilen yazılmadıysa söylenecek bir şey yok', () => {
+      expect(sonuc([nakit(30000), kart()], undefined)).toMatchObject({ change: null });
+      expect(sonuc([kart()], undefined)).toMatchObject({ change: 0 });
+    });
+
+    it('başka ekranın sepeti ya da elle gönderilen sepet bu ekranın tutarıyla yazılmaz', () => {
+      expect(sonuc([nakit(30000)], cihaz('kart', 49000), 49000, 'baska-gonderim')).toBeNull();
+      expect(sonuc([], cihaz('kart'))).toBeNull();
+      expect(gonderimSonucu(null, { tutar: 24500, paid: cihaz('kart') })).toBeNull();
+    });
+
+    it('biten gönderimin geç denemesi yazılmaz', () => {
+      const { id } = gonderimKimligi('a', yeni);
+      gonderimBitti('a');
+      denemeEkle('a', id, kart());
+      expect(bekleyenOku('a').gonderim).toBeNull();
+    });
   });
 
   it('kimlik yalnız "cihaza gitmedi" kesinse bırakılır', () => {
@@ -245,7 +315,7 @@ describe('Asistanın ödemesi: yanıtı kaybolan istek', () => {
     belirsizMi(r);
     expect(JSON.stringify(r)).toContain('K-303');
     const suren = bekleyenOku(a.id).gonderim!;
-    expect(suren).toMatchObject({ id: durum.giden[0].govde.requestId, belirsizAt: expect.any(Number), auto: { amount: a.total, given: null } });
+    expect(suren).toMatchObject({ id: durum.giden[0].govde.requestId, belirsizAt: expect.any(Number), denemeler: [{ kind: 'kart', amount: a.total, given: null }] });
     const [ilk] = await fisler(a.id);
     // Cihaz ödemeyi almadan sepeti kaldırmadı; kasiyer sesle yeniden denese de, türü değiştirse de hiçbir para isteği gitmez
     durum.kaybet = false;

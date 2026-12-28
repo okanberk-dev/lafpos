@@ -28,7 +28,7 @@ import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Bekleyen, bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi, useBekleyenler } from '@/lib/cihaz-gonderimi';
+import { type Bekleyen, bekleyenOku, denemeEkle, gonderimSonucu, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi, useBekleyenler } from '@/lib/cihaz-gonderimi';
 import { denemeBirakilir, newRequestId, odemeSonucu } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
@@ -169,10 +169,10 @@ export function PaymentModal({
    */
   const okcSentHere = useRef<string | null>(null);
   /**
-   * "Ödemeyi al" sepeti cihaza yolladı (otomatik gönderim): sonuç gelince sonuç ekranı (para üstü) bununla çizilir.
-   * Cihaz reddeder ya da iptal ederse `deviceError` sade nedeni ve "Yeniden dene"yi gösterir
+   * "Ödemeyi al" sepeti cihaza yolladı (otomatik gönderim): cihaz reddeder ya da iptal ederse `deviceError` sade nedeni ve
+   * "Yeniden dene"yi gösterir. Sonuç ekranı (para üstü) sepetin kendi gönderiminden çizilir (`gonderimSonucu`)
    */
-  const autoSent = useRef<{ amount: number; given: number | null; methodName: string } | null>(null);
+  const autoSent = useRef(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   /**
    * Sepet cihaza gönderilirken yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir. Fişi görünene dek uyarı durur
@@ -198,37 +198,38 @@ export function PaymentModal({
         // AsilPOS'tan "Sepeti iptal et" (olayı yapan kullanıcı belli) müşteri reddi değildir: uyarı çıkmaz
         // Para uyarısı (K-301, K-302) kendi kutusunda durur, "Yeniden dene" önerilmez
         if (e.kod) {
-          autoSent.current = null;
+          autoSent.current = false;
           setDeviceError(null);
         } else if (autoSent.current && !(e.kind === 'okc.cancelled' && e.byUserId)) setDeviceError(e.kind === 'okc.cancelled' ? t('odeme.cihazVazgecti') : (e.message ?? t('odeme.cihazAlmadi')));
         if (e.kind === 'okc.cancelled') {
           okcSentHere.current = null;
-          autoSent.current = null;
+          autoSent.current = false;
           gonderimBitti(order.id);
         }
         return;
       }
       if (e.kind !== 'okc.paid' || e.seq === seen) return;
-      // Sepeti bu ekran gönderdi (adisyondan çıkılıp dönülmüş olsa da)
       const suren = bekleyenOku(order.id).gonderim;
-      if (suren) okcSentHere.current = order.id;
-      gonderimBitti(order.id);
+      const closed = !!e.message?.includes('kapandı');
+      // Sepeti bu ekran gönderdi (adisyondan çıkılıp dönülmüş olsa da). Başka ekranın sepeti ödendiyse bu ekranın yanıtsız
+      // gönderimi (K-303) sonuçlanmış sayılmaz, tutarı da onun değildir
+      if (suren && e.istek === suren.id) okcSentHere.current = order.id;
+      if (closed || e.istek === suren?.id) gonderimBitti(order.id);
       if (e.receiptId && e.receiptId === karsilanan.current) return;
       const { open: shown, onDone: done } = latest.current;
       if (!shown && okcSentHere.current !== order.id) return;
       seen = e.seq;
       karsilanan.current = e.receiptId ?? null;
       okcSentHere.current = null;
-      const auto = autoSent.current ?? suren?.auto ?? null;
-      autoSent.current = null;
+      autoSent.current = false;
       setDeviceError(null);
-      const closed = !!e.message?.includes('kapandı');
       // İşyeri nüshası uygulama düzeyinde basılır (useDeviceCopies): pencere ya da adisyon ekranı kapanmış olsa da
       // Otomatik gönderimde sonuç ekranı pencerede (para üstü ve "Yeni satış"); öteki durumlar bugünkü gibi
-      if (shown && auto) {
-        // Para üstü ve tür cihazın gerçek ödemelerinden (müşteri cihazda başka türle ödemiş olabilir)
-        const r = deviceResult({ ...auto, methodName: hazirAd('odeme', auto.methodName) }, e.paid?.map((p) => ({ ...p, name: hazirAd('odeme', p.name) })));
-        setResult({ change: r.change, closed, amount: auto.amount, tip: 0, method: r.method, share: null });
+      // Para üstü ve tür cihazın gerçek ödemelerinden (müşteri cihazda başka türle ödemiş olabilir)
+      const amount = e.tutar ?? 0;
+      const r = gonderimSonucu(suren, { istek: e.istek, tutar: amount, paid: e.paid?.map((p) => ({ ...p, name: hazirAd('odeme', p.name) })) });
+      if (shown && r) {
+        setResult({ change: r.change, closed, amount, tip: 0, method: hazirAd('odeme', r.method), share: null });
         return;
       }
       toast.ok(e.message ? canliMetin(e.message) : t('odeme.cihazdaOdendi'));
@@ -274,25 +275,25 @@ export function PaymentModal({
   const yinelemeSonucu = (r: ReceiptDTO, son: OrderDTO) => {
     if (r.status === 'gonderildi' || r.status === 'kilitli') return;
     const suren = bekleyenOku(order.id).gonderim;
-    const auto = autoSent.current ?? suren?.auto ?? null;
     gonderimBitti(order.id);
     okcSentHere.current = null;
-    autoSent.current = null;
+    autoSent.current = false;
     // Para uyarısı (K-301, K-302) kendi kutusunda durur
     if (r.uyari || r.id === karsilanan.current) return;
     if (r.status !== 'tamamlandi') return setDeviceError((e) => e ?? r.error ?? tt(r.status === 'iptal' ? 'odeme.cihazVazgecti' : 'odeme.cihazAlmadi'));
     karsilanan.current = r.id;
     setDeviceError(null);
     const closed = son.status === 'kapali';
-    if (!auto || !latest.current.open) {
+    // Kör kasada kapanan adisyonun ödemeleri gelmez: tür ve para üstü cihazın fişinden okunur
+    const yazilan = son.payments.filter((p) => r.paymentIds?.includes(p.id));
+    const paid = yazilan.length ? yazilan.map((p) => ({ kind: boot.paymentMethods.find((m) => m.id === p.methodId)?.kind ?? '', name: hazirAd('odeme', p.methodName), amount: p.amount })) : undefined;
+    const sonucu = gonderimSonucu(suren, { istek: r.basket?.istek, tutar: r.amount, paid });
+    if (!sonucu || !latest.current.open) {
       toast.ok(tt('odeme.cihazdaOdendi'));
       if (latest.current.open || closed) onDone(closed);
       return;
     }
-    // Kör kasada kapanan adisyonun ödemeleri gelmez: tür ve para üstü cihazın fişinden okunur
-    const yazilan = son.payments.filter((p) => r.paymentIds?.includes(p.id));
-    const sonucu = deviceResult({ ...auto, methodName: hazirAd('odeme', auto.methodName) }, yazilan.length ? yazilan.map((p) => ({ kind: boot.paymentMethods.find((m) => m.id === p.methodId)?.kind ?? '', name: hazirAd('odeme', p.methodName), amount: p.amount })) : undefined);
-    setResult({ change: sonucu.change, closed, amount: r.amount, tip: 0, method: sonucu.method, share: null });
+    setResult({ change: sonucu.change, closed, amount: r.amount, tip: 0, method: hazirAd('odeme', sonucu.method), share: null });
   };
   // Süren gönderimin fişi listede sonuçlanmış: olayı kaçmıştır (bağlantı koptu, adisyondan çıkıldı). Sonuç dokunuş beklemeden
   // karşılanır; adisyon okunamazsa kimlik durur, sonraki basış aynı kimlikle sonucu öğrenir
@@ -310,7 +311,7 @@ export function PaymentModal({
         if (birakildi || bekleyenOku(order.id).gonderim?.id !== id) return;
         // Kasiyerin sildiği ya da elle gönderdiği sepette söylenecek bir şey yok: sonucu "Son sepet" satırında
         if (sonuclanan.status === 'silindi' && bekleyenOku(order.id).gonderim?.belirsizAt == null) {
-          autoSent.current = null;
+          autoSent.current = false;
           okcSentHere.current = null;
           return gonderimBitti(order.id);
         }
@@ -522,9 +523,8 @@ export function PaymentModal({
     setBusy(true);
     setDeviceError(null);
     okcSentHere.current = order.id;
-    // Yineleme ilk gönderimin sonucunu öğrenir: sonuç ekranı onun tutarı ve türüyle
-    autoSent.current = onceki?.auto ?? { amount, given: method.kind === 'nakit' && given != null ? given : null, methodName: method.name };
-    gonderimYaz(order.id, requestId, { auto: autoSent.current });
+    autoSent.current = true;
+    denemeEkle(order.id, requestId, { kind: method.kind, methodName: method.name, amount, given: method.kind === 'nakit' && given != null ? given : null });
     try {
       // Nüsha basan kasa ekranıysa cihaz ödeyince nüsha sunucuda bekler (useDeviceCopies müşteri ve işyeri nüshasını kendi ayarıyla basar)
       // Seçilen tür (nakit, kart, yemek kartı) cihazda hazır gelir (Pavo, Token kablolu): kasiyer cihazda yeniden seçmez
@@ -542,7 +542,7 @@ export function PaymentModal({
         toast.err(errorMessage(e));
       } else if (code !== 'okc_pending' && code !== 'okc_unknown') {
         okcSentHere.current = null;
-        autoSent.current = null;
+        autoSent.current = false;
         setDeviceError(errorMessage(e));
       }
     } finally {

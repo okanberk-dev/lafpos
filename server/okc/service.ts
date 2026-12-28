@@ -776,10 +776,12 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     }
     bellektenSil(r.id);
     // Cihazın gerçek ödemeleri olayla gider: sonuç ekranı para üstünü AsilPOS'taki seçimden değil bundan hesaplar.
-    // Fişin kimliği de gider: kasa ekranı işyeri nüshasını onunla alır (store-copy.ts)
+    // Fişin kimliği de gider: kasa ekranı işyeri nüshasını onunla alır (store-copy.ts). Gönderimin
+    // kimliği (`istek`) ve fişin tutarı: gönderen ekran kendi sepetini tanır, başkasının sonucunu kendi tutarıyla yazmaz
     const methods = new Map(db.select({ id: schema.paymentMethods.id, kind: schema.paymentMethods.kind, name: schema.paymentMethods.name }).from(schema.paymentMethods).all().map((m) => [m.id, m]));
+    const { istek } = (r.basket ?? {}) as { istek?: string };
     const paid = payments.map((p) => ({ kind: methods.get(p.methodId)?.kind ?? 'diger', name: methods.get(p.methodId)?.name ?? 'Yazarkasa', amount: p.amount }));
-    fx.emit({ topic: 'okc', kind: 'okc.paid', orderId: r.orderId, receiptId: r.id, message: res.closed ? 'Yazarkasada ödendi, adisyon kapandı' : 'Yazarkasada ödendi', paid });
+    fx.emit({ topic: 'okc', kind: 'okc.paid', orderId: r.orderId, receiptId: r.id, message: res.closed ? 'Yazarkasada ödendi, adisyon kapandı' : 'Yazarkasada ödendi', paid, tutar: r.amount, ...(istek ? { istek } : {}) });
     fx.flush();
     return;
   }

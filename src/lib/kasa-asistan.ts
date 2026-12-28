@@ -32,7 +32,7 @@ import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi'
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { kodluMetin } from '@shared/uyari-kodlari';
 import { tokenOperatorFor } from '@shared/yemek-karti';
-import { bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi } from './cihaz-gonderimi';
+import { bekleyenOku, denemeEkle, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi } from './cihaz-gonderimi';
 import { hazirAd } from './kafe-dil';
 import { sonUyariEkle } from './son-uyarilar';
 import { etkinMagaza } from './sunucu-metni';
@@ -464,7 +464,7 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
     // gönderim başladıysa asistan onun üstüne göndermez
     const { id: requestId, yineleme } = gonderimKimligi(order.id, o.istekKimligi);
     if (yineleme) return oncekiBelirsiz();
-    gonderimYaz(order.id, requestId, { auto: { amount: kalan, given, methodName: method.name } });
+    denemeEkle(order.id, requestId, { kind: method.kind, methodName: method.name, amount: kalan, given });
     try {
       await o.post(`/okc/orders/${order.id}/send`, { items: null, storeCopy: o.nushaBurada(), requestId, ...(method.kind === 'nakit' || method.kind === 'kart' || method.kind === 'yemek' ? { odeme: method.kind, methodId: method.id } : {}) });
       // Kasa sepeti biliyor: sonucu ondan gelir, ikinci sepeti sunucu reddeder (okc_pending)

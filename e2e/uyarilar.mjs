@@ -301,6 +301,68 @@ export async function runUyarilar(browser, yalniz = null) {
       }
     });
 
+    await step('K-303\'ten sonra tür ya da verilen değişirse para üstü yeni girilenden; başka ekranın sepeti bu ekranın tutarıyla yazılmaz', async () => {
+      for (const [viewport, ulasir, once, sonra] of [
+        ['dokunmatik-pc', false, null, 5500],
+        ['bilgisayar', false, 5500, 500],
+        // İlk deneme kasaya ulaştı, yalnız yanıtı kayboldu: verilen yine son yazılan
+        ['bilgisayar', true, 5500, 500],
+      ]) {
+        const o = await adisyon();
+        const fisler = () => api.call('kasa', 'GET', `/okc/orders/${o.id}/receipts`);
+        const lira = (kurus) => String(kurus / 100).replace('.', ',');
+        const paraUstu = (kap) => kap.getByText(/^Para üstü/).first().locator('xpath=..').getByText(`₺${lira(sonra)},00`, { exact: true });
+        await sayfada(viewport, 'kasa', 'tr', async ({ page, ac }) => {
+          await ac(`/adisyon/${o.id}`);
+          const dialog = await odemeyiAc(page);
+          const nakit = async (ustu) => {
+            await dialog.getByRole('button', { name: 'Nakit', exact: true }).click();
+            await page.waitForTimeout(200);
+            await page.keyboard.press('Delete');
+            await page.keyboard.type(lira(o.total + ustu));
+          };
+          if (once == null) await dialog.getByRole('button', { name: /^(Kredi Kartı|Kart)$/i }).first().click();
+          else await nakit(once);
+          let kes = true;
+          await page.route(`**/api/okc/orders/${o.id}/send`, async (route) => {
+            if (kes && ulasir) await route.fetch();
+            return kes ? route.abort() : route.continue();
+          });
+          if (ulasir) await page.route(`**/api/okc/orders/${o.id}/receipts`, (route) => route.abort());
+          await dialog.getByRole('button', { name: / al$/ }).last().click();
+          await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
+          kes = false;
+          await nakit(sonra);
+          await paraUstu(dialog).waitFor({ timeout: 5000 });
+          await dialog.getByRole('button', { name: 'Yeniden dene', exact: true }).click();
+          let f;
+          for (let i = 0; i < 40 && !f; i++, await page.waitForTimeout(100)) [f] = await fisler();
+          assert((await fisler()).length === 1, 'ikinci sepet gitti');
+          await page.waitForTimeout(400);
+          await api.call('kasa', 'POST', `/okc/simulator/baskets/${f.id}/pay`, { payments: [{ type: 1, amount: f.amount }] });
+          await page.getByRole('heading', { name: 'Adisyon kapandı' }).waitFor({ timeout: 8000 });
+          await paraUstu(page.getByRole('dialog')).waitFor({ timeout: 3000 });
+        });
+      }
+      // Başka ekran adisyonun öbür kısmını cihazda aldı: bu ekran kendi tutarını "alındı" diye yazmaz, uyarısı durur
+      const bos = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      const o = await api.call('kasa', 'POST', `/orders/${bos.id}/items`, { items: [{ productId: urun.id, qty: 3 }] });
+      await sayfada('dokunmatik-pc', 'kasa', 'tr', async ({ page, ac }) => {
+        await ac(`/adisyon/${o.id}`);
+        const dialog = await odemeyiAc(page);
+        await dialog.getByText('Kalem seç', { exact: true }).click();
+        await dialog.getByRole('button', { name: 'Artır', exact: true }).first().click();
+        await dialog.getByRole('button', { name: /^(Kredi Kartı|Kart)$/i }).first().click();
+        await page.route(`**/api/okc/orders/${o.id}/send`, (route) => route.abort());
+        await dialog.getByRole('button', { name: / al$/ }).last().click();
+        await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
+        const { receipt } = await api.call('patron', 'POST', `/okc/orders/${o.id}/send`, { items: [{ itemId: o.items[0].id, qty: 2 }] });
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${receipt.id}/pay`, { payments: [{ type: 3, amount: receipt.amount }] });
+        await page.locator('[data-tone="ok"]').filter({ hasText: 'Yazarkasada ödendi' }).waitFor({ timeout: 8000 });
+        assert((await page.getByRole('heading', { name: 'Ödeme alındı' }).count()) === 0, 'başka ekranın ödemesi bu ekranın sonucu gibi yazıldı');
+      });
+    });
+
     await step('Wi-Fi koptu, cihaz ödemeyi aldı, bağlantı döndü: ilk dokunuş ikinci sepet yollamaz, "Ödeme alındı" görünür', async () => {
       // Kopma anı: `yanitsiz` sepetin yanıtı gelmeden (K-303 görünür), `sonra` sepet ekranda göründükten hemen sonra (uyarı yok)
       for (const [viewport, parca, an] of [

@@ -1,12 +1,20 @@
 import { create } from 'zustand';
+import { deviceResult, type DevicePaid } from '@shared/odeme-fisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { newRequestId, odemeSonucu } from './requestId';
 
+/** "Ödemeyi al" ile giden bir deneme: ekranda seçilen tür, tutar ve verilen nakit */
+export interface Deneme {
+  kind: PaymentMethodDTO['kind'];
+  methodName: string;
+  amount: number;
+  given: number | null;
+}
 /** Süren cihaz gönderimi */
 export interface Gonderim {
   id: string;
-  /** "Ödemeyi al" ile giden sepet: sonuç gelince sonuç ekranı (para üstü) bununla çizilir */
-  auto: { amount: number; given: number | null; methodName: string } | null;
+  /** Aynı kimlikle giden denemeler, sırayla: "Yeniden dene"den önce tür ya da verilen değişmiş olabilir (`gonderimSonucu`) */
+  denemeler: Deneme[];
   /** Yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir; fişi görünene dek uyarı durur */
   belirsizAt: number | null;
 }
@@ -52,13 +60,34 @@ export function gonderimKimligi(orderId: string, yeni: () => string = newRequest
   const suren = bekleyenOku(orderId).gonderim;
   if (suren) return { id: suren.id, yineleme: true };
   const id = yeni();
-  yaz(orderId, { gonderim: { id, auto: null, belirsizAt: null } });
+  yaz(orderId, { gonderim: { id, denemeler: [], belirsizAt: null } });
   return { id, yineleme: false };
 }
 /** Süren gönderime not düşer; sonucu bu arada karşılandıysa (kimlik değişti) hiçbir şey yazmaz */
 export function gonderimYaz(orderId: string, id: string, degisen: Partial<Omit<Gonderim, 'id'>>): void {
   const g = bekleyenOku(orderId).gonderim;
   if (g?.id === id) yaz(orderId, { gonderim: { ...g, ...degisen } });
+}
+/** Yeni deneme; gönderim bu arada sonuçlandıysa yazılmaz */
+export function denemeEkle(orderId: string, id: string, deneme: Deneme): void {
+  gonderimYaz(orderId, id, { denemeler: [...(bekleyenOku(orderId).gonderim?.denemeler ?? []), deneme] });
+}
+
+/**
+ * Ödenen sepetin sonuç ekranı: para üstü ve tür. Sepet bu ekranın gönderimi değilse (başka ekran, elle gönderim) null: sonuç
+ * ekranı açılmaz. Yanıtı kaybolan gönderimde (K-303) kasaya hangi denemenin ulaştığı bilinmez; bilinmesi de gerekmez: türü ve
+ * tutarı cihaz söyler, verilen nakit kasiyerin o tutar için son yazdığıdır. Nakit alındı ama yazılan verilen başka
+ * tutaraysa para üstü tahmin edilmez (`change` null: cihazın fişinden)
+ */
+export function gonderimSonucu(g: Gonderim | null, sepet: { istek?: string; tutar: number; paid?: DevicePaid[] }): { change: number | null; method: string } | null {
+  const son = g?.id === sepet.istek ? g?.denemeler.at(-1) : undefined;
+  if (!g || !son) return null;
+  const nakitler = g.denemeler.filter((d) => d.kind === 'nakit');
+  const uyan = nakitler.filter((d) => d.amount === sepet.tutar).at(-1);
+  const verilen = uyan ? uyan.given : (nakitler.filter((d) => d.given != null).at(-1)?.given ?? null);
+  const sonuc = deviceResult({ amount: sepet.tutar, given: verilen, methodName: son.methodName }, sepet.paid);
+  const nakitAlindi = !!sepet.paid?.length && sepet.paid.every((p) => p.kind === 'nakit');
+  return nakitAlindi && !uyan && verilen != null ? { ...sonuc, change: null } : sonuc;
 }
 /** Sonuç kesinleşti: cihazda bu gönderimden ödeme yok ya da ödemesi ekranda karşılandı */
 export const gonderimBitti = (orderId: string): void => yaz(orderId, { gonderim: null });
