@@ -256,7 +256,10 @@ describe('bekleyen sipariş ve basılamayan nüsha', () => {
     expect(bekleyenRedMetni(new TypeError('gizli Ayşe'), 'tr')).not.toMatch(/Ayşe/);
   });
   it('K-205 hangi adisyonlar olduğunu yazar: aynı nedenle geri gelen birkaç masa tek cümlede, hepsinin adıyla', async () => {
-    const { bekleyenRedMetni, redGruplari } = (await load('src/lib/outbox.ts')) as typeof import('../src/lib/outbox');
+    const { bekleyenRedMetni, redGruplari } = (await load('src/lib/outbox.ts')) as {
+      bekleyenRedMetni: (e: unknown, dil: 'tr' | 'en', yer?: string) => string;
+      redGruplari: (r: { ad?: string; hata: unknown }[]) => { hata: unknown; yer: string }[];
+    };
     const redMetinleri = (r: { ad?: string; hata: unknown }[], dil: 'tr' | 'en') => redGruplari(r).map((g) => bekleyenRedMetni(g.hata, dil, g.yer));
     const tukendi = () => new ApiError(409, 'Matcha Affogato tükendi', 'out_of_stock', {});
     const kapali = new ApiError(409, 'Adisyon kapalı.', 'closed', {});
