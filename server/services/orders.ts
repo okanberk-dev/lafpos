@@ -33,7 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
-import { assertAlinmisOdemeYok, assertElleIslendi, cihazdaAlinmis, eksikUyarisiniKapat } from '../okc/para-uyarisi';
+import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, cihazdaAlinmis, eksikUyarisiniKapat, elleIsaretle, elleTasi } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -771,7 +771,9 @@ export function voidItem(t: Tx, actor: Actor, fx: Effects, orderId: string, inpu
   const o = loadOrder(t, orderId);
   assertOpen(o);
   assertPosOrder(o);
-  assertHesapSerbest(t, orderId);
+  // Kalem iadesi ödemeleri önce iptal edip kalanı geri yazar: arada bekleyen görünen elle işleme sorulmaz
+  if (input.refund) assertNoPendingDevice(t, orderId);
+  else assertHesapSerbest(t, orderId);
   const it = loadItem(t, orderId, input.itemId);
   if (it.voided) throw conflict(ileti('hata.kalemZatenIptal'));
   const reason = input.reason.trim();
@@ -1533,6 +1535,12 @@ export interface PaymentInput {
    */
   cihazDisi?: boolean;
   /**
+   * Cihazda alınmış ama adisyona yazılamamış para (K-301) bu ödemeyle mi elle işleniyor ("Başka yoldan aldım"). `false`
+   * (ekran öyle demedi) iken böyle bir tutar bekliyorsa kalemi söylenmeyen ödeme yazılmaz: hangi para olduğu bilinmez
+   * (409 `okc_elle`). Alan yoksa iç çağrıdır (platform, değişim, kalem iadesi), sorulmaz
+   */
+  elle?: boolean;
+  /**
    * İşlem kodu (KP-18; server/services/islem-kodu.ts): M-Pesa kodu ya da kart onay kodu. Yalnız profili varsayılan olmayan
    * kasada ve ayarı olan türde okunur; öbür durumda yok sayılır
    */
@@ -1724,6 +1732,8 @@ export function addPayment(
   }
   assertNoActiveRoom(t, orderId);
   assertNoPendingDevice(t, orderId, !!ic);
+  if (input.elle) assertElleBekliyor(t, orderId);
+  else if (input.elle === false && !input.items?.length) assertElleIslendi(t, orderId);
   const day = requireOpenDay(t);
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
   if (!method || (!method.active && !ic?.degisim)) throw bad(ileti('hata.odemeTuruGecersiz'));
@@ -1858,6 +1868,7 @@ export function addPayment(
       ...islemKoduAlanlari(kod),
     })
     .run();
+  if (input.elle || selection) elleIsaretle(t, orderId, { id: paymentId, amount, items: selection });
   islemKoduCinsiYaz(t, paymentId, kod);
   islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId, amount: amount + tip, method });
   // Kart yazarkasa bağlıyken başka POS'tan çekildi: yazarkasadan geçmeyen satırına zaten girer (fişi cihazda yok); kim,
@@ -2218,7 +2229,7 @@ function refundItemsIc(
       m.amount += back;
       methods.set(p.methodId, m);
     }
-    if (keep <= 0) return;
+    if (keep <= 0) return elleTasi(t, orderId, p.id, null);
     const rewrite = `${REFUND_REWRITE}${p.id}`;
     // İşlem kodu kalanla birlikte yeniden yazılır (iptal edilen ödemenin kodu; yeniden denetlenmez)
     addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite }, { reference: p.reference || null, kind: islemKoduCinsi(t, p), ayniBorc: magaza });
@@ -2230,6 +2241,7 @@ function refundItemsIc(
     for (const r of t.select({ id: schema.fiscalReceipts.id, paymentIds: schema.fiscalReceipts.paymentIds }).from(schema.fiscalReceipts).where(eq(schema.fiscalReceipts.orderId, orderId)).all()) {
       if (r.paymentIds.includes(p.id)) t.update(schema.fiscalReceipts).set({ paymentIds: [...r.paymentIds, fresh.id] }).where(eq(schema.fiscalReceipts.id, r.id)).run();
     }
+    elleTasi(t, orderId, p.id, fresh.id);
   });
   const result = { refunded: plan.refund, methods: [...methods.values()] };
   const geriKodlar = result.methods.flatMap((m) => (kodlar.has(m.methodId) ? [{ methodId: m.methodId, name: m.name, reference: kodlar.get(m.methodId)! }] : []));

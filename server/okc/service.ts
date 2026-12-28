@@ -319,8 +319,8 @@ export async function sendOrderToDevice(
       : current.some((i) => held.has(i.id) && i.qty - i.paidQty > 0);
     if (blocked) {
       // Parası cihazda alınmış fiş (K-301, uyarısı kapatıldı): "kalanı kasadan alın" değil, o tutar elle işlenir
-      const elle = [...elleIslenecek(db, orderId)];
-      const kalan = elle.reduce((a, [, x]) => a + x, 0);
+      const elle = [...elleIslenecek(db, orderId).values()];
+      const kalan = elle.reduce((a, x) => a + x.tutar, 0);
       if (kalan > 0) throw conflict(ileti('hata.yazarkasa.elleIsleyin', { tutar: tl(kalan) }), 'okc_unresolved');
       if (elle.length) throw conflict(ileti('hata.yazarkasa.cihazdaAlinmis'), 'okc_unresolved');
       throw conflict(

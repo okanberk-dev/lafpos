@@ -341,8 +341,9 @@ export function PaymentModal({
   // Bu adisyonun para uyarısı: parası cihazda alınmış ödeme (K-301) kapatılmadan yeniden ödeme alınmaz (sunucu da reddeder)
   const paraUyarisi = useParaUyarilari().find((u) => u.orderId === order.id);
   const alinmisOdeme = paraUyarisi?.kod === 'K-301';
-  // Uyarısı kapatılmış ama adisyona henüz işlenmemiş cihaz ödemesi: cihaza yeniden gitmez, yalnız elle işlenir
-  const elle = Math.min(Math.max(0, remaining), (okc.data ?? []).reduce((a, r) => a + (r.uyari?.elle ?? 0), 0));
+  // Uyarısı kapatılmış ama adisyona henüz işlenmemiş cihaz ödemesi: cihaza yeniden gitmez, yalnız elle işlenir. Tutar
+  // ödenenle aynı yanıttan okunur: fişlerin listesinden okunsa elle ödemeden sonra eski kalır, aynı para iki kez yazılırdı
+  const elle = Math.min(Math.max(0, remaining), order.elle?.tutar ?? 0);
   useEffect(() => {
     if (!open || elle <= 0) return;
     if (!split) setMode('tutar');
@@ -373,6 +374,8 @@ export function PaymentModal({
       ),
     [order, payLines, picked],
   );
+  // Bu ödeme o tutarı mı işliyor: yalnız başka kalemler seçildiyse öbür müşterinin olağan ödemesidir
+  const elleIsi = elle > 0 && !(mode === 'kalem' && picked.length > 0 && !picked.some((s) => order.elle?.kalemler.includes(s.itemId)));
 
   // Paylar: ödenenler ödemelerdeki pay numarasından, ödenmeyenler sunucunun hesabından (split.shares)
   const paidShares = order.payments.filter((p) => !p.refundedAt && p.shareNo != null).sort((a, b) => (a.shareNo ?? 0) - (b.shareNo ?? 0));
@@ -423,7 +426,7 @@ export function PaymentModal({
     // Telefondaki uygulamadan alınan yemek kartı: cihazda işlem başlamaz (Yönetim › Ödeme türleri › Tahsilat yolu)
     mealExternal: method?.kind === 'yemek' && method.collectVia === 'harici',
   }, dil);
-  const route: typeof cihazRotasi = elle > 0 ? { on: false, send: false, reason: null } : cihazRotasi;
+  const route: typeof cihazRotasi = elleIsi ? { on: false, send: false, reason: null } : cihazRotasi;
   // Token kablolu'da POS'tan alınan yemek kartının şirketi kanalından bilinmiyorsa eşleme yazarkasa durumundan okunur
   // (yalnız o durumda); şirket yine bilinmiyorsa pencere uyarır: sepet uygulama seçilmeden gider (docs/04-YAZARKASA.md §10.2)
   const mealUnknown = boot.integrations.okc.provider === 'tokenkablo' && route.send && method?.kind === 'yemek' && method.collectVia !== 'harici' && tokenOperatorFor(method.id, method.channel, {}) == null;
@@ -600,6 +603,8 @@ export function PaymentModal({
         items,
         // Pay: ekrandaki tutar ve numara gider; sunucunun hesabı tutmazsa 409 split_changed, ekran yenilenir
         ...(sharing ? { share: true, shareNo: freeNos[0] } : {}),
+        // "Başka yoldan aldım": cihazda alınan para işleniyor. Başka ekran bu arada işlediyse sunucu ikinci kez yazmaz
+        ...(elleIsi ? { elle: true } : {}),
         ...(offPos ?? {}),
         requestId: attempt.current.id,
       },
@@ -799,7 +804,7 @@ export function PaymentModal({
                         : null;
   // Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi düğmede söylenir (kart ve yemekte onay)
   const offDevice = offDeviceLabel(route, gorunenTur, amount + tip, dil);
-  const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (elle > 0 ? tt('odeme.elleIsle', { tutar: tl(amount + tip) }) : offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method ? hazirAd('odeme', method.name) : '' })));
+  const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (elleIsi ? tt('odeme.elleIsle', { tutar: tl(amount + tip) }) : offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method ? hazirAd('odeme', method.name) : '' })));
   // Para üstü ve bahşiş notu yalnız düğme tutarı gösterirken (eksik adım varken "Para üstü" yanıltır)
   const changeNote = !payStep && change != null && change !== 0 ? change : null;
   const tipNote = !payStep && tip > 0 && method?.kind !== 'cari';
@@ -813,7 +818,7 @@ export function PaymentModal({
       amount={amount}
       items={mode === 'kalem' ? picked : null}
       auto={okcPanelAuto(cihazRotasi.on, split, order.paid)}
-      elle={elle}
+      elle={elleIsi ? elle : 0}
       onSend={() => {
         okcSentHere.current = order.id;
       }}

@@ -405,6 +405,8 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       note: z.string().max(200).nullish(),
       // "Başka POS'tan çekildi": cihaza gidecek kart başka bir POS'tan çekildi (onay kodu `note`'ta); denetime yazılır
       cihazDisi: z.boolean().optional(),
+      // "Başka yoldan aldım": cihazda alınmış, adisyona yazılamamış para (K-301) bu ödemeyle elle işleniyor
+      elle: z.boolean().default(false),
       share: z.boolean().optional(),
       shareNo: z.number().int().min(1).max(30).optional(),
       // Ödeme denemesinin kimliği (istemci üretir): yeniden gelen istek ikinci kez yazılmaz

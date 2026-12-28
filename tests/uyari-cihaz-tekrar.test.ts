@@ -225,6 +225,18 @@ describe('Asistanın ödemesi: yanıtı kaybolan istek', () => {
     expect(JSON.stringify(r)).not.toMatch(/asistan\.kart\.(odemeYok|satisAcik|adisyonAcik)|açık kaldı|alınmadı/);
   };
 
+  it('cihazda alınmış tutar elle işlenmeyi bekliyorsa (K-301) asistan para istemez, ödeme ekranına gönderir', async () => {
+    const { o, durum } = await asistan();
+    const a = await adisyon(1);
+    const f = (await gonder(a.id, {})).json.receipt;
+    await h.ok('kasa', 'POST', `/okc/receipts/${f.id}/cancel`, {});
+    odendi(f);
+    await h.ok('mudur', 'POST', `/okc/para-uyarilari/${f.id}/onay`, {});
+    expect((await h.ok<OrderDTO>('kasa', 'GET', `/orders/${a.id}`)).elle).toMatchObject({ tutar: a.total });
+    for (const tur of ['kredi kartı', 'nakit']) expect(await ode(o, a.no, tur)).toMatchObject({ ajana: { tamam: false }, kart: { ac: { tur: 'odeme' } } });
+    expect([durum.giden.length, durum.sorulan]).toEqual([0, 0]);
+  });
+
   it('cihaza gidip yanıtı kaybolan satış: tek sepet; asistan yinelemez, başka tür de almaz; pencerenin "Yeniden dene"si aynı kimlikle sonucu bulur', async () => {
     const { o, durum } = await asistan();
     durum.kaybet = true;

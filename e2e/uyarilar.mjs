@@ -184,6 +184,51 @@ export async function runUyarilar(browser, yalniz = null) {
       assert((await api.call('patron', 'GET', `/orders/${o1.id}`)).payments.length === 1, 'ödeme bir kez yazılmadı');
     });
 
+    await step('İki kalemli hesap: biri cihazda alınıp yazılamadı, açık pencerede elle bir kez işlenir; öbür kalemin parası ayrıca istenir', async () => {
+      const kalemli = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      for (let i = 0; i < 2; i++) await api.call('kasa', 'POST', `/orders/${kalemli.id}/items`, { items: [{ productId: urun.id, qty: 1 }] });
+      const o = await api.call('kasa', 'GET', `/orders/${kalemli.id}`);
+      const [a, b] = o.items;
+      const oku = () => api.call('patron', 'GET', `/orders/${o.id}`);
+      const dosya = (sql) => {
+        const d = new Database(join(server.dataDir, 'lafpos.db'));
+        d.exec(sql);
+        d.close();
+      };
+      await sayfada('bilgisayar', 'mudur', 'tr', async ({ page, ac }) => {
+        // Fişlerin listesi ödemeden sonra yanıt vermese de pencere tutarı adisyondan okur
+        await ac(`/adisyon/${o.id}`);
+        const dialog = await odemeyiAc(page);
+        const { receipt } = await api.call('kasa', 'POST', `/okc/orders/${o.id}/send`, { items: [{ itemId: a.id, qty: 1 }] });
+        dosya("create trigger e2e_boz before insert on payments begin select raise(abort, 'deneme arizasi'); end");
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${receipt.id}/pay`, { payments: [{ type: 3, amount: receipt.amount }] }).catch(() => null);
+        dosya('drop trigger e2e_boz');
+        await dialog.locator('[data-para-uyarisi="K-301"]').getByRole('button', { name: 'Anladım', exact: true }).click();
+        await page.getByRole('button', { name: 'Fişi gördüm', exact: true }).click();
+        const bildirim = dialog.getByText(/cihazda alındı, adisyona henüz yazılmadı/).first();
+        await bildirim.waitFor({ timeout: 8000 });
+        // Öbür müşterinin kalemi seçilince düğme elle işlemeyi değil olağan ödemeyi söyler
+        await dialog.getByRole('button', { name: 'Kalem seç', exact: true }).click();
+        await dialog.locator('button[aria-pressed]').filter({ hasText: urun.name }).nth(1).click();
+        await dialog.getByRole('button', { name: /^(Kredi Kartı|Kart)$/i }).first().click();
+        assert((await dialog.getByRole('button', { name: /^Başka yoldan aldım: / }).count()) === 0, 'öbür kalemin ödemesi elle işleme sayıldı');
+        await dialog.locator('button[aria-pressed]').filter({ hasText: urun.name }).nth(1).click();
+        await dialog.getByRole('button', { name: 'Tutar', exact: true }).click();
+        await page.route(`**/api/okc/orders/${o.id}/receipts`, (route) => route.abort());
+        await dialog.getByRole('button', { name: /^Başka yoldan aldım: / }).click();
+        await bildirim.waitFor({ state: 'detached', timeout: 8000 });
+        const son = await oku();
+        assert(son.status === 'acik' && son.payments.length === 1 && son.paid === receipt.amount, `elle ödeme bir kez yazılmadı: ${son.status} ${son.paid}`);
+        assert((await dialog.getByRole('button', { name: /^Başka yoldan aldım: / }).count()) === 0, 'aynı tutar ikinci kez elle işletiliyor');
+        await page.unroute(`**/api/okc/orders/${o.id}/receipts`);
+      });
+      // Başka ekranın eski hâlde kalmış penceresi de ikinci kez yazamaz
+      const tekrar = await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart.id, amount: a.unitPrice, elle: true }).then(() => 'yazıldı', (e) => String(e?.message ?? e));
+      assert(/zaten işlendi/.test(tekrar), `ikinci elle ödeme reddedilmedi: ${tekrar}`);
+      await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart.id, amount: o.total - a.unitPrice, items: [{ itemId: b.id, qty: 1 }] });
+      assert((await oku()).status === 'kapali', 'öbür kalem ödenince adisyon kapanmadı');
+    });
+
     await step('Yanıtı kaybolan cihaz gönderimi (K-303): önce cihaza baktırır, "Başka yoldan aldım" yok', async () => {
       for (const [viewport, who, dil] of [
         ['telefon', 'kasa', 'tr'],

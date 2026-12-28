@@ -401,7 +401,8 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   if (o.bekleyenKalem(order.id)) return ekrandan('Adisyonda ekranda gönderilmemiş kalem var: kasiyer ekrandan tamamlasın', sozluk('asistan.kart.bekleyenKalem'));
   if (asistanDisi(method)) return ekrandan(`${method.name} ödeme ekranından alınır`, sozluk('asistan.kart.turEkrandan', { tur: method.name }));
   if (order.split && order.split.shares.length > 0) return ekrandan('Hesap bölünmüş: ödeme ekranından alın', sozluk('asistan.kart.bolunmus'));
-  if (order.paid > 0) return ekrandan('Adisyonda alınmış ödeme var: kalanı ödeme ekranından alın', sozluk('asistan.kart.kismen'));
+  // Cihazda alınıp elle işlenmeyi bekleyen para (K-301) da alınmış ödemedir: hangisi olduğunu kasiyer ekranda seçer
+  if (order.paid > 0 || order.elle) return ekrandan('Adisyonda alınmış ödeme var: kalanı ödeme ekranından alın', sozluk('asistan.kart.kismen'));
   if (order.room) return ekrandan('Oda sayacı olan adisyon ödeme ekranından kapanır', sozluk('asistan.kart.oda'));
   const kalan = order.total - order.paid;
   if (kalan <= 0) return odemeHatasi('Ödenecek tutar yok', sozluk('asistan.kart.tutarYok'));

@@ -140,7 +140,7 @@ describe('K-301: ödeme cihazda alındı, adisyona yazılamadı', () => {
     await h.ok('mudur', 'POST', `/okc/para-uyarilari/${f.id}/onay`, {});
     expect((await denetim()).filter((a) => a.action === 'okc.uyari_onay' && a.orderId === o.id)).toHaveLength(1);
 
-    expect((await ode(o)).status).toBe(200);
+    expect((await ode(o, { elle: true })).status).toBe(200);
     expect(await h.ok<OrderDTO>('kasa', 'GET', `/orders/${o.id}`)).toMatchObject({ status: 'kapali', paid: o.total });
   });
 

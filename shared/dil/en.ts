@@ -4267,6 +4267,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.yazarkasa.kalemIslenmemis': 'The chosen item is on a receipt issued on the device that isn’t fully recorded in AsilPOS; it can’t be sent again. Take the rest at the till or void the receipt on the device',
   'hata.yazarkasa.adisyonIslenmemis': 'This bill has a receipt issued on the device that isn’t fully recorded in AsilPOS; the items on it can’t be sent again. Take the rest at the till, send the other items with “Select items” or void the receipt on the device',
   'hata.yazarkasa.onceElle': '{tutar} taken on the device isn’t on this bill yet. Enter it first with “Paid another way” on the payment screen',
+  'hata.yazarkasa.elleYok': 'The amount taken on the device is already on this bill, or its receipt was voided; nothing was saved. Take the rest again from the payment screen',
   'hata.yazarkasa.elleIsleyin': 'This payment was taken on the device ({tutar}); it can’t be sent again. Enter it with “Paid another way”',
   'hata.yazarkasa.cihazdaAlinmis': 'Some items on this bill were already paid on the device; they can’t be sent again. Send the other items with “Select items”',
   'hata.yazarkasa.alinmisSilinmez': 'This basket was paid on the device; it can’t be deleted. If the receipt is wrong, void it on the device',
@@ -9380,7 +9381,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'odeme.yenidenDene': 'Try again',
   'odeme.baskaYoldan': 'Paid another way',
   'odeme.elleIsle': 'Paid another way: {tutar}',
-  'odeme.elleBildirim': '{tutar} was taken on the device but isn’t on the bill yet. Don’t take it again: choose the payment type and enter the same amount with “Paid another way”.',
+  'odeme.elleBildirim': '{tutar} was taken on the device but isn’t on the bill yet. Don’t take it again: choose the payment type and enter the same amount with “Paid another way”. Take another customer’s payment with “Select items”.',
   'odeme.belirsizOnay.baslik': 'The device may have taken this money',
   'odeme.belirsizOnay.govde': 'We don’t know the result of the payment sent to the device. Check the device’s screen and receipt first: if approved, don’t take it again.',
   'odeme.belirsizOnay.onayla': 'Device didn’t take it, continue',
@@ -10769,5 +10770,5 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'magaza.paraUyari.kapaliPersonel': '{tutar} was taken on the device but the sale is no longer open; the customer may have paid extra. Call the manager.',
   'magaza.paraUyari.onay.acik': 'Continue if the device’s receipt shows {tutar}. The warning closes; this amount will be entered on the sale by hand.',
   'magaza.paraUyari.onay.kapali': 'Continue if you voided the device’s {tutar} receipt or gave the money back. The warning closes; the sale doesn’t change.',
-  'magaza.odeme.elleBildirim': '{tutar} was taken on the device but isn’t on the sale yet. Don’t take it again: choose the payment type and enter the same amount with “Paid another way”.',
+  'magaza.odeme.elleBildirim': '{tutar} was taken on the device but isn’t on the sale yet. Don’t take it again: choose the payment type and enter the same amount with “Paid another way”. Take another customer’s payment with “Select items”.',
 };

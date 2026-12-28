@@ -4421,6 +4421,7 @@ export const tr = {
   'hata.yazarkasa.kalemIslenmemis': 'Seçilen kalem cihazda kesilmiş ama AsilPOS\'a tam işlenmemiş bir fişte; yeniden gönderilmez. Kalanı kasadan alın ya da fişi cihazdan iptal edin',
   'hata.yazarkasa.adisyonIslenmemis': 'Bu adisyonun cihazda kesilmiş ama AsilPOS\'a tam işlenmemiş fişi var; o fişin kalemleri yeniden gönderilmez. Kalanı kasadan alın, diğer kalemleri "Kalem seç" ile gönderin ya da fişi cihazdan iptal edin',
   'hata.yazarkasa.onceElle': 'Cihazda alınan {tutar} bu adisyona henüz işlenmedi. Önce ödeme ekranında "Başka yoldan aldım" ile işleyin',
+  'hata.yazarkasa.elleYok': 'Cihazda alınan tutar bu adisyona zaten işlendi ya da fişi iptal edildi; ödeme yazılmadı. Kalanı ödeme ekranından yeniden alın',
   'hata.yazarkasa.elleIsleyin': 'Bu ödeme cihazda alındı ({tutar}); yeniden gönderilmez. "Başka yoldan aldım" ile işleyin',
   'hata.yazarkasa.cihazdaAlinmis': 'Bu adisyonda ödemesi cihazda alınmış kalemler var; onlar yeniden gönderilmez. Diğer kalemleri "Kalem seç" ile gönderin',
   'hata.yazarkasa.alinmisSilinmez': 'Bu sepetin ödemesi cihazda alındı; sepet silinemez. Fiş yanlışsa cihazdan iptal edin',
@@ -9570,7 +9571,7 @@ export const tr = {
   'odeme.yenidenDene': 'Yeniden dene',
   'odeme.baskaYoldan': 'Başka yoldan aldım',
   'odeme.elleIsle': 'Başka yoldan aldım: {tutar}',
-  'odeme.elleBildirim': '{tutar} cihazda alındı, adisyona henüz yazılmadı. Yeniden almayın: türünü seçip aynı tutarı "Başka yoldan aldım" ile işleyin.',
+  'odeme.elleBildirim': '{tutar} cihazda alındı, adisyona henüz yazılmadı. Yeniden almayın: türünü seçip aynı tutarı "Başka yoldan aldım" ile işleyin. Başka müşterinin ödemesini "Kalem seç" ile alın.',
   'odeme.belirsizOnay.baslik': 'Cihaz bu parayı almış olabilir',
   'odeme.belirsizOnay.govde': 'Cihaza giden ödemenin sonucu belli değil. Önce cihazın ekranına ve fişine bakın: onaylandıysa yeniden almayın.',
   'odeme.belirsizOnay.onayla': 'Cihaz almadı, devam et',
@@ -10970,7 +10971,7 @@ export const tr = {
   'magaza.paraUyari.kapaliPersonel': 'Cihazda {tutar} alındı ama adisyon artık açık değil; müşteri fazladan ödemiş olabilir. Yöneticiyi çağırın.',
   'magaza.paraUyari.onay.acik': 'Cihazın fişinde {tutar} görünüyorsa devam edin. Uyarı kapanır; bu tutar adisyona elle işlenecek.',
   'magaza.paraUyari.onay.kapali': 'Cihazın {tutar} fişini iptal ettiyseniz ya da parayı geri verdiyseniz devam edin. Uyarı kapanır, adisyon değişmez.',
-  'magaza.odeme.elleBildirim': '{tutar} cihazda alındı, adisyona henüz yazılmadı. Yeniden almayın: türünü seçip aynı tutarı "Başka yoldan aldım" ile işleyin.',
+  'magaza.odeme.elleBildirim': '{tutar} cihazda alındı, adisyona henüz yazılmadı. Yeniden almayın: türünü seçip aynı tutarı "Başka yoldan aldım" ile işleyin. Başka müşterinin ödemesini "Kalem seç" ile alın.',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;
