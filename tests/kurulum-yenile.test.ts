@@ -282,6 +282,22 @@ describe('kurulumun kök dosyaları ve kısayolları', () => {
     expect(read('scripts/kasa/windows/kurulum/asilpos.nsi')).toContain(`Delete "$INSTDIR\\${IF_PRESENT_ROOT_FILES[0]}"`);
   });
 
+  it('kısayolu o an başka bir program tutuyorsa betik kısa aralıklarla yeniden dener; olmayan dosyayı beklemez', () => {
+    // Gerçek deneme Windows CI'da (ci-kurulum.mjs F2a): kısayol 8 sn bellekte tutulurken kısayollar yine yazılır
+    const ps = read('scripts/kasa/windows/kurulum/kisayollar.ps1').replace(/\r\n/g, '\n');
+    const satirlar = ps.split('\n').filter((l) => !l.trim().startsWith('#'));
+    // Kısayollara dokunan her satır beklemeyle; geçici kopyayı silen satır hata vermez (SilentlyContinue)
+    const dokunan = satirlar.filter((l) => /\[System\.IO\.File\]::Copy\(|Set-Content |Move-Item |Remove-Item -LiteralPath \$(eskiYol|f\.FullName) /.test(l));
+    expect(dokunan.length).toBe(9);
+    for (const l of dokunan) expect(l, l.trim()).toContain('Invoke-MesgulseBekle {');
+    const islev = ps.slice(ps.indexOf('function Invoke-MesgulseBekle'), ps.indexOf('\ntry {'));
+    expect(islev).toContain('-is [System.IO.IOException]');
+    for (const t of ['FileNotFoundException', 'DirectoryNotFoundException']) expect(islev).toContain(`-not ($neden -is [System.IO.${t}])`);
+    // Beklemelerin toplamı betiği çalıştıranın süresinin (60 sn) çok altında
+    expect(islev).toContain('$script:beklenen -ge 20000');
+    expect(read('scripts/kasa/windows/kurulum/kurulum-yenile.mjs').match(/timeout: 60_000/g)).toHaveLength(2);
+  });
+
   it('Windows dışında kısayola dokunulmaz; kök dosyalar yine yenilenir', async () => {
     const { refreshInstall } = await load('kurulum-yenile.mjs');
     const { dir, app, home } = install();

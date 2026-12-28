@@ -32,6 +32,26 @@ $secili = @($Gruplar.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { 
 function New-TempLink([string]$dir) {
   return Join-Path $dir ('~asilpos-' + [guid]::NewGuid().ToString('N') + '.lnk')
 }
+
+# Kisayolu Windows'un kendisi (Gezgin, dizin olusturucu) ya da virus tarayicisi kisa sure acik tutabilir: o an uzerine
+# yazilamaz ("user-mapped section open", Windows CI, 28 Ara 2026) ve kasada "Kurulumu yenileyin" uyarisi kaliyordu.
+# Dosya mesgulse ceyrek saniyede bir yeniden denenir; beklemelerin toplami betik boyunca en cok 20 sn (betigi calistiran
+# 60 sn'de keser). Dosyanin ya da klasorun olmamasi beklenmez
+$script:beklenen = 0
+function Invoke-MesgulseBekle([scriptblock]$islem) {
+  while ($true) {
+    try {
+      & $islem
+      return
+    } catch {
+      $neden = $_.Exception.GetBaseException()
+      $mesgul = ($neden -is [System.IO.IOException]) -and -not ($neden -is [System.IO.FileNotFoundException]) -and -not ($neden -is [System.IO.DirectoryNotFoundException])
+      if (-not $mesgul -or $script:beklenen -ge 20000) { throw }
+      Start-Sleep -Milliseconds 250
+      $script:beklenen += 250
+    }
+  }
+}
 try {
   # PowerShell 5.1'de ConvertFrom-Json diziyi tek nesne olarak verir: ForEach-Object diziyi ogelerine acar
   $parsed = ConvertFrom-Json (Get-Content -LiteralPath $Liste -Raw -Encoding UTF8)
@@ -64,7 +84,7 @@ if ($Kurulum -and $Kayit -and $YeniMenu) {
             # Kaldirma kisayolunun adi Turkce harfli (AsilPOS'u kald{i}r.lnk): ASCII adli kopyadan okunur
             $gecici = New-TempLink $mk
             try {
-              [System.IO.File]::Copy($f.FullName, $gecici, $true)
+              Invoke-MesgulseBekle { [System.IO.File]::Copy($f.FullName, $gecici, $true) }
               $l = $sh.CreateShortcut($gecici)
               if ([string]$l.TargetPath -eq $exe) {
                 $l.TargetPath = $psExe
@@ -72,7 +92,7 @@ if ($Kurulum -and $Kayit -and $YeniMenu) {
                 $l.WorkingDirectory = $Kurulum
                 if (Test-Path -LiteralPath $ikon) { $l.IconLocation = $ikon + ',0' }
                 $l.Save()
-                [System.IO.File]::Copy($gecici, $f.FullName, $true)
+                Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $f.FullName, $true) }
               }
             } finally {
               Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
@@ -129,12 +149,12 @@ foreach ($k in $items) {
     if ($k.url) {
       # Internet kisayolu (.url): tarayicida acilan adres ve simge
       if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-      Set-Content -LiteralPath $yol -Value @('[InternetShortcut]', ('URL=' + [string]$k.url), ('IconFile=' + [string]$k.ikonDosyasi), 'IconIndex=0') -Encoding ASCII
+      Invoke-MesgulseBekle { Set-Content -LiteralPath $yol -Value @('[InternetShortcut]', ('URL=' + [string]$k.url), ('IconFile=' + [string]$k.ikonDosyasi), 'IconIndex=0') -Encoding ASCII }
       # Dili degisen kasada (26 Ara 2026) onceki dildeki adi silinir
       foreach ($onceki in @($k.eski)) {
         if (-not $onceki) { continue }
         $eskiYol = Join-Path $kok ([string]$onceki)
-        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Remove-Item -LiteralPath $eskiYol -Force }
+        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $eskiYol -Force } }
       }
       continue
     }
@@ -144,7 +164,7 @@ foreach ($k in $items) {
     # ASCII adli gecici kopyada yazilir, asil (Turkce harfli olabilen) adina kopyalanir (yukarida New-TempLink)
     $gecici = New-TempLink $dir
     try {
-      if (Test-Path -LiteralPath $yol) { [System.IO.File]::Copy($yol, $gecici, $true) }
+      if (Test-Path -LiteralPath $yol) { Invoke-MesgulseBekle { [System.IO.File]::Copy($yol, $gecici, $true) } }
       $s = $sh.CreateShortcut($gecici)
       $s.TargetPath = [string]$k.hedef
       $s.Arguments = [string]$k.arguman
@@ -153,14 +173,14 @@ foreach ($k in $items) {
       $s.WindowStyle = [int]$k.pencere
       $s.Description = [string]$k.aciklama
       $s.Save()
-      [System.IO.File]::Copy($gecici, $yol, $true)
+      Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $yol, $true) }
     } finally {
       Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
     }
     foreach ($ad in @($k.eski)) {
       if (-not $ad) { continue }
       $eskiYol = Join-Path $kok ([string]$ad)
-      if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Remove-Item -LiteralPath $eskiYol -Force }
+      if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $eskiYol -Force } }
     }
   } catch {
     $hata++
@@ -176,7 +196,8 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
       if (-not (Test-Path -LiteralPath $yeni)) { New-Item -ItemType Directory -Path $yeni -Force | Out-Null }
       foreach ($f in @(Get-ChildItem -LiteralPath $eski -File -Force)) {
         $hedef = Join-Path $yeni ($f.Name.Replace($EskiMenu, $YeniMenu))
-        if (Test-Path -LiteralPath $hedef) { Remove-Item -LiteralPath $f.FullName -Force } else { Move-Item -LiteralPath $f.FullName -Destination $hedef -Force }
+        if (Test-Path -LiteralPath $hedef) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $f.FullName -Force } }
+        else { Invoke-MesgulseBekle { Move-Item -LiteralPath $f.FullName -Destination $hedef -Force } }
       }
       Remove-Item -LiteralPath $eski -Recurse -Force
     }
