@@ -18,6 +18,8 @@
 # -Surum (guncelleme, 28 Kas 2026): Uygulamalar kaydinda surum (DisplayVersion), boyut (EstimatedSize, kurulum klasoru, KB)
 # ve tarih (InstallDate, yyyyMMdd) yenilenir; otomatik guncelleme yalniz app\ ve node\'u degistirir, kayit kurulumdaki
 # surumde kaliyordu. Yazilamazsa "UYARI surum: <neden>" (kisayollar yine yazilir, sorunlu adim sayilmaz).
+# Mesgul kisayol beklendiyse "UYARI mesgul: <ms> ... <adlar>", gecici kopya silinemediyse "UYARI kalinti: <ad>". UYARI satirlari
+# guncellemede sunucu gunlugune yazilir; kurulum yalniz HATA satirlarina bakar.
 # Ciktida sorunlu her adim icin "HATA <sira>: <neden>"; cikis kodu sorunlu adim sayisi. Betik guncellemeyle gelir
 # (app\). Yalniz ASCII (Windows PowerShell 5.1 BOM'suz dosyayi ANSI okur).
 param([Parameter(Mandatory = $true)][string]$Liste, [string]$EskiMenu = '', [string]$YeniMenu = '', [string]$Kurulum = '', [string]$Kayit = '', [string]$Kaldirici = '', [switch]$Kur, [string]$Gruplar = '', [string]$Surum = '')
@@ -31,6 +33,46 @@ $secili = @($Gruplar.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { 
 # yazilir; asil adina .NET kopyalar (Unicode). Turkce Windows'ta ad zaten dogruydu: sonuc ayni
 function New-TempLink([string]$dir) {
   return Join-Path $dir ('~asilpos-' + [guid]::NewGuid().ToString('N') + '.lnk')
+}
+
+# Kisayolu Windows'un kendisi (Gezgin, dizin olusturucu) ya da virus tarayicisi kisa sure acik tutabilir: o an uzerine
+# yazilamaz ("user-mapped section open", Windows CI, 28 Ara 2026) ve kasada "Kurulumu yenileyin" uyarisi kaliyordu.
+# Dosya mesgulse ceyrek saniyede bir yeniden denenir; beklemelerin toplami betik boyunca en cok 20 sn, gecici kopyalarin
+# temizliginde (-Temizlik) ayrica en cok 2 sn: silinemeyen kalinti kisayollarin bekleme hakkini yemez (betigi calistiran
+# 60 sn'de keser). Dosyanin ya da klasorun olmamasi beklenmez. -Silme: "erisim engellendi" de mesgul sayilir (yalniz
+# silmede; yazmada cogu zaman kalicidir). Bellekte tutulan dosyayi yeni Windows siliyor (Windows CI), eskisi bu hatayi
+# verebilir (denenmedi). $kisayol: gunlukte adi yazilir (gecici kopyaninki yazilmaz, uzundur; silinemezse UYARI kalinti)
+$script:beklenen = 0
+$script:temizlikBeklenen = 0
+$script:mesguller = @()
+function Invoke-MesgulseBekle([scriptblock]$islem, [string]$kisayol, [switch]$Silme, [switch]$Temizlik) {
+  while ($true) {
+    try {
+      & $islem
+      return
+    } catch {
+      $neden = $_.Exception.GetBaseException()
+      $mesgul = ($neden -is [System.IO.IOException]) -and -not ($neden -is [System.IO.FileNotFoundException]) -and -not ($neden -is [System.IO.DirectoryNotFoundException])
+      if ($Silme -and ($neden -is [System.UnauthorizedAccessException])) { $mesgul = $true }
+      if ($Temizlik) { $doldu = $script:temizlikBeklenen -ge 2000 } else { $doldu = $script:beklenen -ge 20000 }
+      if (-not $mesgul -or $doldu) { throw }
+      Start-Sleep -Milliseconds 250
+      if ($Temizlik) { $script:temizlikBeklenen += 250; continue }
+      $script:beklenen += 250
+      $adi = Split-Path -Leaf $kisayol
+      if ($script:mesguller -notcontains $adi) { $script:mesguller += $adi }
+    }
+  }
+}
+# Gecici kopya kisayolun klasorundedir (masaustu, Baslangic): kalirsa masaustunde yabanci simge, Baslangic'ta ikinci bir
+# acilis olur. Silinemezse kisayol yine yazilmistir: hata degil uyari; sonraki kisayol yazimi (cogu zaman sonraki
+# guncelleme) 10 dakikadan eskiyse supurur (asagida)
+function Remove-TempLink([string]$dosya) {
+  try {
+    Invoke-MesgulseBekle -Silme -Temizlik { if (Test-Path -LiteralPath $dosya) { Remove-Item -LiteralPath $dosya -Force } } $dosya
+  } catch {
+    Write-Output ('UYARI kalinti: ' + (Split-Path -Leaf $dosya) + ' silinemedi: ' + $_.Exception.Message)
+  }
 }
 try {
   # PowerShell 5.1'de ConvertFrom-Json diziyi tek nesne olarak verir: ForEach-Object diziyi ogelerine acar
@@ -64,7 +106,7 @@ if ($Kurulum -and $Kayit -and $YeniMenu) {
             # Kaldirma kisayolunun adi Turkce harfli (AsilPOS'u kald{i}r.lnk): ASCII adli kopyadan okunur
             $gecici = New-TempLink $mk
             try {
-              [System.IO.File]::Copy($f.FullName, $gecici, $true)
+              Invoke-MesgulseBekle { [System.IO.File]::Copy($f.FullName, $gecici, $true) } $f.FullName
               $l = $sh.CreateShortcut($gecici)
               if ([string]$l.TargetPath -eq $exe) {
                 $l.TargetPath = $psExe
@@ -72,10 +114,10 @@ if ($Kurulum -and $Kayit -and $YeniMenu) {
                 $l.WorkingDirectory = $Kurulum
                 if (Test-Path -LiteralPath $ikon) { $l.IconLocation = $ikon + ',0' }
                 $l.Save()
-                [System.IO.File]::Copy($gecici, $f.FullName, $true)
+                Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $f.FullName, $true) } $f.FullName
               }
             } finally {
-              Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
+              Remove-TempLink $gecici
             }
           }
         }
@@ -129,12 +171,12 @@ foreach ($k in $items) {
     if ($k.url) {
       # Internet kisayolu (.url): tarayicida acilan adres ve simge
       if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-      Set-Content -LiteralPath $yol -Value @('[InternetShortcut]', ('URL=' + [string]$k.url), ('IconFile=' + [string]$k.ikonDosyasi), 'IconIndex=0') -Encoding ASCII
+      Invoke-MesgulseBekle { Set-Content -LiteralPath $yol -Value @('[InternetShortcut]', ('URL=' + [string]$k.url), ('IconFile=' + [string]$k.ikonDosyasi), 'IconIndex=0') -Encoding ASCII } $yol
       # Dili degisen kasada (26 Ara 2026) onceki dildeki adi silinir
       foreach ($onceki in @($k.eski)) {
         if (-not $onceki) { continue }
         $eskiYol = Join-Path $kok ([string]$onceki)
-        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Remove-Item -LiteralPath $eskiYol -Force }
+        if ($eskiYol -ne $yol) { Invoke-MesgulseBekle -Silme { if (Test-Path -LiteralPath $eskiYol) { Remove-Item -LiteralPath $eskiYol -Force } } $eskiYol }
       }
       continue
     }
@@ -144,7 +186,7 @@ foreach ($k in $items) {
     # ASCII adli gecici kopyada yazilir, asil (Turkce harfli olabilen) adina kopyalanir (yukarida New-TempLink)
     $gecici = New-TempLink $dir
     try {
-      if (Test-Path -LiteralPath $yol) { [System.IO.File]::Copy($yol, $gecici, $true) }
+      if (Test-Path -LiteralPath $yol) { Invoke-MesgulseBekle { [System.IO.File]::Copy($yol, $gecici, $true) } $yol }
       $s = $sh.CreateShortcut($gecici)
       $s.TargetPath = [string]$k.hedef
       $s.Arguments = [string]$k.arguman
@@ -153,14 +195,14 @@ foreach ($k in $items) {
       $s.WindowStyle = [int]$k.pencere
       $s.Description = [string]$k.aciklama
       $s.Save()
-      [System.IO.File]::Copy($gecici, $yol, $true)
+      Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $yol, $true) } $yol
     } finally {
-      Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
+      Remove-TempLink $gecici
     }
     foreach ($ad in @($k.eski)) {
       if (-not $ad) { continue }
       $eskiYol = Join-Path $kok ([string]$ad)
-      if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Remove-Item -LiteralPath $eskiYol -Force }
+      if ($eskiYol -ne $yol) { Invoke-MesgulseBekle -Silme { if (Test-Path -LiteralPath $eskiYol) { Remove-Item -LiteralPath $eskiYol -Force } } $eskiYol }
     }
   } catch {
     $hata++
@@ -176,7 +218,8 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
       if (-not (Test-Path -LiteralPath $yeni)) { New-Item -ItemType Directory -Path $yeni -Force | Out-Null }
       foreach ($f in @(Get-ChildItem -LiteralPath $eski -File -Force)) {
         $hedef = Join-Path $yeni ($f.Name.Replace($EskiMenu, $YeniMenu))
-        if (Test-Path -LiteralPath $hedef) { Remove-Item -LiteralPath $f.FullName -Force } else { Move-Item -LiteralPath $f.FullName -Destination $hedef -Force }
+        if (Test-Path -LiteralPath $hedef) { Invoke-MesgulseBekle -Silme { if (Test-Path -LiteralPath $f.FullName) { Remove-Item -LiteralPath $f.FullName -Force } } $f.FullName }
+        else { Invoke-MesgulseBekle { Move-Item -LiteralPath $f.FullName -Destination $hedef -Force } $f.FullName }
       }
       Remove-Item -LiteralPath $eski -Recurse -Force
     }
@@ -185,4 +228,24 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
     Write-Output ('HATA menu: ' + $_.Exception.Message)
   }
 }
+# Yarida kesilen calismadan kalan gecici kopyalar: 10 dakikadan eskiyse silinir (baska bir kurulum su an yaziyor olabilir;
+# betik en cok 60 sn surer). Yas olusturma anindan: kopya, yazilma anini kaynagindan alir.
+# En sonda: silinemeyen eski kalinti, bu calismanin kendi gecici kopyalarinin bekleme hakkini yemesin
+foreach ($ozel in @($items | ForEach-Object { [string]$_.klasor } | Sort-Object -Unique)) {
+  try {
+    $kok = [Environment]::GetFolderPath([Environment+SpecialFolder]$ozel)
+    if (-not $kok) { continue }
+    $klasorler = @($items | Where-Object { [string]$_.klasor -eq $ozel } | ForEach-Object { Split-Path -Parent (Join-Path $kok ([string]$_.ad)) } | Sort-Object -Unique)
+    foreach ($d in $klasorler) {
+      if (-not (Test-Path -LiteralPath $d)) { continue }
+      foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '~asilpos-*.lnk' -File -Force)) {
+        if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }
+      }
+    }
+  } catch {
+    Write-Output ('UYARI kalinti: ' + $_.Exception.Message)
+  }
+}
+
+if ($script:mesguller.Count) { Write-Output ('UYARI mesgul: ' + $script:beklenen + ' ms beklendi, baska bir programda acikti: ' + ($script:mesguller -join ', ')) }
 exit $hata

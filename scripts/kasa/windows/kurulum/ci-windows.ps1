@@ -25,6 +25,10 @@
 #                sabit kayit defteri degerleri (tur:deger ya da yok), ag kartlarinin guc tasarrufu. -GeriAl sonrasi baslangictakiyle
 #                ayni olmali
 #   guc-plan     etkin guc planinin kimligi, adi ve prizdeyken ekran, uyku, hazirda bekletme, disk degerleri (sn; yoksa null)
+#   esle         -Kisayol'daki dosyayi -Surec ms bellekte esler (Gezgin, dizin olusturucu ya da virus tarayicisi gibi), eslenince
+#                -Dosya'yi yazar; esleme surerken dosyanin uzerine yazilamaz (ERROR_USER_MAPPED_FILE)
+#   tut          -Kisayol'daki dosyayi -Surec ms silmeye izin vermeden acik tutar, acinca -Dosya'yi yazar; bu surede
+#                silinemez (paylasim hatasi)
 # Yalniz ASCII (Windows PowerShell 5.1).
 param([Parameter(Mandatory = $true)][string]$Islem, [string]$Kisayol = '', [string]$Dosya = '', [string]$Klasor = '', [string]$Profil = 'chrome', [int]$Surec = 0, [switch]$Duzgun)
 $ErrorActionPreference = 'Stop'
@@ -207,6 +211,26 @@ switch ($Islem) {
     $n = 0
     Get-CimInstance -ClassName Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*kasa-yazici.ps1*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }
     Json $n
+  }
+  'esle' {
+    $akis = New-Object System.IO.FileStream($Kisayol, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    $esleme = [System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFile($akis, [NullString]::Value, 0, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read, $null, [System.IO.HandleInheritability]::None, $false)
+    $gorunum = $esleme.CreateViewAccessor(0, 0, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+    # Dosyanin kendisi kapanir, yalniz esleme kalir: ustune yazan paylasim hatasi degil esleme hatasi alir
+    $akis.Dispose()
+    [System.IO.File]::WriteAllText($Dosya, 'eslendi')
+    Start-Sleep -Milliseconds $Surec
+    $gorunum.Dispose()
+    $esleme.Dispose()
+    Json $true
+  }
+  'tut' {
+    # Silmeye izin vermeyen acik dosya (paylasim hatasi): birakilana kadar silinemez
+    $akis = New-Object System.IO.FileStream($Kisayol, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    [System.IO.File]::WriteAllText($Dosya, 'tutuldu')
+    Start-Sleep -Milliseconds $Surec
+    $akis.Dispose()
+    Json $true
   }
   'not-defteri' {
     $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -PassThru
