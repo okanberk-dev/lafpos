@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.135.0 (28 Aralık 2026)
+
+- Paket platformu bir aşamayı (Hazır, Yolda, Teslim edildi) kabul etmediğinde nedeni siparişin kartında ve adisyonunda
+  yazar; "Yeniden dene" ile kasadan yeniden gönderirsiniz. Platform kabul edince patronun uyarısı da kalkar.
+- Platforma o an ulaşılamazsa kasa kendiliğinden yeniden dener. Düğmeye aynı siparişte dakikada bir basabilirsiniz.
+
 ## 0.134.0 (27 Aralık 2026)
 
 - Modem Pavo cihazına yeni bir adres verirse kasa cihazı ağda kendisi bulur; yeniden eşleştirmeniz gerekmez, cihazda ödenmiş

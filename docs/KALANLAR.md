@@ -12,11 +12,11 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 27 Aralık 2026 (0.133.0'a kadar her şey ana dalda, #474; 0.134.0 bu dalda).
+Son güncelleme: 28 Aralık 2026 (0.134.0'a kadar her şey ana dalda, #475; 0.135.0 bu dalda).
 
-## 0. Şu anki durum (27 Aralık 2026)
+## 0. Şu anki durum (28 Aralık 2026)
 
-- **Main ve kanal:** main 0.133.0 (#474, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.134.0 (#475, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -641,6 +641,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 - **Pavo bulut kanalı (UniCloud) ve masada ödeme listesi:** Pavo App Token ve belgeleri gelmeden tahmin yürütülmez
   (`docs/04-YAZARKASA.md` §8.4).
+- **Reddedilen aşamayı yeniden deneme (0.135.0):** yalnız sahte platformla denendi. Gerçek bir platform geç gelen aşamayı
+  kabul ediyor mu, ilk gerçek rette görülür: siparişin kartındaki nedeni okuyun, "Yeniden dene"ye basın, çıkan yazıyı
+  bildirin (docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı yeniden deneme").
 - **Yemeksepeti ve Getir canlı denemesi:** platformların verdiği anahtarlar ve test restoranı gerekir
   (`docs/PAKET-PLATFORMLARI.md`); aktarıcılar hazır. Yemeksepeti'nin bilgileri gelince (issue #75; vaka no orada) önce
   bağdaştırıcı (`server/delivery/yemeksepeti.ts`, `api/uzaktan.ts`) resmi belgeyle (integration.yemeksepeti.com) satır

@@ -6,7 +6,7 @@ import { type AppEnv, actorFrom, can, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { body, conflict, HttpError, ileti, patchOf } from '../lib/http';
 import { seesCommission } from '../delivery/commission';
-import { acceptFlow, announceReject, autoAccept, liveStatus, rejectWhileAutoAccepting, withDecisionLock } from '../delivery/live';
+import { acceptFlow, announceReject, autoAccept, liveStatus, rejectWhileAutoAccepting, retryStage, withDecisionLock } from '../delivery/live';
 import {
   autoAcceptors,
   closeCancelPending,
@@ -142,6 +142,16 @@ platformRoutes.post('/orders/:id/reject', async (c) => {
     },
     { whileAuto: () => rejectWhileAutoAccepting(user, c.req.param('id'), input.reason.trim()) },
   );
+});
+
+/**
+ * Platformun reddettiği teslim aşamasını yeniden dene (server/delivery/live.ts `retryStage`). Yetki, paketi bir sonraki
+ * aşamaya geçirenin (`POST /orders/:id/delivery`): paket yetkisi ya da sipariş almak. Sonuç 200 yanıtında
+ */
+platformRoutes.post('/orders/:id/stage-retry', async (c) => {
+  const user = c.get('user');
+  if (!can(user, 'siparis.al')) requirePermission(user, 'paket.yonet');
+  return c.json(await retryStage(user, c.req.param('id')));
 });
 
 /**

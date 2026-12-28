@@ -4355,6 +4355,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.paket.kapandi': 'The order is already closed',
   'hata.paket.odemeVar': 'A payment was taken at the till on this bill: cancel that payment with a manager’s approval first',
   'hata.paket.iptalYok': 'This order has no platform cancellation waiting',
+  'hata.paket.asamaAzOnce': 'This stage was tried a moment ago; try again in {kalan} s',
   'hata.musteri.adGerekli': 'Enter the customer’s name',
   'hata.musteri.damgaKapali': 'AsilPOS stamp cards are off; loyalty stamps are given in the app',
   'hata.musteri.damgaYetmez': '{ad}: {damga}/{hedef} stamps; not enough for a reward',
@@ -7720,6 +7721,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'denetim.eylem.platform.accept': 'Platform accept',
   'denetim.eylem.platform.auto_accept': 'Auto accept',
   'denetim.eylem.platform.auto_skip': 'Not auto accepted',
+  'denetim.eylem.platform.notify_retry': 'Refused stage tried again',
   'denetim.eylem.platform.poll_failed': 'Platform not reached',
   'denetim.eylem.platform.poll_recovered': 'Platform connection restored',
   'denetim.eylem.platform.product_map': 'Item matching',
@@ -9532,6 +9534,20 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'platformSerit.odemeAdi.online': 'online',
   'platformSerit.odemeAdi.kapida': 'on delivery',
   'platformSerit.odemeAdi.yok': 'none',
+
+  // Platformun reddettiği teslim aşaması ve "Yeniden dene"nin sonucu (src/components/PlatformStageRetry.tsx)
+  'platformAsama.ipucu': 'If the problem is fixed, try again; if it still fails, mark the stage in the platform’s app (this note won’t clear right away)',
+  'platformAsama.kendiliginden': 'The till keeps trying by itself',
+  'platformAsama.kapandi': 'Bill closed',
+  'platformAsama.kabulEtti': '{platform} accepted: {asamalar}',
+  'platformAsama.sirada': '“{asama}” will be sent shortly by itself',
+  'platformAsama.reddetti': '{platform} didn’t accept “{asama}” ({neden}): mark it in the platform’s app',
+  'platformAsama.gonderilemedi': '“{asama}” couldn’t be sent now ({neden}); it will be tried again by itself',
+  'platformAsama.zaten': '“{asama}” is already marked on the platform; there’s nothing left to send',
+  'platformAsama.zatenSirada': '“{asama}” is already marked on the platform',
+  'platformAsama.yok': 'There’s no stage left to try again',
+  'platformAsama.iptal': 'The order was cancelled; the stage is no longer sent',
+  'platformAsama.eski': 'The order is over 48 hours old: mark the stage in the platform’s app',
 
   // Bar ekranı (KitchenPage)
   'barEkrani.bulundu': '{sayi} tickets found',

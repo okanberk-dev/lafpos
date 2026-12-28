@@ -25,6 +25,7 @@ import { addDays, fmtTime, istanbulParts } from '@shared/time';
 import { Badge, Card, CARD, CODE, EmptyState, PageHeader, Segmented, type Tone } from '@/components/admin/ui';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { type PlatformsData, usePlatforms } from '@/components/PlatformInbox';
+import { AsamaDene, useAsamaDenenir } from '@/components/PlatformStageRetry';
 import { Button } from '@/components/ui/Button';
 import { Field, NumberInput, Select, Toggle } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Skeleton } from '@/components/ui/misc';
@@ -88,6 +89,7 @@ export default function PlatformsAdmin() {
   const data = usePlatforms();
   const dil = useDilDegeri();
   const can = useCan();
+  const asamaDenenir = useAsamaDenenir();
   const header = <PageHeader title={t('yonetim.bolum.platformlar.ad')} description={t('paketPlatform.aciklama')} />;
   if (!data.data)
     return (
@@ -104,7 +106,8 @@ export default function PlatformsAdmin() {
         )}
       </>
     );
-  const recent = data.data.orders.filter((o) => o.status !== 'bekliyor').slice(0, 20);
+  // Son 20 karar; platformun reddettiği aşaması yeniden denenebilen sipariş yoğun günde de listeden düşmez
+  const recent = data.data.orders.filter((o) => o.status !== 'bekliyor').filter((o, i) => i < 20 || o.stage);
   return (
     <>
       {header}
@@ -148,6 +151,9 @@ export default function PlatformsAdmin() {
                   </div>
                   {/* Otomatik kabul edilmedi notu hata değil (nedeni): gri; gerçek hata kırmızı */}
                   {o.lastError && <p className={cn('text-xs', o.lastError.startsWith(AUTO_SKIP_PREFIX) ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-danger-ink)]')}>{sunucuMetni(dil, o.lastError)}</p>}
+                  {/* Platformun reddettiği aşama: paketi ilerletebilen kişi buradan da yeniden dener */}
+                  {o.stage?.auto && <p className="text-xs text-[var(--admin-text-mute)]">{t('platformAsama.kendiliginden')}</p>}
+                  {o.stage && !o.stage.auto && asamaDenenir && <AsamaDene order={o} className="mt-1" />}
                 </li>
               );
             })}
