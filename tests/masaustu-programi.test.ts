@@ -544,7 +544,8 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
     expect(ps).toContain("return Join-Path $dir ('~asilpos-' + [guid]::NewGuid().ToString('N') + '.lnk')");
     expect(ps).not.toMatch(/CreateShortcut\(\$(yol|f\.FullName)\)/);
     const yaz = between(ps, '$gecici = New-TempLink $dir', 'foreach ($ad in @($k.eski))');
-    for (const t of ['[System.IO.File]::Copy($yol, $gecici, $true)', '$s = $sh.CreateShortcut($gecici)', '$s.Save()', '[System.IO.File]::Copy($gecici, $yol, $true)', 'Remove-Item -LiteralPath $gecici']) expect(yaz, t).toContain(t);
+    for (const t of ['[System.IO.File]::Copy($yol, $gecici, $true)', '$s = $sh.CreateShortcut($gecici)', '$s.Save()', '[System.IO.File]::Copy($gecici, $yol, $true)', 'Remove-TempLink $gecici']) expect(yaz, t).toContain(t);
+    expect(between(ps, 'function Remove-TempLink([string]$dosya) {', '\n}')).toContain('Remove-Item -LiteralPath $dosya -Force');
     expect(yaz.indexOf('$s.Save()')).toBeLessThan(yaz.indexOf('[System.IO.File]::Copy($gecici, $yol, $true)'));
     // Kaldırma kısayolu (AsilPOS'u kaldır.lnk) da kopyadan okunur
     expect(ps).toContain('[System.IO.File]::Copy($f.FullName, $gecici, $true)');
