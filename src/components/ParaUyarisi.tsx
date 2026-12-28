@@ -102,10 +102,10 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, yerinde = false, classN
           <p className="min-w-0 flex-1 text-sm font-medium leading-snug">
             {u.no != null && <span className="tabular font-bold">{t('paraUyari.adisyon', { no: u.no })}: </span>}
             {u.kod === 'K-302' && u.tutar == null ? `${t('uyariKod.K302.baslik')}. ${t('uyariKod.K302.yap')}` : t(uyariAnahtari(u.kod, 'metin'), u.tutar == null ? undefined : { tutar: tl(u.tutar) })}{' '}
-            <span className="tabular whitespace-nowrap text-ink-2">{kodEki(dil, u.kod, u.kayit)}</span>
+            <span className="whitespace-nowrap text-ink-2">{kodEki(dil, u.kod, u.kayit)}</span>
             {kalan > 0 && <span className="tabular mt-0.5 block text-[13px] text-ink-2">{t('paraUyari.dahaVar', { n: kalan })}</span>}
           </p>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:-ml-9">
             {gidilir && (
               <Button size="sm" variant="secondary" onClick={() => void confirmLeave().then((ok) => ok && navigate(adres))}>
                 {t('paraUyari.git')}
@@ -122,7 +122,7 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, yerinde = false, classN
           </div>
         </div>
       </div>
-      {kopya.durum === 'kutu' && <KopyaKutusu metin={kopya.metin} className="mt-2" />}
+      {kopya.durum === 'kutu' && <KopyaKutusu metin={kopya.metin} satir={5} className="mt-2" />}
     </div>
   );
 }

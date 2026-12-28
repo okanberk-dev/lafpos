@@ -7802,7 +7802,7 @@ export const tr = {
 
   // Yönetim › Hata kaydı (src/pages/admin/HataKaydiAdmin.tsx; KS37). Panoya kopyalanan destek metni Türkçe kalır
   'hataKaydi.baslik': 'Hata kaydı',
-  'hataKaydi.aciklama': 'Kasanın beklenmeyen hataları; destekle paylaşmak için. Satış ve gün sonu bundan etkilenmez',
+  'hataKaydi.aciklama': 'Kasa programının kaydettiği hatalar. Geliştiriciye göndermek için Kopyala\'ya dokunun',
   'hataKaydi.kopyala': 'Kopyala',
   'hataKaydi.kopyalandi': 'Hata kaydı panoya kopyalandı',
   'hataKaydi.alinamadi': 'Hata kaydı alınamadı',
@@ -9652,7 +9652,6 @@ export const tr = {
   'siteUyari.yeniSiparisler': '{sayi} yeni online sipariş',
   'siteUyari.cagri': 'Masa çağrısı',
   'siteUyari.bekleyenGitti': 'Bekleyen sipariş kasaya gönderildi',
-  'siteUyari.bekleyenRed': 'Bekleyen sipariş kasada kabul edilmedi; ürünler adisyonun sepetine geri kondu',
   'siteUyari.cagrilar': '{sayi} masa çağrısı',
 
   'siteUyari.saatIcin': 'Saat {saat} için',
@@ -10812,7 +10811,7 @@ export const tr = {
   'uyariKod.K205.metin': 'Bekleyen sipariş kabul edilmedi: {neden}. Ürünler adisyonun sepetine geri kondu.',
   'uyariKod.K301.baslik': 'Ödeme cihazda alındı, adisyona yazılamadı',
   'uyariKod.K301.neden': 'Yazarkasa ödemeyi aldı; kasa programı bu ödemeyi adisyona yazarken hata verdi.',
-  'uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişindeki tutarı adisyona elle işlesin, sonra uyarıyı kapatsın.',
+  'uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişine bakıp Anladım\'a dokunsun, sonra aynı tutarı adisyona elle işlesin.',
   'uyariKod.K301.metin': 'Ödeme cihazda ALINDI, adisyona yazılamadı. Yeniden almayın; yöneticiyi çağırın.',
   'uyariKod.K302.baslik': 'Cihazdaki fiş kapandı, ödemesi eksik',
   'uyariKod.K302.neden': 'Yazarkasa fişi, tutarın tamamı ödenmeden kapattı.',
@@ -10894,7 +10893,7 @@ export const tr = {
   'magaza.uyariKod.K205.metin': 'Bekleyen sipariş kabul edilmedi: {neden}. Ürünler adisyonun sepetine geri kondu.',
   'magaza.uyariKod.K301.baslik': 'Ödeme cihazda alındı, adisyona yazılamadı',
   'magaza.uyariKod.K301.neden': 'Yazarkasa ödemeyi aldı; kasa programı bu ödemeyi adisyona yazarken hata verdi.',
-  'magaza.uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişindeki tutarı adisyona elle işlesin, sonra uyarıyı kapatsın.',
+  'magaza.uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişine bakıp Anladım\'a dokunsun, sonra aynı tutarı adisyona elle işlesin.',
   'magaza.uyariKod.K301.metin': 'Ödeme cihazda ALINDI, adisyona yazılamadı. Yeniden almayın; yöneticiyi çağırın.',
   'magaza.uyariKod.K301.fis': 'Cihaz fişi kesti, adisyona yazılamadı. Yeniden almayın; yöneticiyi çağırın.',
   'magaza.uyariKod.K306.yap': 'Ödeme penceresi açıksa Yeniden dene\'ye dokunun: aynı ödeme iki kez yazılmaz. Kapandıysa önce adisyonun ödemelerine bakın.',

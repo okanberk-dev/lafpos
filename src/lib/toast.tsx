@@ -78,7 +78,7 @@ function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
   return (
     <span className="min-w-0 flex-1 pt-1.5">
       <span className="block leading-snug">
-        {govde} <span className="whitespace-nowrap tabular-nums opacity-75">{ek}</span>
+        {govde} <span className="whitespace-nowrap opacity-75">{ek}</span>
       </span>
       <button
         type="button"
@@ -90,7 +90,7 @@ function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
         {k.durum === 'alindi' ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
         {tt(k.durum === 'alindi' ? 'uyariKod.kopyalandi' : 'uyariKod.kopyala')}
       </button>
-      {k.durum === 'kutu' && <KopyaKutusu metin={k.metin} className="mt-1 pb-1" />}
+      {k.durum === 'kutu' && <KopyaKutusu metin={k.metin} satir={4} className="mt-1 pb-1" />}
     </span>
   );
 }

@@ -1,0 +1,347 @@
+/**
+ * Uyarılar ne olduğunu söyler (28 Aralık 2026; docs/UYARILAR.md): gerçek sunucu, eğitim yazarkasası. Akışlarla koşar (run.mjs):
+ *
+ * 1. Cihazda alınan ama adisyona yazılamayan ödeme (K-301): açık ekranda kendiliğinden belirir, her ekranda durur, sayfa ve
+ *    kasa programı yeniden açılınca kaybolmaz, müşteri ekranında görünmez; ödeme penceresi yeniden ödeme aldırmaz. İki
+ *    dilde, telefon, dar telefon, tablet, kasa bilgisayarı ve koyu temada taşma ve 44 px. Kasiyer yetkili PIN'iyle kapatır.
+ * 2. Yanıtı kaybolan cihaz gönderimi (K-303): kasiyer cihaza bakmaya yönlenir. Yanıtı kaybolan ödeme (K-306): "Yeniden
+ *    dene" aynı isteği yollar, ödeme bir kez yazılır.
+ * 3. Kodlu bildirim ve Kopyala: metin panoya gider, pano kapalıysa seçili kutuda çıkar; Yardım'da Son uyarılar ve kod araması.
+ * 4. Çizimi bozulan ekran boş kalmaz (K-901), menü çalışır; müşteri ekranı nedensiz bekler. Hata kaydında kod ve Kopyala.
+ * 5. Kasa kapalıyken açılan ekran oturumu düşürmez, kasa dönünce kaldığı yerden sürer.
+ *
+ * Görüntüler e2e/out/uyari-*.png.
+ */
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { apiClient, openContext, overflowReport, PINS, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
+
+const assert = (ok, message) => {
+  if (!ok) throw new Error(message);
+};
+
+/** Ödeme düğmesi: "₺120,00 Nakit al", "Take ₺120.00 · Cash" */
+const NAKIT_AL = /(Nakit al|^Take .+ · Cash)$/;
+
+/** Görünen durumun denetimi (taşma, dokunmatikte 44 px, beklenmeyen konsol ve istek) ve görüntüsü */
+async function denetle(page, problems, viewport, ad, izin = []) {
+  const found = problems.filter((p) => !izin.some((re) => re.test(p)));
+  const overflow = await overflowReport(page);
+  if (overflow.page > 1) found.push(`sayfa ${overflow.page} px yatay taşıyor`);
+  for (const o of overflow.items) found.push(`${o.kind ?? 'taşan öğe'}: ${o.text}`);
+  if (SWEEP_VIEWPORTS[viewport].hasTouch) {
+    const small = await smallTargets(page);
+    if (small.length) found.push(`44 px altı ${small.length} hedef: ${small.slice(0, 6).join(', ')}`);
+  }
+  await page.screenshot({ path: join(ROOT, `e2e/out/uyari-${ad}-${viewport}.png`) });
+  assert(!found.length, `${viewport} › ${ad}: ${found.join('; ')}`);
+}
+
+/** `yalniz`: yalnız adı bu kalıba uyan adımlar (elle bakarken) */
+export async function runUyarilar(browser, yalniz = null) {
+  const results = [];
+  const step = async (name, fn) => {
+    if (yalniz && !yalniz.test(name)) return;
+    try {
+      await fn();
+      results.push({ name, ok: true });
+    } catch (e) {
+      results.push({ name, ok: false, error: String(e?.message ?? e).split('\n')[0] });
+    }
+  };
+  mkdirSync(join(ROOT, 'e2e/out'), { recursive: true });
+  const server = await startServer();
+  /** Sayfayı açar, işi koşar, kapatır; düşerse son hâli e2e/out/hata-uyari-*.png */
+  const sayfada = async (viewport, who, dil, fn) => {
+    const { context, page, problems } = await openContext(browser, viewport, who ? api.tokens[who] : null, { dil });
+    const ac = async (path) => {
+      await page.goto(server.base + path, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+    };
+    try {
+      await fn({ page, problems, ac, context });
+    } catch (e) {
+      await page.screenshot({ path: join(ROOT, `e2e/out/hata-uyari-${viewport}-${who ?? 'giris'}.png`) }).catch(() => null);
+      throw e;
+    } finally {
+      await context.close();
+    }
+  };
+  const api = apiClient(server.base);
+  try {
+    await api.loginAll();
+    const seed = await seedFloor(api);
+    const urun = seed.boot.products.find((p) => p.active && !p.hidden && p.priceL == null && p.optionGroupIds.length === 0 && !p.isService);
+    const kart = seed.boot.paymentMethods.find((m) => m.kind === 'kart');
+    await api.call('patron', 'PUT', '/okc/settings', { provider: 'simulator', mode: 'anlik', auto: true });
+    const adisyon = async () => {
+      const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      return api.call('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun.id, qty: 1 }] });
+    };
+    const uyarilar = () => api.call('garson', 'GET', '/okc/para-uyarilari');
+    const kutu = (page) => page.locator('[data-para-uyarisi="K-301"]');
+    const odemeyiAc = async (page) => {
+      // Telefonda Öde sepetin içinde
+      const sepet = page.getByRole('button', { name: /^(Sepet|Basket): / });
+      const ode = page.getByRole('button', { name: /^(Öde|Pay) · / });
+      await sepet.or(ode).first().waitFor({ timeout: 8000 });
+      if (await sepet.isVisible().catch(() => false)) await sepet.click();
+      await ode.click();
+      const dialog = page.getByRole('dialog', { name: /^(Ödeme|Payment) · / });
+      await dialog.waitFor({ timeout: 8000 });
+      return dialog;
+    };
+
+    const o1 = await adisyon();
+    await step('Cihazda alınan ama adisyona yazılamayan ödeme açık ekranda kendiliğinden belirir; sayfa ve kasa programı yeniden açılınca da durur', async () => {
+      await sayfada('bilgisayar', 'garson', 'tr', async ({ page, problems, ac }) => {
+        await ac('/masalar');
+        const { receipt } = await api.call('kasa', 'POST', `/okc/orders/${o1.id}/send`, {});
+        // Kasanın kayıt işlemi hata verir: ödeme satırı yazılamaz (cihaz parayı almıştır)
+        const dosya = () => new Database(join(server.dataDir, 'lafpos.db'));
+        let d = dosya();
+        d.exec("create trigger e2e_boz before insert on payments begin select raise(abort, 'deneme arizasi'); end");
+        d.close();
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${receipt.id}/pay`, { payments: [{ type: 3, amount: receipt.amount }] }).catch(() => null);
+        d = dosya();
+        d.exec('drop trigger e2e_boz');
+        d.close();
+        await kutu(page).waitFor({ timeout: 8000 });
+        assert((await uyarilar()).length === 1, 'para uyarısı sunucuda yok');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await kutu(page).waitFor({ timeout: 8000 });
+        await server.restart();
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await kutu(page).waitFor({ timeout: 15_000 });
+        await denetle(page, problems, 'bilgisayar', 'k301-masalar-tr', [/ERR_|50\d|WebSocket|events|Failed to load resource/]);
+      });
+    });
+
+    await step('Uyarı her ekranda, iki dilde, bütün boyutlarda ve koyu temada; müşteri ekranlarında yok; ödeme penceresi yeniden ödeme aldırmaz', async () => {
+      for (const [viewport, who, dil, path] of [
+        ['telefon', 'garson', 'tr', '/masalar'],
+        ['kucuk-telefon', 'kasa', 'en', '/siparisler'],
+        ['tablet', 'bar', 'tr', '/mutfak'],
+        ['dokunmatik-pc', 'kasa', 'tr', '/kasa'],
+        ['yatay-telefon', 'garson', 'tr', '/masalar'],
+        ['koyu', 'patron', 'en', '/raporlar'],
+        ['koyu-telefon', 'patron', 'tr', '/yonetim'],
+      ])
+        await sayfada(viewport, who, dil, async ({ page, problems, ac }) => {
+          await ac(path);
+          await kutu(page).waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `k301${path.replaceAll('/', '-')}-${dil}`);
+        });
+      for (const path of ['/musteri-ekrani', '/cagri'])
+        await sayfada('tablet', 'kasa', 'tr', async ({ page, ac }) => {
+          await ac(path);
+          assert((await page.getByText(/K-301/).count()) === 0, `${path}: müşteri uyarıyı görüyor`);
+        });
+      for (const [viewport, who, dil] of [
+        ['telefon', 'kasa', 'tr'],
+        ['kucuk-telefon', 'kasa', 'en'],
+        ['tablet', 'kasa', 'tr'],
+        ['dokunmatik-pc', 'kasa', 'tr'],
+        ['koyu', 'patron', 'en'],
+      ])
+        await sayfada(viewport, who, dil, async ({ page, problems, ac }) => {
+          await ac(`/adisyon/${o1.id}`);
+          const dialog = await odemeyiAc(page);
+          await dialog.locator('[data-para-uyarisi="K-301"]').waitFor({ timeout: 8000 });
+          assert(await dialog.getByRole('button', { name: /^(Cihazda alındı, yeniden almayın|Taken on the device, don’t take it again)$/ }).isDisabled(), 'ödeme düğmesi açık');
+          await denetle(page, problems, viewport, `k301-odeme-${dil}`);
+        });
+    });
+
+    await step('Kasiyer uyarıyı yetkili PIN’iyle kapatır; ödeme elle bir kez yazılır', async () => {
+      await sayfada('tablet', 'kasa', 'tr', async ({ page, problems, ac }) => {
+        await ac('/masalar');
+        await kutu(page).getByRole('button', { name: 'Anladım', exact: true }).click();
+        const onay = page.getByRole('dialog').filter({ hasText: 'Cihazda alınan ödemenin uyarısını kapatma' });
+        await onay.waitFor({ timeout: 8000 });
+        await denetle(page, problems, 'tablet', 'k301-yetkili-onayi-tr', [/403/]);
+        for (const r of PINS.mudur) await onay.getByRole('button', { name: r, exact: true }).click();
+        await onay.getByRole('button', { name: 'Onayla' }).click();
+        await kutu(page).waitFor({ state: 'detached', timeout: 8000 });
+        await page.getByText('Uyarı kapatıldı; ödeme adisyona elle işlenebilir').waitFor({ timeout: 8000 });
+      });
+      assert((await uyarilar()).length === 0, 'uyarı kapanmadı');
+      await api.call('kasa', 'POST', `/orders/${o1.id}/payments`, { methodId: kart.id, amount: o1.total });
+      // Kör kasada kapanan adisyonun ödemesi kasiyere gelmez: yönetici okur
+      assert((await api.call('patron', 'GET', `/orders/${o1.id}`)).payments.length === 1, 'ödeme bir kez yazılmadı');
+    });
+
+    await step('Yanıtı kaybolan cihaz gönderimi (K-303): önce cihaza baktırır, "Başka yoldan aldım" yok', async () => {
+      for (const [viewport, who, dil] of [
+        ['telefon', 'kasa', 'tr'],
+        ['tablet', 'kasa', 'en'],
+        ['koyu', 'patron', 'tr'],
+      ]) {
+        const o = await adisyon();
+        await sayfada(viewport, who, dil, async ({ page, problems, ac }) => {
+          await ac(`/adisyon/${o.id}`);
+          const dialog = await odemeyiAc(page);
+          await dialog.getByRole('button', { name: /^(Kredi Kartı|Card|Credit card|Kart)$/i }).first().click();
+          await page.route(`**/api/okc/orders/${o.id}/send`, (route) => route.abort());
+          await dialog.getByRole('button', { name: /( al|^Take .+)$/ }).last().click();
+          await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
+          assert((await dialog.getByRole('button', { name: /Başka yoldan|another way/i }).count()) === 0, 'belirsiz gönderimde cihazsız kayıt düğmesi var');
+          await denetle(page, problems, viewport, `k303-${dil}`, [/ERR_FAILED/]);
+        });
+      }
+    });
+
+    // Nakit de yazarkasaya gitmesin: bundan sonraki ödemeler doğrudan kasaya yazılır
+    await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali', auto: null });
+
+    await step('Yanıtı kaybolan ödeme (K-306): Yeniden dene aynı isteği yollar, ödeme bir kez yazılır', async () => {
+      for (const [viewport, dil] of [
+        ['telefon', 'tr'],
+        ['kucuk-telefon', 'en'],
+        ['dokunmatik-pc', 'tr'],
+      ]) {
+        const o = await adisyon();
+        await sayfada(viewport, 'kasa', dil, async ({ page, problems, ac }) => {
+          await ac(`/adisyon/${o.id}`);
+          const dialog = await odemeyiAc(page);
+          await dialog.getByRole('button', { name: /^(Nakit|Cash)$/ }).click();
+          await dialog.getByRole('button', { name: /^(Tam|Exact)$/ }).click();
+          // İstek kasaya ulaşır ve yazılır, yanıtı ekrana dönmez
+          const govdeler = [];
+          let kes = true;
+          await page.route(`**/api/orders/${o.id}/payments`, async (route) => {
+            govdeler.push(route.request().postDataJSON());
+            const response = await route.fetch();
+            return kes ? route.abort() : route.fulfill({ response });
+          });
+          await dialog.getByRole('button', { name: NAKIT_AL }).click();
+          await dialog.getByText(/K-306/).waitFor({ timeout: 8000 });
+          assert((await dialog.getByRole('button', { name: NAKIT_AL }).count()) === 0, 'belirsiz ödemede yeni ödeme düğmesi var');
+          // Kasa ödemeyi yazdı, canlı bağlantı kalanı sıfırladı: "kalandan fazla" hatası çıkmaz
+          await dialog.getByText(/ödenen|paid/).first().waitFor({ timeout: 8000 });
+          assert((await dialog.locator('#odeme-tutar-fazla').count()) === 0, 'belirsiz ödemede tutar hatası yazıyor');
+          await denetle(page, problems, viewport, `k306-${dil}`, [/ERR_FAILED/]);
+          kes = false;
+          await dialog.getByRole('button', { name: /^(Yeniden dene|Try again)$/ }).click();
+          await page.getByRole('heading', { name: /^(Adisyon kapandı|Bill closed)$/ }).waitFor({ timeout: 10_000 });
+          assert(govdeler.length === 2 && govdeler[0].requestId && JSON.stringify(govdeler[0]) === JSON.stringify(govdeler[1]), `istek aynı değil: ${JSON.stringify(govdeler)}`);
+        });
+        const son = await api.call('patron', 'GET', `/orders/${o.id}`);
+        assert(son.status === 'kapali' && son.payments.length === 1, `ödeme ${son.payments.length} kez yazıldı`);
+      }
+    });
+
+    await step('Kodlu bildirim: kod metinde, Kopyala yalnız izinli alanları alır, pano kapalıysa kutu; Yardım’da Son uyarılar ve kod araması', async () => {
+      for (const [viewport, who, dil] of [
+        ['telefon', 'patron', 'tr'],
+        ['kucuk-telefon', 'patron', 'en'],
+        ['tablet', 'patron', 'tr'],
+        ['dokunmatik-pc', 'patron', 'tr'],
+        ['koyu-telefon', 'patron', 'tr'],
+      ])
+        await sayfada(viewport, who, dil, async ({ page, problems, ac, context }) => {
+          await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+          const o = await adisyon();
+          await ac(`/adisyon/${o.id}`);
+          const dialog = await odemeyiAc(page);
+          await dialog.getByRole('button', { name: /^(Nakit|Cash)$/ }).click();
+          await dialog.getByRole('button', { name: /^(Tam|Exact)$/ }).click();
+          await page.route(`**/api/orders/${o.id}/payments`, (route) => route.fulfill({ status: 500, json: { error: 'Beklenmeyen bir hata oluştu', code: 'internal', kod: 'K-900', kayit: 12 } }));
+          await dialog.getByRole('button', { name: NAKIT_AL }).click();
+          const bildirim = page.locator('[data-tone="err"]').filter({ hasText: 'K-900' });
+          await bildirim.waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `bildirim-${dil}`, [/\b500\b/]);
+          await bildirim.getByRole('button', { name: /^(Kopyala|Copy)$/ }).click();
+          await bildirim.getByText(/^(Kopyalandı|Copied)$/).waitFor({ timeout: 3000 });
+          const metin = await page.evaluate(() => navigator.clipboard.readText());
+          assert(/^AsilPOS uyarısı\nK-900 · .+\nKayıt no: 12\nEkran: \/adisyon\/…\nSaat: /.test(metin) && !metin.includes(o.id) && !/127\.0\.0\.1|Beklenmeyen/.test(metin), `kopyalanan metin: ${metin}`);
+          // Pano kapalı (kafe ağında http): metin seçili kutuda
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+            document.execCommand = () => false;
+          });
+          await page.waitForTimeout(2100);
+          await bildirim.getByRole('button', { name: /^(Kopyala|Copy)$/ }).click();
+          await bildirim.locator('textarea[readonly]').waitFor({ timeout: 3000 });
+          await denetle(page, problems, viewport, `kopya-kutusu-${dil}`, [/\b500\b/]);
+          await ac('/yardim');
+          await page.locator('[data-son-uyarilar] [data-kod="K-900"]').waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `yardim-son-uyarilar-${dil}`, [/\b500\b/]);
+          await page.getByRole('searchbox').or(page.locator('main input[type="search"], main input')).first().fill('k301');
+          await page.locator('[data-kod-karti="K-301"]').waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `yardim-kod-${dil}`, [/\b500\b/]);
+        });
+    });
+
+    await step('Çizimi bozulan ekran boş kalmaz (K-901) ve menü çalışır; müşteri ekranı nedensiz bekler; hata kaydında kod ve Kopyala', async () => {
+      const izin = [/konsol|sayfa hatası/];
+      for (const [viewport, dil] of [
+        ['telefon', 'tr'],
+        ['tablet', 'en'],
+        ['dokunmatik-pc', 'tr'],
+        ['koyu', 'tr'],
+      ])
+        await sayfada(viewport, 'patron', dil, async ({ page, problems, ac }) => {
+          await page.route('**/api/orders?status=acik*', (route) => route.fulfill({ json: { liste: 'yok' } }));
+          await ac('/siparisler');
+          const hata = page.locator('main [data-kod="K-901"]');
+          await hata.waitFor({ timeout: 8000 });
+          await hata.getByText(/(kayıt|record) \d+/).waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `ekran-bozuk-${dil}`, izin);
+          // Menü çalışır: başka ekrana geçince hata kalkar
+          await page.getByRole('link', { name: /^(Masalar|Tables)$/ }).first().click();
+          await hata.waitFor({ state: 'detached', timeout: 8000 });
+          await page.getByRole('heading', { name: /^(Masalar|Tables)$/ }).first().waitFor({ timeout: 8000 });
+        });
+      await sayfada('tablet', null, 'tr', async ({ page, problems, ac }) => {
+        await page.route('**/api/public/display/**', (route) => route.fulfill({ json: { kind: 'order' } }));
+        await ac('/musteri-ekrani');
+        await page.getByText('Bu ekran birazdan yeniden açılacak').waitFor({ timeout: 8000 });
+        const metin = await page.evaluate(() => document.body.innerText);
+        assert(!/K-\d{3}|Kopyala|TypeError|undefined/.test(metin), `müşteri ekranı: ${metin}`);
+        await denetle(page, problems, 'tablet', 'musteri-ekrani-bozuk', izin);
+      });
+      for (const [viewport, dil] of [
+        ['telefon', 'tr'],
+        ['bilgisayar', 'en'],
+        ['koyu', 'tr'],
+      ])
+        await sayfada(viewport, 'patron', dil, async ({ page, problems, ac }) => {
+          await ac('/yonetim/hata-kaydi');
+          await page.locator('main [data-kod="K-901"]').first().waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `hata-kaydi-${dil}`);
+        });
+    });
+
+    await step('Kasa yanıt vermezken açılan ekran oturumu düşürmez; kasa dönünce kaldığı yerden sürer', async () => {
+      for (const [viewport, dil] of [
+        ['telefon', 'tr'],
+        ['dokunmatik-pc', 'en'],
+        ['koyu', 'tr'],
+      ])
+        await sayfada(viewport, 'patron', dil, async ({ page, problems, ac }) => {
+          let kapali = true;
+          await page.route('**/api/auth/me', (route) => (kapali ? route.abort() : route.continue()));
+          await ac('/masalar');
+          await page.locator('[data-kod="K-201"]').waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, `acilis-hata-${dil}`, [/ERR_FAILED/]);
+          kapali = false;
+          await page.locator('main').waitFor({ timeout: 12_000 });
+          assert(!page.url().includes('/giris'), 'oturum düştü');
+        });
+      // Giriş ekranı: kasaya ulaşılamıyor, personel ne yapacağını okur
+      await sayfada('tablet', null, 'tr', async ({ page, problems, ac }) => {
+        await page.route('**/api/auth/users', (route) => route.abort());
+        await ac('/giris');
+        await page.locator('[data-kod="K-201"]').waitFor({ timeout: 15_000 });
+        await denetle(page, problems, 'tablet', 'giris-ag-yok', [/ERR_FAILED/]);
+      });
+    });
+  } catch (e) {
+    results.push({ name: 'uyarılar (kurulum)', ok: false, error: String(e?.message ?? e).split('\n')[0] });
+  } finally {
+    await server.stop();
+  }
+  return results;
+}

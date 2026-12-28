@@ -28,13 +28,14 @@ import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { denemeBirakilir, newRequestId } from '@/lib/requestId';
+import { denemeBirakilir, newRequestId, odemeSonucu } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
 import { sonUyariEkle } from '@/lib/son-uyarilar';
 import { toast } from '@/lib/toast';
 import { callFor } from '@shared/service-mode';
 import { useServiceMode } from '@/lib/serviceMode';
+import type { EkranUyarisi } from '@/lib/uyari-baglami';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
 import { canliMetin, compAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, hazirAd, masaNoAdi } from '@/lib/kafe-dil';
@@ -313,6 +314,8 @@ export function PaymentModal({
   // Kalem ve pay kiplerinde tutar sunucunun hesabıdır, kalanla sınırlı
   const typed = parseTL(amountText) ?? 0;
   const overRemaining = mode === 'tutar' && typed > remaining;
+  // Yanıtı kaybolan ödeme (K-306) yazılmışsa kalan düşer: "kalandan fazla" yazılmaz, kasiyer hatayı kendinde aramasın
+  const fazlaYazar = overRemaining && !odemeBelirsiz;
   const amount = mode === 'tutar' ? typed : Math.min(remaining, mode === 'kalem' ? itemsAmount : nextShare);
   const tip = boot.settings.tipsEnabled ? (parseTL(tipText) ?? 0) : 0;
   const given = parseTL(givenText);
@@ -531,9 +534,7 @@ export function PaymentModal({
         ...istek.refGovdesi(),
         approverPin: pin,
       });
-    let belirsiz = false;
-    /** Sunucunun kesin reddi: ödeme yazılmadı (aynı kimlikle yazılmış ödeme varsa ilk sonuç dönerdi) */
-    let kesinRet = false;
+    let sonuc = 'bilinmiyor' as ReturnType<typeof odemeSonucu>;
     const res = await act(async (pin) => {
       try {
         try {
@@ -546,13 +547,9 @@ export function PaymentModal({
           return await send(pin);
         }
       } catch (e) {
+        sonuc = e instanceof ApiError ? odemeSonucu(e) : 'bilinmiyor';
         // Yanıt gelmedi: kasa ödemeyi yazmış olabilir (K-306). Pencere açık kalır, aynı istek yinelenir
-        if (e instanceof ApiError && e.code === 'network') {
-          belirsiz = true;
-          return null;
-        }
-        // Oturum, yetki ve PIN sınırı reddinde (401, 403, 429) sunucu önceki denemeye hiç bakmamış olabilir
-        kesinRet = e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 403, 429].includes(e.status);
+        if (sonuc === 'belirsiz') return null;
         // Kimlik başka bir ödemeye (ya da iptal edilen ödemeye) ait: sonraki basış yeni deneme olur
         if (e instanceof ApiError && denemeBirakilir(e.code)) attempt.current = null;
         if (e instanceof ApiError && e.code === 'reference_taken') {
@@ -564,13 +561,13 @@ export function PaymentModal({
       }
     });
     setBusy(false);
-    if (belirsiz) {
+    if (sonuc === 'belirsiz') {
       const at = Date.now();
       setOdemeBelirsiz({ at, istek });
       sonUyariEkle({ kod: 'K-306' }, at);
     }
     // Yineleme de sonuçsuz kaldıysa (kasa hata verdi, onaydan vazgeçildi) ilk denemenin sonucu hâlâ belirsizdir
-    else if (res || kesinRet) setOdemeBelirsiz(null);
+    else if (res || sonuc === 'yazilmadi') setOdemeBelirsiz(null);
     if (!res) return;
     attempt.current = null;
     // Müşteri ve işyeri nüshası: bu isteğin ödemesi (sunucunun yanıtından), her ödeme bir kez. Adisyonun dökümünde
@@ -770,13 +767,15 @@ export function PaymentModal({
   };
   const compNote = devicePending
     ? tt('odeme.ciroDisi.sepetVar')
-    : order.paid > 0
-      ? tt('odeme.ciroDisi.odemeVar')
-      : order.room
-        ? tt('odeme.ciroDisi.odaVar')
-        : !compable
-          ? tt('odeme.ciroDisi.kalemYok')
-          : null;
+    : alinmisOdeme
+      ? tt('odeme.adim.cihazdaAlindi')
+      : order.paid > 0
+        ? tt('odeme.ciroDisi.odemeVar')
+        : order.room
+          ? tt('odeme.ciroDisi.odaVar')
+          : !compable
+            ? tt('odeme.ciroDisi.kalemYok')
+            : null;
   // Yarım kalan ödeme arka plana dokununca kaybolmasın: yazarkasada bekleyen sepet, yazılan tutar, seçilen tür, verilen,
   // bahşiş, seçili kalem, kaydedilmemiş elle paylar ya da süren istek varken yalnız Kapat kapatır (Kapat'tan sonra da
   // cihazın sonucu karşılanır)
@@ -789,10 +788,7 @@ export function PaymentModal({
   ) : odemeBelirsiz ? (
     // Sonuç belli olana dek yalnız aynı ödeme yinelenir: yeni bir "Öde" ikinci ödeme yazabilirdi
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-      <div role="alert" className="min-w-0 sm:flex-1">
-        <p className="text-sm font-medium text-[var(--admin-danger-ink)]">{tt('uyariKod.K306.metin')}</p>
-        <KodSatiri uyari={{ kod: 'K-306', at: odemeBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo }} />
-      </div>
+      <SonucBelirsiz metin={tt('uyariKod.K306.metin')} uyari={{ kod: 'K-306', at: odemeBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo }} />
       <Button variant="ink" size="xl" block wrap className="sm:ml-auto sm:w-auto sm:min-w-[22rem]" loading={busy} onClick={() => void odemeyiYinele()}>
         {tt('odeme.yenidenDene')}
       </Button>
@@ -803,10 +799,7 @@ export function PaymentModal({
         <div className="min-w-0 sm:flex-1">
           {cihazBelirsiz ? (
             // "Başka yoldan aldım" burada yok: cihaz ödemeyi almış olabilir
-            <div role="alert">
-              <p className="text-sm font-medium text-[var(--admin-danger-ink)]">{tt('uyariKod.K303.metin')}</p>
-              <KodSatiri uyari={{ kod: 'K-303', at: cihazBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo, yazarkasa: saglayici }} />
-            </div>
+            <SonucBelirsiz metin={tt('uyariKod.K303.metin')} uyari={{ kod: 'K-303', at: cihazBelirsiz.at, adisyonNo: order.no, zNo: boot.day?.zNo, yazarkasa: saglayici }} />
           ) : deviceError ? (
             // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
             // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
@@ -977,13 +970,13 @@ export function PaymentModal({
                   data-numpad-enter=""
                   aria-label={tt('odeme.alinacakTutarDeger', { deger: amountText || '0' })}
                   aria-pressed={focus === 'tutar'}
-                  aria-invalid={overRemaining || undefined}
-                  aria-describedby={overRemaining ? 'odeme-tutar-fazla' : undefined}
-                  className={cn(typedField(focus === 'tutar'), 'py-2 text-3xl', overRemaining && 'border-[var(--admin-danger)]', prefilled && focus === 'tutar' && 'text-ink-2')}
+                  aria-invalid={fazlaYazar || undefined}
+                  aria-describedby={fazlaYazar ? 'odeme-tutar-fazla' : undefined}
+                  className={cn(typedField(focus === 'tutar'), 'py-2 text-3xl', fazlaYazar && 'border-[var(--admin-danger)]', prefilled && focus === 'tutar' && 'text-ink-2')}
                 >
                   <TypedAmount text={amountText} />
                 </button>
-                {overRemaining && (
+                {fazlaYazar && (
                   <p id="odeme-tutar-fazla" role="alert" className="mt-1 text-sm text-[var(--admin-danger-ink)]">
                     {tt('odeme.kalandanFazla', { tutar: tl(remaining) })}
                   </p>
@@ -1516,6 +1509,16 @@ function SplitPanel({
           </Button>
         </>
       )}
+    </div>
+  );
+}
+
+/** Sonucu belli olmayan ödeme (K-303, K-306): kırmızı kutu, kod ve Kopyala; kendiliğinden gitmez */
+function SonucBelirsiz({ metin, uyari }: { metin: string; uyari: EkranUyarisi }) {
+  return (
+    <div role="alert" className="min-w-0 rounded-xl border border-[var(--admin-danger)] bg-[var(--admin-danger-soft)] px-3 pb-1 pt-2 sm:flex-1">
+      <p className="text-sm font-medium leading-snug text-ink">{metin}</p>
+      <KodSatiri uyari={uyari} />
     </div>
   );
 }

@@ -17,7 +17,7 @@ beforeAll(async () => {
   lib = await import('../server/lib/hata-kaydi');
   sinif = await import('../server/lib/uyari-sinifi');
   db = await import('../server/db/client');
-});
+}, 60_000);
 afterAll(() => h.cleanup());
 beforeEach(() => {
   db.db.delete(db.schema.errorLog).run();

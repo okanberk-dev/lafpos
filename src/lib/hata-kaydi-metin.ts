@@ -64,6 +64,6 @@ export function hataKaydiMetni(g: { satirlar: HataSatiri[]; kasa: string | null;
 
 /** Satırın kodu ve sürümü: ayrıntının ilk satırı ("K-101 · 0.136.0"); önceki sürümün satırında yoktur, kaynağından bulunur */
 export function satirKodu(s: Pick<HataSatiri, 'kaynak' | 'ayrinti'>): { kod: UyariKod; surum: string | null } {
-  const m = /^([KU]-\d{3})(?: · (\d{1,4}(?:\.\d{1,4}){1,3})(?:-[\w.]{1,16})?)?$/.exec(s.ayrinti?.split('\n')[0] ?? '');
+  const m = /^([KU]-\d{3})(?: · (\d{1,4}(?:\.\d{1,4}){2})(?:-[\w.]{1,16})?)?$/.exec(s.ayrinti?.split('\n')[0] ?? '');
   return m && uyariKoduMu(m[1]) ? { kod: m[1], surum: m[2] ?? null } : { kod: s.kaynak === 'ekran' ? 'K-901' : 'K-900', surum: null };
 }

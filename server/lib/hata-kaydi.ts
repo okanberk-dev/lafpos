@@ -88,7 +88,7 @@ export interface HataGirdisi {
 }
 
 /** Sürüm adı biçimi (sekmenin bildirdiği de buradan geçer) */
-const SURUM = /^\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]{1,16})?$/;
+const SURUM = /^\d{1,4}(?:\.\d{1,4}){2}(?:-[\w.]{1,16})?$/;
 const surumOf = (v: unknown): string | null => (typeof v === 'string' && SURUM.test(v) ? v : null);
 
 /** Hatayı kaydeder; hiçbir zaman fırlatmaz. Döner: satırın numarası (birleştirildiyse var olan satırınki), yazılamadıysa null */

@@ -1,0 +1,23 @@
+{
+  "K-101": "Kasa bilgisayarının diski dolu",
+  "K-102": "Kasanın kayıt dosyası şu an yazılamıyor",
+  "K-103": "Kasanın kayıt dosyası ya da diski bozuk",
+  "K-104": "Kasa programı yanıt vermiyor",
+  "K-105": "Ekran ile kasa programının sürümü farklı",
+  "K-201": "Bu cihaz kasaya ulaşamıyor",
+  "K-202": "Kasa zamanında yanıt vermedi",
+  "K-203": "Oturumunuz kapandı",
+  "K-204": "Bu iş için yetkiniz yok",
+  "K-205": "Bekleyen sipariş kabul edilmedi",
+  "K-301": "Ödeme cihazda alındı, adisyona yazılamadı",
+  "K-302": "Cihazdaki fiş kapandı, ödemesi eksik",
+  "K-303": "Yazarkasanın sonucu öğrenilemedi",
+  "K-306": "Ödemenin yazılıp yazılmadığı belli değil",
+  "K-401": "Kasa fiş yazıcısına ulaşamadı",
+  "K-402": "Kayıt tamam, fiş basılamadı",
+  "K-501": "İnternet yok: kasa dışarıya ulaşamadı",
+  "K-900": "Kasa programında bir sorun oldu",
+  "K-901": "Bu ekranda bir sorun oldu",
+  "U-105": "Telefon AsilPOS Uzaktan'a ulaşamıyor",
+  "U-900": "AsilPOS Uzaktan'da bir sorun oldu"
+}

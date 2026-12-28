@@ -1,0 +1,195 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement, type FC, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { etkinDiliKur } from '@shared/dil';
+import type { ParaUyarisiDTO } from '@shared/types';
+import { ApiError } from '../src/lib/api';
+import { useDil } from '../src/lib/dil';
+import { baglantiSatirlari, hataKaydiMetni, type HataSatiri, satirKodu, surumSatiri } from '../src/lib/hata-kaydi-metin';
+import { storeCopyQueue } from '../src/lib/store-copies';
+import { useToasts } from '../src/lib/toastStore';
+import { type Harness, startApp } from './harness';
+
+/** Uyarının ekrandaki hali (28 Aralık 2026): bildirim, sayfa hatası, para uyarısının kutusu, hata sınırı ve kod araması */
+const kok = join(__dirname, '..');
+// Bileşenler (.tsx) yol değişkeniyle yüklenir: testlerin tsconfig'i (sunucu) JSX ve DOM tiplerini derlemez, vitest çizer
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(kok, p));
+const metinOf = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ').trim();
+const oku = (p: string) => readFileSync(join(kok, p), 'utf8');
+
+let h: Harness;
+let qc: QueryClient;
+beforeAll(async () => {
+  h = await startApp();
+}, 60_000);
+afterAll(() => h.cleanup());
+beforeEach(() => {
+  qc = new QueryClient();
+  qc.setQueryData(['bootstrap'], h.boot);
+  useToasts.setState({ list: [] });
+  vi.stubGlobal('location', { hostname: '10.0.0.5', pathname: '/masalar' });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  dil('tr');
+});
+const dil = (d: 'tr' | 'en') => {
+  etkinDiliKur(d);
+  useDil.setState({ dil: d });
+};
+const ciz = (x: ReactElement, yol = '/masalar') => renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [yol] }, x)));
+
+describe('bildirim ve sayfa hatası', () => {
+  it('kodlu bildirimde kod metnin içinde ve Kopyala var; kodsuz bildirim önceki gibi', async () => {
+    const { ToastItem } = (await load('src/lib/toast.tsx')) as { ToastItem: FC<Record<string, unknown>> };
+    const kodlu = ciz(createElement(ToastItem, { t: { id: 1, tone: 'err', text: 'Kasada sorun (K-900, kayıt 4)', duration: 20_000, kod: 'K-900', kayit: 4, at: 1 } }));
+    expect(metinOf(kodlu)).toBe('Kasada sorun (K-900, kayıt 4) Kopyala');
+    const yalin = ciz(createElement(ToastItem, { t: { id: 1, tone: 'err', text: 'Adisyon kapalı', duration: 10_000 } }));
+    expect(yalin).not.toContain('Kopyala');
+    expect(metinOf(yalin)).toBe('Adisyon kapalı');
+    // Dokunulunca duran sayaç yalnız kodluda; "Geri al" gibi eylemin yanında da Kopyala durur
+    expect(oku('src/lib/toast.tsx')).toContain("onPointerDown={t.kod ? () => hold('touch', true) : undefined}");
+  });
+
+  it('ErrorState kodu ve kayıt numarasını küçük satırda yazar; sunucunun açıkladığı hatada kod yoktur', async () => {
+    const { ErrorState } = (await load('src/components/ui/misc.tsx')) as { ErrorState: FC<Record<string, unknown>> };
+    const kodlu = ciz(createElement(ErrorState, { title: 'Siparişler alınamadı', error: new ApiError(500, 'x', 'internal', { kod: 'K-900', kayit: 12 }) }));
+    expect(kodlu).toContain('data-kod="K-900"');
+    expect(metinOf(kodlu)).toMatch(/^Siparişler alınamadı .+ K-900 · kayıt 12 Kopyala$/);
+    const acik = ciz(createElement(ErrorState, { title: 'Siparişler alınamadı', error: new ApiError(409, 'Gün kapalı', 'day_closed', {}) }));
+    expect(metinOf(acik)).toBe('Siparişler alınamadı Gün kapalı');
+  });
+});
+
+describe('para uyarısının kutusu', () => {
+  const uyari = (ek: Partial<ParaUyarisiDTO> = {}): ParaUyarisiDTO => ({ id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1_798_000_000_000, tutar: 25_000, kayit: 9, ...ek });
+  const kutu = async (props: Record<string, unknown>, yol?: string) => ciz(createElement(((await load('src/components/ParaUyarisi.tsx')) as { ParaUyarisiKutusu: FC<Record<string, unknown>> }).ParaUyarisiKutusu, props), yol);
+  it('adisyon numarası, ne olduğu, kod, Kopyala ve Anladım; ekran okuyucuya hemen söylenir', async () => {
+    const m = await kutu({ uyari: uyari() });
+    expect(m).toContain('role="alert"');
+    expect(metinOf(m)).toMatch(/Adisyon #?47: .*(K-301, kayıt 9).*Kopyala Anladım/);
+    expect(metinOf(m)).toMatch(/yeniden almayın/i);
+  });
+  it('olaydan gelen satır kapatılamaz (fişi henüz bilinmiyor); birden çok uyarının sayısı yazar; tutarsız K-302 tutar uydurmaz', async () => {
+    const m = await kutu({ uyari: uyari({ id: 'olay:S1', tutar: null }), kalan: 2 });
+    expect(m).not.toContain('Anladım');
+    expect(metinOf(m)).toMatch(/2/);
+    const eksik = metinOf(await kutu({ uyari: uyari({ kod: 'K-302', tutar: null }) }));
+    expect(eksik).not.toMatch(/\{|undefined|null|₺/);
+    expect(eksik).toMatch(/\(K-302, kayıt 9\)/);
+    expect(metinOf(await kutu({ uyari: uyari({ kod: 'K-302' }) }))).toMatch(/250/);
+  });
+  it('İngilizce ekranda İngilizce', async () => {
+    dil('en');
+    const m = metinOf(await kutu({ uyari: uyari() }));
+    expect(m).toMatch(/\(K-301, record 9\)/);
+    expect(m).not.toMatch(/[ğışĞİŞ]/);
+  });
+  it('şerit kabuğun içinde ve Uzaktan’da yok; canlı olay kutuyu isteksiz açar, müşteri ekranlarında çizilmez', () => {
+    const kabuk = oku('src/components/AppShell.tsx');
+    expect(kabuk).toMatch(/\{!REMOTE && <ParaUyarisiSeridi \/>\}/);
+    const kaynak = oku('src/components/ParaUyarisi.tsx');
+    expect(kaynak).not.toMatch(/refetchInterval|setInterval/);
+    for (const p of ['src/pages/PickupBoardPage.tsx', 'src/pages/CustomerDisplayPage.tsx']) expect(oku(p)).not.toMatch(/ParaUyarisi|KodSatiri|errorMessage/);
+  });
+});
+
+describe('hata sınırı', () => {
+  type Sinir = { state: unknown; props: Record<string, unknown>; render: () => ReactNode };
+  const sinir = async (e: unknown, props: Record<string, unknown> = {}) => {
+    const { HataSiniri } = (await load('src/components/HataSiniri.tsx')) as { HataSiniri: { new (p: Record<string, unknown>): Sinir; getDerivedStateFromError: (e: unknown) => Record<string, unknown> } };
+    const s = new HataSiniri({ children: 'icerik', ...props });
+    s.state = { ...(s.state as object), ...HataSiniri.getDerivedStateFromError(e) };
+    return ciz(createElement('div', null, s.render()));
+  };
+  const cizim = new TypeError("Cannot read properties of undefined (reading 'Ayşe')");
+  it('çizimi bozulan ekran ne olduğunu, satışların durduğunu ve K-901’i yazar; ham ileti yok', async () => {
+    for (const kokte of [false, true]) {
+      const m = await sinir(cizim, { kok: kokte });
+      expect(metinOf(m)).toMatch(/Kayıtlı satışlar duruyor/);
+      expect(metinOf(m)).toMatch(/K-901/);
+      expect(m).not.toMatch(/Cannot read|Ayşe/);
+    }
+    expect(metinOf(await sinir(new TypeError('Failed to fetch dynamically imported module: /assets/a.js')))).toMatch(/K-105/);
+  });
+  it('müşterinin gördüğü ekranda ne neden ne kod yazar', async () => {
+    for (const pathname of ['/musteri-ekrani', '/cagri']) {
+      vi.stubGlobal('location', { hostname: '10.0.0.5', pathname });
+      const m = metinOf(await sinir(cizim, { kok: true }));
+      expect(m).toBeTruthy();
+      expect(m).not.toMatch(/K-\d|kasa|hata|sorun|Kopyala/i);
+    }
+  });
+  it('iki yerde: kökte ve kabuğun içinde (ekran değişince sıfırlanır)', () => {
+    expect(oku('src/main.tsx')).toMatch(/<HataSiniri kok>/);
+    expect(oku('src/App.tsx')).toMatch(/<HataSiniri resetKey=\{location\.pathname\}>/);
+  });
+});
+
+describe('Yardım: Son uyarılar ve kod araması', () => {
+  it('aranan kod anlatılır; panel kodu panele yönlendirir, bilinmeyen kod bilinmediğini söyler', async () => {
+    const { KodKarti } = (await load('src/components/SonUyarilar.tsx')) as { KodKarti: FC<{ kod: string }> };
+    expect(metinOf(ciz(createElement(KodKarti, { kod: 'K-301' })))).toMatch(/Ödeme cihazda alındı, adisyona yazılamadı/);
+    const panel = metinOf(ciz(createElement(KodKarti, { kod: 'P-101' })));
+    expect(panel).toMatch(/Asil yönetim paneli/);
+    expect(metinOf(ciz(createElement(KodKarti, { kod: 'K-999' })))).not.toBe(panel);
+    expect(oku('src/pages/HelpPage.tsx')).toMatch(/kodOf\(q\)/);
+  });
+});
+
+describe('bekleyen sipariş ve basılamayan nüsha', () => {
+  it('K-205 nedeni söyler: sunucunun cümlesi ya da kodun başlığı; ham ileti yok', async () => {
+    const { bekleyenRedMetni } = (await load('src/lib/outbox.ts')) as { bekleyenRedMetni: (e: unknown, dil: 'tr' | 'en') => string };
+    expect(bekleyenRedMetni(new ApiError(409, 'Adisyon kapalı.', 'closed', {}), 'tr')).toMatch(/Adisyon kapalı\. .*\(K-205\)$/);
+    expect(bekleyenRedMetni(new ApiError(409, 'Adisyon kapalı.', 'closed', {}), 'tr')).not.toMatch(/\.\./);
+    expect(bekleyenRedMetni(new ApiError(500, 'x', 'internal', { kod: 'K-900', kayit: 8 }), 'tr')).toMatch(/\(K-205, kayıt 8\)$/);
+    expect(bekleyenRedMetni(new TypeError('gizli Ayşe'), 'tr')).not.toMatch(/Ayşe/);
+  });
+  it('alınamayan ya da basılamayan nüsha fiş başına bir kez haber verilir, basılınca verilmez', async () => {
+    const soylenen: string[] = [];
+    let bozuk = true;
+    const api = {
+      pending: async () => [{ id: 'F1' }, { id: 'F2' }],
+      claim: async (id: string) => {
+        if (id === 'F2') throw new Error('ulaşılamadı');
+        return { receiptId: id, claim: 'c' } as never;
+      },
+      printed: async () => undefined,
+    };
+    const q = storeCopyQueue(api, async () => {
+      if (bozuk) throw new Error('kâğıt bitti');
+    }, { hata: (id) => void soylenen.push(id) });
+    await q.sync();
+    await q.sync();
+    expect(soylenen.sort()).toEqual(['F1', 'F2']);
+    bozuk = false;
+    await q.sync();
+    expect(soylenen).toHaveLength(2);
+  });
+});
+
+describe('Hata kaydının Kopyala’sı', () => {
+  const satir: HataSatiri = { id: 12, at: 1_798_000_000_000, sonAt: 1_798_000_060_000, sayi: 3, kaynak: 'ekran', ileti: 'TypeError: x', yer: '/masalar', ayrinti: 'K-901 · 0.136.0\nat a (b.js)' };
+  it('sürüm ve bağlantılar kayıt yokken de yazar; bağlantının kendi hata metni yazılmaz', () => {
+    const durum = { internet: { state: 'yok' }, lafmaliyet: { configured: true, pending: 2, failing: 1 }, menu: { linked: true, state: { lastError: 'http://10.0.0.9 gizli' } }, cloud: { configured: false } };
+    const m = hataKaydiMetni({ satirlar: [], kasa: surumSatiri({ surum: '0.136.0', build: 12, commit: 'a1b2c3d4e5' }), ekran: '0.135.1', sube: 'Ornek', durum, now: 1_798_000_000_000 });
+    expect(m).toMatch(/^AsilPOS hata kaydı\nSaat: .+\nKasa programı: 0\.136\.0 \(derleme 12, a1b2c3d\)\nEkran: 0\.135\.1\nŞube: Ornek\nİnternet: yok\n/);
+    expect(m).toMatch(/Asil yönetim paneli: hata var, 2 gün bekliyor/);
+    expect(m).toMatch(/AsilPOS Uzaktan: bağlı değil/);
+    expect(m).toMatch(/Kayıtlı hata yok$/);
+    expect(m).not.toMatch(/10\.0\.0\.9|gizli/);
+    expect(baglantiSatirlari(null)).toEqual([]);
+    expect(hataKaydiMetni({ satirlar: [satir], kasa: null, ekran: null, sube: null, durum: null, now: 1 })).toMatch(/\(3 kez, ilki .+\) · kayıt 12 · Ekran · \/masalar\nTypeError: x\nK-901/);
+  });
+  it('satırın kodu ayrıntının ilk satırından; eski satırda kaynağından', () => {
+    expect(satirKodu(satir)).toEqual({ kod: 'K-901', surum: '0.136.0' });
+    expect(satirKodu({ kaynak: 'sunucu', ayrinti: 'K-101\nat' })).toEqual({ kod: 'K-101', surum: null });
+    expect(satirKodu({ kaynak: 'surec', ayrinti: 'at x' })).toEqual({ kod: 'K-900', surum: null });
+    expect(satirKodu({ kaynak: 'sunucu', ayrinti: 'K-101 · 10.0.0.5' })).toEqual({ kod: 'K-900', surum: null });
+  });
+});

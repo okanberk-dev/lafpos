@@ -276,7 +276,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     define: uzaktanSabiti(loadEnv(mode, process.cwd(), 'VITE_'), mode),
-    plugins: [react(), tailwindcss(), yaziLisansi(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi(), surumYaz()],
+    plugins: [react(), tailwindcss(), surumYaz(), yaziLisansi(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -94,7 +94,7 @@ async function sitesizKimlik(browser, base, token) {
     // React'teki eş: açılış verisi alınamadı (ilk istek ve tek yeniden deneme)
     await page.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, json: { error: 'Sunucu yanıt vermiyor' } }), { times: 2 });
     await page.goto(`${base}/masalar`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 8000 });
+    await page.getByRole('alert').filter({ hasText: 'Kasa programında bir sorun oldu' }).waitFor({ timeout: 8000 });
     await acilisGorunur(page, '.acilis--sayfa');
     for (const x of await markProblems(page, '.acilis--sayfa', mark)) bulunan.push(`React'teki açılış ekranı: ${x}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-acilis-hata.png') });

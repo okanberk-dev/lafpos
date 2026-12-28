@@ -138,6 +138,10 @@ export const KALAN: Record<string, readonly string[]> = {
     'Çok fazla hatalı PIN',
     'parolalı giriş',
   ],
+  // Müşteri ekranının görsel adresi: `<img>` açar, hata gövdesi hiçbir ekranda yazmaz
+  'server/routes/display.ts': [
+    'Görsel',
+  ],
   // Ayar dosyasının açıklama satırı
   'server/lib/ayar-dosyasi.ts': [
     '# Yönetim › Bağlantı bilgileri',

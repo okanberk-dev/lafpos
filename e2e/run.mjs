@@ -8,7 +8,8 @@
  *    dokunmatik ekranda 44 px'ten küçük hedef ve erişilebilirlik sorunu (adsız denetim, etiketsiz alan, klavyeyle
  *    ulaşılamayan rol, alt metni olmayan görsel, adsız pencere; bilgisayarda klavye odağının görünürlüğü) arar; her ekranın görüntüsünü e2e/out/ altına kaydeder.
  * 2. Akışlar: e2e/flows.mjs (telefonda sipariş, ödeme, yönetimde düzenleme) ve e2e/paket-asama.mjs (sahte Trendyol Go'nun
- *    reddettiği paket aşaması ve "Yeniden dene").
+ *    reddettiği paket aşaması ve "Yeniden dene"), e2e/uyarilar.mjs (kodlu uyarılar: cihazda alınan ama yazılamayan ödeme,
+ *    yanıtı kaybolan istek, Kopyala, bozulan ekran).
  * 3. Tarayıcı demosu: e2e/demo.mjs (dist/web/demo; tarama, PIN'siz akışlar, iki sekme).
  * 4. İnternet kesintisi: e2e/internet.mjs (sahte lafmaliyet ucu kapalıyken satış ve gün sonu, rozet, dönüşte tam bir kez).
  * 5. AsilPOS Uzaktan: e2e/uzaktan.mjs (Vercel derlemesi; patron paneli, raporlar ve İndir, girişten önce ve sonra).
@@ -44,6 +45,7 @@ import { join } from 'node:path';
 import { runDemo } from './demo.mjs';
 import { runFlows } from './flows.mjs';
 import { runPaketAsama } from './paket-asama.mjs';
+import { runUyarilar } from './uyarilar.mjs';
 import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
@@ -840,7 +842,7 @@ const acilisEkrani = [
     async (page) => {
       // İlk istek ve sorgunun tek yeniden denemesi
       await acilisHazirla(page, () => page.route('**/api/bootstrap', (route) => route.fulfill({ status: 503, json: { error: 'Sunucu yanıt vermiyor' } }), { times: 2 }));
-      await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 8000 });
+      await page.getByRole('alert').filter({ hasText: 'Kasa programında bir sorun oldu' }).waitFor({ timeout: 8000 });
       await acilisGorunur(page, '.acilis--sayfa');
     },
     { allow: /\b503\b/ },
@@ -1349,7 +1351,7 @@ try {
       if (failures.length) exitCode = 1;
     }
     if (kosar('akis')) {
-      const results = [...(await runFlows({ server, api, seed, browser })), ...(await runPaketAsama(browser))];
+      const results = [...(await runFlows({ server, api, seed, browser })), ...(await runPaketAsama(browser)), ...(await runUyarilar(browser))];
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Akışlar: ${results.length - failed}/${results.length} geçti`);

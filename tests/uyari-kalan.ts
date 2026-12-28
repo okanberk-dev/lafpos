@@ -1,0 +1,50 @@
+import type { Bulgu } from './uyari-tarama';
+
+/**
+ * Henüz kodsuz ya da sessiz kalan uyarılar, dosya dosya (28 Aralık 2026; sayım tests/uyari-tarama.ts). Liste yalnız kısalır:
+ * sayı artarsa yeni uyarıya kod verin (shared/uyari-kodlari.ts) ya da nedenini `errorMessage` ile yazın; azalırsa listeyi
+ * küçültün. Bağlantı, yönetim ve kurulum ekranları sonraki paketlerde iner
+ */
+export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
+  'server/delivery/live.ts': { sessiz: 2 },
+  'server/delivery/yemeksepeti.ts': { sessiz: 1 },
+  'server/jobs.ts': { sessiz: 2 },
+  'server/lib/escpos.ts': { sessiz: 1 },
+  'server/okc/pavo.ts': { sessiz: 1 },
+  'server/okc/service.ts': { sessiz: 2 },
+  'server/okc/token-kablo-kurulum.ts': { sessiz: 2 },
+  'server/routes/pos.ts': { sessiz: 1 },
+  'server/sync/komut-sinyali.ts': { sessiz: 1 },
+  'server/sync/laffogato-orders.ts': { sessiz: 3 },
+  'server/sync/menu-ikiz.ts': { sessiz: 1 },
+  'server/sync/menu-sync.ts': { sessiz: 1 },
+  'server/sync/panel-menu.ts': { sessiz: 1 },
+  'server/sync/platform-anahtar.ts': { sessiz: 2 },
+  'server/sync/site-outbox.ts': { sessiz: 1 },
+  'server/sync/sitesiz-kurulum.ts': { sessiz: 1 },
+  'src/components/etiket/IsKarti.tsx': { bildirim: 1, sessiz: 1 },
+  'src/components/etiket/RafListesi.tsx': { bildirim: 1 },
+  'src/components/etiket/UrunEkle.tsx': { bildirim: 1 },
+  'src/components/etiket/YaziciKarti.tsx': { bildirim: 1 },
+  'src/components/UpdateOffer.tsx': { bildirim: 1 },
+  'src/lib/buildWatch.ts': { sessiz: 2 },
+  'src/lib/deneme-fisi.tsx': { sessiz: 1 },
+  'src/lib/push.ts': { sessiz: 2 },
+  'src/lib/pushEsitle.ts': { sessiz: 1 },
+  'src/lib/servis-calisani.ts': { sessiz: 1 },
+  'src/lib/store-copies.ts': { sessiz: 1 },
+  'src/pages/admin/AuditAdmin.tsx': { bildirim: 1 },
+  'src/pages/admin/DisplayAdmin.tsx': { bildirim: 1 },
+  'src/pages/admin/IntegrationAdmin.tsx': { bildirim: 1 },
+  'src/pages/admin/MalGirisiAdmin.tsx': { bildirim: 1 },
+  'src/pages/admin/OkcKurulum.tsx': { bildirim: 1 },
+  'src/pages/admin/RolesAdmin.tsx': { sessiz: 1 },
+  'src/pages/admin/SettingsAdmin.tsx': { bildirim: 2 },
+  'src/pages/DevicePage.tsx': { sessiz: 1 },
+  'src/pages/EtiketPage.tsx': { sessiz: 1 },
+  'src/pages/kontrol/AsistanPaneli.tsx': { bildirim: 1 },
+  'src/pages/kontrol/ErisimSekmesi.tsx': { bildirim: 1 },
+  'src/pages/kontrol/HesapSekmesi.tsx': { bildirim: 1 },
+  'src/pages/order/perakende/PerakendeSatis.tsx': { bildirim: 3 },
+  'src/pages/orders/ClosedOrders.tsx': { bildirim: 2 },
+};

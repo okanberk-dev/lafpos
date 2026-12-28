@@ -4547,6 +4547,20 @@ biçimindedir (seviye 3 alanları dahil); farkları:
     sorusu listeyi bir kez çeker ve sonuçlar kalan defterle yeniden hesaplanır. O sırada yolda olan liste yarıda bırakılır.
   - Sınayan: `tests/stok-devir.test.ts` (0.105'in gönderici kurallarının kopyasıyla: `tests/fixtures/stok-gonderici-0-105.ts`).
 
+## 4m. Uyarı kodu: yanıttaki `kod` (28 Aralık 2026)
+
+Kasanın ve panelin hata yanıtı, bilinen alanların (`error`, `code`, `field`) yanında isteğe bağlı `kod` taşıyabilir:
+ekranda yazan kısa kod (`K-301` kasa, `P-101` panel, `U-105` Uzaktan). Kasanınki `shared/uyari-kodlari.ts`'te ve
+`docs/UYARILAR.md`'de, panelinki panelin deposundadır; bir kod iki depoda da aynı anlama gelir, silinmez, başka anlama verilmez.
+
+- **Yalnız ekleme.** `error` ve `code` bayt bayt aynı kalır. Eski kasa `kod`u okumaz; eski panel göndermezse yalnız kasanın
+  kodu yazılır. Kasanın 500 yanıtı ayrıca `kayit` (Yönetim › Hata kaydı'ndaki satır) ve hata veren işlem kesin geri
+  alındıysa `yazilmadi: true` taşır; "Kaydedilmedi" yalnız bu alanla yazılır.
+- **Karar için kullanılmaz.** Yeniden deneme, kuyruk ve oturum kararı durum, `error` ve `code` ile verilir. `kod` yalnız
+  ekrandaki metin ve Kopyala içindir.
+- **Biçim denetlenir.** Panelin kodu `P-` ve üç rakamsa olduğu gibi gösterilir (listede olmayan yeni kod da); değilse yok
+  sayılır.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).

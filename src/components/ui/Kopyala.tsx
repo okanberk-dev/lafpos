@@ -28,8 +28,8 @@ export function useKopyala(uyari: EkranUyarisi) {
   return { durum, metin, kopyala };
 }
 
-/** Kopyalanamayan metin: salt okunur, açılınca seçili */
-export function KopyaKutusu({ metin, className }: { metin: string; className?: string }) {
+/** Kopyalanamayan metin: salt okunur, açılınca seçili. `satir`: görünen satır (bildirimde az: küçük telefonda ekrandan taşmasın) */
+export function KopyaKutusu({ metin, satir = 9, className }: { metin: string; satir?: number; className?: string }) {
   const t = useT();
   const alan = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -42,7 +42,7 @@ export function KopyaKutusu({ metin, className }: { metin: string; className?: s
       <textarea
         ref={alan}
         readOnly
-        rows={Math.min(9, metin.split('\n').length)}
+        rows={Math.min(satir, metin.split('\n').length)}
         value={metin}
         aria-label={t('uyariKod.kopyalaAd')}
         onFocus={(e) => e.currentTarget.select()}
@@ -60,7 +60,7 @@ export function KodSatiri({ uyari, ortali, className }: { uyari: EkranUyarisi; o
   return (
     <div className={cn('text-[13px] text-muted', className)} data-kod={uyari.kod}>
       <div className={cn('flex flex-wrap items-center gap-x-2', ortali && 'justify-center')}>
-        <span className="tabular-nums">
+        <span>
           {uyari.kod}
           {no != null && ` · ${t('uyariKod.kayit', { no })}`}
         </span>

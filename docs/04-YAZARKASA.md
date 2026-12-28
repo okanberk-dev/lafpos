@@ -273,6 +273,18 @@ ulaşmayan gönderim (`okc.not_delivered`), fiş iptali (`okc.void`, `okc.void_c
 nüshası basılınca `okc.store_copy` (§4.1). Aynı sonuç ikinci kez gelirse işlem ve kayıt tekrarlanmaz.
 Son hata Genel bakış › Sistem sağlığı'nda ve Yazarkasa sayfasında görünür.
 
+**Para uyarısı** (28 Aralık 2026; `server/okc/para-uyarisi.ts`, ekran `src/components/ParaUyarisi.tsx`): cihaz ödemeyi
+aldı ama adisyona yazılırken hata çıktıysa (K-301) ya da cihaz fişi eksik ödemeyle kapattıysa (K-302) bütün kasa
+ekranlarında kırmızı kutu durur. Uyarı fişin `result` alanında saklanır (göç yok): sayfa ve kasa programı yeniden açılınca
+da görünür. K-301 varken o adisyona kart ya da nakit ödeme, cihaza yeni sepet ve ciro dışı kapanış kabul edilmez (409
+`okc_alindi`): aynı para iki kez alınmaz. Kapatma ("Anladım") denetim kaydına yazılır (`okc.uyari_onay`); K-301'i
+`odeme.iade`, K-302'yi `odeme.al` yetkisi kapatır, yetkisi olmayan yetkili PIN'i ister. Fiş cihazda iptal edilince ikisi de,
+kalan alınınca K-302 kendiliğinden kalkar. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
+yeniden kurulunca okunur (`GET /api/okc/para-uyarilari`).
+
+Cihaza gönderirken yanıt gelmezse (K-303) ya da ödeme isteği yanıtsız kalırsa (K-306) sonuç bilinmez: ödeme penceresi bunu
+yazar, "Yeniden dene" aynı istek numarasıyla gider ve sunucu ikinci kez yazmaz.
+
 ## 7. Sık sorunlar
 
 - **"TokenX bilgileri .env dosyasında eksik"**: `TOKENX_AUTH_URL`, `TOKENX_BASKET_URL`, `TOKENX_CLIENT_ID`,

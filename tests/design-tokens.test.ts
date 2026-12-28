@@ -223,7 +223,8 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     expect(toast).toContain("const NIGHT_FOCUS = '[--focus:var(--admin-on-ink)] dark:[--focus:var(--admin-primary)]'");
     // Bildirim tonlarının kendisi (yalnız sabitin tanımı değil): mürekkep zeminli dört ton da halkayı krem yapar
     for (const tone of ['ok', 'err', 'info', 'warn']) expect(toast, tone).toContain(`${tone}: \`\${NIGHT_FOCUS} bg-night`);
-    expect(toast.match(/focus-visible:-outline-offset-2/g)?.length, 'halka düğmenin içinde').toBe(2);
+    // Kapat, bildirimin eylemi ve Kopyala
+    expect(toast.match(/focus-visible:-outline-offset-2/g)?.length, 'halka düğmenin içinde').toBe(3);
   });
 
   it('pirinç dolgunun üstündeki yazının kendi adı var (text-on-gold); text-gold-ink altın metindir', () => {

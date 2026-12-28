@@ -262,7 +262,8 @@ describe('ödeme penceresinin kaynağı', () => {
   const src = readFileSync(join(process.cwd(), 'src/pages/order/PaymentModal.tsx'), 'utf8');
 
   it('Öde (düğme, Enter kısayolu, Başka yoldan aldım) tek yoldan geçer: önce onay, sonra cihaza gönderim ya da ödeme kaydı', () => {
-    expect(src).toMatch(/onEnter: \(\) => \{\s*if \(valid && !busy && !splitBusy\) void pay\(\);/);
+    // Sonucu belirsiz ödemede (K-306) Enter yeni ödeme başlatmaz, aynı isteği yineler
+    expect(src).toMatch(/onEnter: \(\) => \{\s*if \(odemeBelirsiz && !busy\) void odemeyiYinele\(\);\s*else if \(valid && !busy && !splitBusy\) void pay\(\);/);
     expect(src).toContain('onClick={() => void pay(true)}');
     expect(src).toContain('const ask = payConfirmFor({ method: gorunenTur, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos }, dil);');
     // "Başka POS'tan çekildi" (tests/kart-elle.test.ts) aynı kapıdan geçer: cihazsız kayıt, onay kodu notta

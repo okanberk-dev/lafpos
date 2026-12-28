@@ -31,7 +31,7 @@ export function sonUyarilariOku(ham: string | null, now = Date.now()): SonUyari[
     if (!Array.isArray(v)) return [];
     return v
       .filter((x): x is SonUyari => !!x && typeof x === 'object' && uyariKoduMu((x as SonUyari).kod) && Number.isFinite((x as SonUyari).at) && (x as SonUyari).at <= now + 60_000 && now - (x as SonUyari).at < SON_UYARI_SURE_MS)
-      .map((x) => ({ kod: x.kod, at: x.at, yol: ekranYolu(x.yol), kayit: kayitNoOf(x.kayit), surum: typeof x.surum === 'string' && /^[\d.]{1,20}$/.test(x.surum) ? x.surum : null }))
+      .map((x) => ({ kod: x.kod, at: x.at, yol: ekranYolu(x.yol), kayit: kayitNoOf(x.kayit), surum: typeof x.surum === 'string' && /^\d{1,4}(\.\d{1,4}){2}$/.test(x.surum) ? x.surum : null }))
       .sort((a, b) => b.at - a.at)
       .slice(0, SON_UYARI_EN_COK);
   } catch {
@@ -53,9 +53,9 @@ const yaz = (liste: SonUyari[]) => {
     /* depolama kapalı ya da dolu: liste yalnız bellekte */
   }
 };
-const okuDepodan = () => {
+const okuDepodan = (now = Date.now()) => {
   try {
-    return sonUyarilariOku(depo()?.getItem(ANAHTAR) ?? null);
+    return sonUyarilariOku(depo()?.getItem(ANAHTAR) ?? null, now);
   } catch {
     return [];
   }
@@ -77,7 +77,7 @@ export function sonUyariEkle(u: { kod: UyariKod; kayit?: number | null }, now = 
   if (UZAKTAN || musteriEkrani(yol)) return;
   const yeni: SonUyari = { kod: u.kod, at: now, yol: ekranYolu(yol), kayit: kayitNoOf(u.kayit), surum: SEKME_SURUMU || null };
   // Depo okunamıyorsa bellektekiler kalır
-  const eski = depo() ? okuDepodan() : useSonUyarilar.getState().liste;
+  const eski = depo() ? okuDepodan(now) : useSonUyarilar.getState().liste;
   const kalan = eski.filter((x) => !(x.kod === yeni.kod && x.kayit === yeni.kayit && x.yol === yeni.yol && now - x.at < AYNI_MS));
   const liste = [yeni, ...kalan].filter((x) => now - x.at < SON_UYARI_SURE_MS).slice(0, SON_UYARI_EN_COK);
   yaz(liste);

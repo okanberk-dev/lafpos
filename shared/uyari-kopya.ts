@@ -61,7 +61,8 @@ export function cihazAdi(ua: string | null | undefined): string | null {
 }
 
 const YAZARKASA = { pavo: 'Pavo', tokenx: 'Token', tokenkablo: 'Token (kablolu)', simulator: 'Eğitim cihazı' } as const;
-const SURUM = /^\d{1,4}(?:\.\d{1,4}){1,3}$/;
+/** Üç parça: dört parçalı sayı IP adresi olabilir */
+const SURUM = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
 /** Şube adı kısa bir addır: rakam dizisi, adres ya da işaret taşıyan metin yazılmaz */

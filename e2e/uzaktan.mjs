@@ -1836,13 +1836,13 @@ export async function runRemote(browser) {
           for (const p of problems) failures.push(`${where(name)}: ${p}`);
         }
         await context.unroute('**/api/kontrol/durum', connectedPanel);
-        // Açılış verisi alınamadı: açılış ekranının React'teki eşi (Sunucuya bağlanılamadı) de AsilPOS karosuyla
+        // Açılış verisi alınamadı: açılış ekranının React'teki eşi (hatanın adı ve kodu, U-900) de AsilPOS karosuyla
         step = 'kimlik › açılış hatası';
         problems.length = 0;
         const down = (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeye ulaşılamadı' }) });
         await context.route('**/api/bootstrap', down);
         await page.goto(`${server.base}/patron?uzaktan=1`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 15_000 });
+        await page.getByRole('alert').filter({ hasText: "AsilPOS Uzaktan'da bir sorun oldu" }).waitFor({ timeout: 15_000 });
         await splashShown(page, '.acilis--sayfa');
         problems.push(...(await markProblems(page, '.acilis--sayfa', mark)));
         await check(page, viewport, problems);
