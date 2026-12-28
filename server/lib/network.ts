@@ -11,6 +11,9 @@ export function isTailscaleV4(address: string): boolean {
 /** Tabletin bağlanacağı adres sanal ağ kartında değildir (WSL, Hyper-V, VirtualBox, VMware, Docker) */
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|vboxnet|bridge/i;
 
+/** Tabletlerin bağlanabileceği kartlar: sanal kartlar dışında kafenin ağı */
+export const gercekAglar = (info: NetworkInfoDTO): NetAddressDTO[] => info.lan.filter((a) => !VIRTUAL.test(a.name));
+
 /** Sunucunun dinlediği adresler: kafenin ağı ve Tailscale. Bağlantısız (169.254) ve iç adresler atlanır */
 export function networkInfo(interfaces = networkInterfaces()): NetworkInfoDTO {
   const lan: NetAddressDTO[] = [];

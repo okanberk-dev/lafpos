@@ -20,7 +20,8 @@ import { remoteShop } from './merkez';
 
 /**
  * Patrona telefon bildirimi (docs/07-UZAKTAN-ERISIM.md §4 "Bildirimler"): kasa önemli olayı AsilPOS Uzaktan'a imzalı
- * iter, site patronun telefonuna Web Push atar (api/_bildirim.ts). Olaylar: büyük iptal ya da ikram (eşik üstü), gün
+ * iter, site patronun telefonuna Web Push atar (api/_bildirim.ts). Olaylar: büyük iptal ya da ikram (eşik üstü), kasa
+ * bilgisayarının ağ adresi değişti (`ag`, lib/adres-takip.ts; ayrı anahtarı yok), gün
  * sonunda kasa farkı (eşik üstü), uzun internet kesintisi (dönünce, süresiyle), Pavo gün sonu alınamadı, kapanış
  * saatine 30 dakika kala gün hâlâ açık (`closingNoticeTick`), gün sonu lafmaliyet'e gitmedi (`lafmaliyet`: gövde
  * kurulamadı ya da kalıcı ret; ayrı anahtarı yok, sync/lafmaliyet.ts). Güncelleme sorununu Merkez nabızdan kendisi görür. Ayar
@@ -61,7 +62,7 @@ export function setNotifySettings(patch: Partial<NotifySettings>) {
 export interface Notice {
   /** Kuyruktaki kaydın kimliği (eski kayıtta yok: an, tür ve başlıkla eşlenir) */
   id?: string;
-  kind: 'iptal' | 'ikram' | 'kasa-farki' | 'internet' | 'pavo' | 'kapanis' | 'lafmaliyet' | 'deneme';
+  kind: 'iptal' | 'ikram' | 'kasa-farki' | 'internet' | 'ag' | 'pavo' | 'kapanis' | 'lafmaliyet' | 'deneme';
   title: string;
   body: string;
   at: number;

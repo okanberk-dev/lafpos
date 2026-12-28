@@ -36,6 +36,7 @@ import { COMP_KINDS, compReasonsOf } from '@shared/comp';
 import { tl, tlShort } from '@shared/money';
 import { fmtElapsed, fmtTime } from '@shared/time';
 import type { CompKind, FloorStateDTO, OrderDTO, ProductDTO, Size } from '@shared/types';
+import { TabletAdresi } from '@/components/display/TabletAdresi';
 import { SoldOutDialog } from '@/components/SoldOutDialog';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -924,13 +925,7 @@ function KafeAdisyon() {
           <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl(musteriEkraniYolu(displayCode)), musteriPencereAdi(displayCode))}>
             {t('siparis.yeniPencere')}
           </Button>
-          {/* Adres uygulamanın kökünden (demoda /demo öneki korunur); tablete elle yazılacağı için koyu ve kırılabilir. "Kasa"
-              ekranı adressiz açılır (varsayılan), "Kasa 2" adıyla */}
-          <p className="text-xs text-muted">
-            {parcala(t('siparis.ekranAdres'), {
-              adres: <span className="break-all font-medium text-ink-2">{new URL(appUrl(displayCode && displayCode !== 'kasa' ? musteriEkraniYolu(displayCode) : '/musteri-ekrani'), window.location.origin).href}</span>,
-            })}
-          </p>
+          <TabletAdresi metin="siparis.ekranAdres" code={displayCode} />
         </div>
       </Modal>
 
