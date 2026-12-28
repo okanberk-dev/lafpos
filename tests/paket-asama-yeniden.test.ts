@@ -47,6 +47,8 @@ beforeAll(async () => {
   const { setAdapter } = await import('../server/delivery/registry');
   setAdapter('getir', getirAdapter({ ...GETIR, apiUrl: getir.url, cloudUrl: getir.url, cloudSecret: CLOUD_SECRET, stepGapMs: GAP_MS, backupEveryMs: 0 }));
   await h.login('bar', '3333');
+  await h.ok('patron', 'POST', '/admin/users', { name: 'Kurye Ali', role: 'kurye', pin: '6161' });
+  await h.login('kurye', '6161');
   await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
   await h.ok('patron', 'PUT', '/platforms/trendyol', { mode: 'canli' });
   await h.ok('patron', 'PUT', '/platforms/getir', { mode: 'canli' });
@@ -67,7 +69,7 @@ afterEach(() => {
 });
 
 type Alarm = { id: number; action: string; severity: string; orderId: string | null; message: string };
-type Denetim = Alarm & { user?: string | null; userName?: string | null };
+type Denetim = Alarm & { userId?: string | null; userName?: string | null };
 
 const list = async () => (await h.ok<{ orders: PlatformOrderDTO[] }>('kasa', 'GET', '/platforms')).orders;
 const byId = async (id: string) => (await list()).find((o) => o.id === id)!;
@@ -222,6 +224,26 @@ describe('reddedilen aşama kasada görünür', () => {
     expect([r.status, r.json.result]).toEqual([200, 'old']);
     expect(giden(s.ext)).toEqual(['picked', 'invoiced']);
   });
+
+  it('yoğun günde de listeden düşmez: ardından 100\'den çok yeni sipariş gelse de sırası, nedeni ve aşaması yerinde', async () => {
+    const s = await reddedilen();
+    const { db, schema } = await import('../server/db/client');
+    const { eq, like } = await import('drizzle-orm');
+    const { orderId: _, ...kayit } = db.select().from(schema.platformOrders).where(eq(schema.platformOrders.id, s.id)).get()!;
+    const now = Date.now();
+    db.insert(schema.platformOrders)
+      .values(Array.from({ length: 101 }, (_, i) => ({ ...kayit, id: `yogun-${i}`, externalId: `yogun-${i}`, status: 'ret' as const, notifyParkedAt: null, lastError: null, receivedAt: now + i })))
+      .run();
+    try {
+      const orders = await list();
+      expect(orders).toHaveLength(orders.filter((o) => o.stage).length + 100);
+      expect(orders.find((o) => o.id === s.id)).toMatchObject({ stage: { step: 'hazir', auto: false }, lastError: expect.stringMatching(/"Hazır" bildirilemedi/) });
+      expect(orders.map((o) => o.receivedAt)).toEqual(orders.map((o) => o.receivedAt).sort((a, b) => b - a));
+      expect(new Set(orders.map((o) => o.id)).size).toBe(orders.length);
+    } finally {
+      db.delete(schema.platformOrders).where(like(schema.platformOrders.id, 'yogun-%')).run();
+    }
+  });
 });
 
 describe('platform kabul etti', () => {
@@ -272,6 +294,32 @@ describe('platform kabul etti', () => {
     expect((await audit(s.orderId, 'platform.notify_retry'))[0]!.message).toMatch(/^Garson /);
   });
 
+  it('kurye de (yalnız paket.yonet) yeniden dener; denetim satırı basanın kimliğini taşır', async () => {
+    const s = await reddedilen();
+    const r = await dene('kurye', s.id);
+    expect([r.status, r.json.result]).toEqual([200, 'accepted']);
+    const kurye = h.tokens.kurye && (await h.ok<{ me: { id: string } }>('kurye', 'GET', '/bootstrap')).me.id;
+    const [satir] = await audit(s.orderId, 'platform.notify_retry');
+    expect([satir!.userId, satir!.userName]).toEqual([kurye, 'Kurye Ali']);
+  });
+
+  it('önce uzun süre ulaşılamayıp sonra reddedilen aşama kabul edilince bu siparişin bütün aşama uyarıları kalkar, komşununkiler durur', async () => {
+    const s = await trendyolSiparisi('hazir');
+    const komsu = await trendyolSiparisi('hazir');
+    ty.statusFor.invoiced = [503, 503, 503, 503, 400, 400];
+    await live.reconcileNotifications();
+    await live.reconcileNotifications(Date.now() + 11 * 60_000);
+    await live.reconcileNotifications();
+    const ucu = ['platform.notify_rejected', 'platform.notify_failed', 'platform.notify_failed'];
+    expect((await patronda(s.orderId)).map((a) => a.action)).toEqual(ucu);
+    expect((await patronda(komsu.orderId)).map((a) => a.action)).toEqual(ucu);
+    expect((await dene('kasa', s.id)).json.result).toBe('accepted');
+    expect(await patronda(s.orderId)).toEqual([]);
+    expect((await patronda(komsu.orderId)).map((a) => a.action)).toEqual(ucu);
+    // Denetim kaydında hepsi durur
+    expect(await audit(s.orderId, 'platform.notify_failed')).toHaveLength(2);
+  });
+
   it('sonraki aşama reddedilirse yanıt onu söyler: önceki alarm kalkar, yalnız yeni aşamanın alarmı durur', async () => {
     const s = await reddedilen('teslim');
     ty.statusFor['manual-shipped'] = [409];
@@ -316,6 +364,9 @@ describe('platforma ulaşılamadı', () => {
     expect(r.json).toMatchObject({ result: 'unreachable', step: 'hazir', accepted: [], next: 'hazir' });
     expect(r.json.reason).toBeTruthy();
     expect((await byId(s.id)).stage).toEqual({ step: 'hazir', auto: true });
+    // Kartta yazan neden de yenisi
+    expect((await byId(s.id)).lastError).toContain(r.json.reason!);
+    expect((await byId(s.id)).lastError).toMatch(/forced 503/);
     // Tek istek gitti: aynı basışın içinde ikinci kez denenmez
     expect(giden(s.ext)).toEqual(['picked', 'invoiced', 'invoiced']);
     // Kasa yeniden başlasa da sürsün: veritabanında durur
@@ -367,6 +418,16 @@ describe('platforma ulaşılamadı', () => {
     expect(giden(s.ext)).toEqual(['picked', 'invoiced']);
     expect((await byId(s.id)).stage).toEqual({ step: 'hazir', auto: false });
     expect((await dene('kasa', s.id)).json.result).toBe('accepted');
+  });
+
+  it('platform Kapalı iken de denenir: yalnız yeni sipariş durur', async () => {
+    const s = await reddedilen();
+    await h.ok('patron', 'PUT', '/platforms/trendyol', { mode: 'kapali' });
+    const r = await dene('kasa', s.id);
+    await h.ok('patron', 'PUT', '/platforms/trendyol', { mode: 'canli' });
+    expect([r.status, r.json.result]).toEqual([200, 'accepted']);
+    expect(giden(s.ext)).toEqual(['picked', 'invoiced', 'invoiced']);
+    expect(await patronda(s.orderId)).toEqual([]);
   });
 
   it('anahtarlar kaldırılmışsa istek gitmez: 409, platform uygulamasından yönetin', async () => {
@@ -434,6 +495,49 @@ describe('Getir: aşama platformda zaten geçilmiş, henüz erken, kapanan adisy
     expect((await byId(s.id)).stage).toBeUndefined();
     expect(getirGiden(s.ext)).toEqual(['verify', 'prepare', 'prepare', 'prepare']);
     expect(await patronda(s.orderId)).toEqual([]);
+  });
+
+  it('Getir\'deki durum okunamazsa bekletilen aşama kabul sayılmaz (önceki denemenin yanıtı kaybolmuş olsa da): bekletme ve alarm durur, okununca karar verilir', async () => {
+    const s = await getirSiparisi(KENDI_KURYE);
+    await asama(s.orderId, 'hazir');
+    await live.reconcileNotifications();
+    await sleep(GAP_MS + 50);
+    // Teslimin ilk isteği yanıtsız kaldı; ikincisine Getir 3 dedi, durumu teslim edilmediğini söylüyor
+    getir.details[s.ext] = { ...s.o, status: 550, prepareDate: new Date().toISOString() };
+    getir.statusFor.deliver = [503, { status: 400, code: 3 }];
+    await asama(s.orderId, 'teslim');
+    await live.reconcileNotifications();
+    await live.reconcileNotifications();
+    expect((await byId(s.id)).stage).toEqual({ step: 'teslim', auto: false });
+    expect((await patronda(s.orderId)).filter((a) => a.action === 'platform.notify_rejected')).toHaveLength(1);
+    // Getir yine 3 der, durum bu kez okunamaz: kabul değil
+    getir.statusFor.deliver = [{ status: 400, code: 3 }];
+    getir.statusFor.order = [500];
+    const r = await dene('kasa', s.id);
+    expect(r.json).toMatchObject({ result: 'unreachable', step: 'teslim', accepted: [], next: 'teslim' });
+    expect(r.json.reason).toMatch(/durum okunamadı, yeniden denenecek$/);
+    expect((await byId(s.id)).stage).toEqual({ step: 'teslim', auto: true });
+    expect((await patronda(s.orderId)).filter((a) => a.action === 'platform.notify_rejected')).toHaveLength(1);
+    // Durum okundu, hâlâ geride: yeniden bekletilir
+    getir.statusFor.deliver = [{ status: 400, code: 3 }];
+    await live.reconcileNotifications();
+    expect((await byId(s.id)).stage).toEqual({ step: 'teslim', auto: false });
+    expect(await audit(s.orderId, 'platform.notify_rejected')).toHaveLength(1);
+  });
+
+  it('denemenin kendi yanıtı kaybolunca da: sonraki turda 3 ve okunamayan durum kabul değil, Getir "geçildi" deyince kalkar', async () => {
+    const s = await getirReddetti(KENDI_KURYE);
+    getir.statusFor.prepare = [503, { status: 400, code: 3 }, { status: 400, code: 3 }];
+    getir.details[s.ext] = { ...s.o, status: 550, prepareDate: new Date().toISOString() };
+    expect((await dene('kasa', s.id)).json.result).toBe('unreachable');
+    getir.statusFor.order = [500];
+    await live.reconcileNotifications();
+    expect((await byId(s.id)).stage).toEqual({ step: 'hazir', auto: true });
+    expect(await patronda(s.orderId)).toHaveLength(1);
+    await live.reconcileNotifications();
+    expect((await byId(s.id)).stage).toBeUndefined();
+    expect(await patronda(s.orderId)).toEqual([]);
+    expect((await audit(s.orderId, 'platform.notify_retry')).some((a) => /kendiliğinden yeniden denendi: platform bu aşamayı zaten geçmiş/.test(a.message))).toBe(true);
   });
 
   it('Getir kuryesine verilince adisyon kapanır; reddedilen "Yolda" kapanmış adisyonda da yeniden denenir', async () => {
@@ -580,6 +684,22 @@ describe('sıklık, eşzamanlılık ve yetki', () => {
     saatiIleriAl(61_000);
     expect((await dene('kasa', s.id)).json.result).toBe('accepted');
     expect(giden(s.ext)).toHaveLength(4);
+  });
+
+  it('bir dakika kabul edilen ve ulaşılamayan denemeden sonra da geçerli', async () => {
+    const s = await reddedilen();
+    expect((await dene('kasa', s.id)).json.result).toBe('accepted');
+    // Kabulün ardından sıradaki aşama reddedildi: düğme gelir ama dakika dolmadan istek gitmez
+    await asama(s.orderId, 'yolda');
+    ty.statusFor['manual-shipped'] = [409, 503];
+    await live.reconcileNotifications();
+    expect((await byId(s.id)).stage).toEqual({ step: 'yolda', auto: false });
+    expect((await dene('kasa', s.id)).status).toBe(429);
+    const once = giden(s.ext).length;
+    saatiIleriAl(61_000);
+    expect((await dene('kasa', s.id)).json.result).toBe('unreachable');
+    expect((await dene('mudur', s.id)).status).toBe(429);
+    expect(giden(s.ext)).toHaveLength(once + 1);
   });
 
   it('paketi ilerletemeyen kişi (bar ekranı) ve oturumsuz istek yeniden deneyemez; kayıtsız sipariş 404', async () => {

@@ -9536,7 +9536,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'platformSerit.odemeAdi.yok': 'none',
 
   // Platformun reddettiği teslim aşaması ve "Yeniden dene"nin sonucu (src/components/PlatformStageRetry.tsx)
-  'platformAsama.ipucu': 'If the problem is fixed, try again; if it still fails, mark the stage in the platform’s app',
+  'platformAsama.ipucu': 'If the problem is fixed, try again; if it still fails, mark the stage in the platform’s app (this note won’t clear right away)',
   'platformAsama.kendiliginden': 'The till keeps trying by itself',
   'platformAsama.kapandi': 'Bill closed',
   'platformAsama.kabulEtti': '{platform} accepted: {asamalar}',

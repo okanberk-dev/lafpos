@@ -451,9 +451,7 @@ const reddedilenAdisyon = state('@tz', 'reddedilen-asama', async (page) => {
   await reddedilenAsama(page, id, 12);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await settle(page);
-  // Telefonda adisyon ürünlerin altındaki sepette açılır
-  const sepet = page.locator('[data-action-bar] button').first();
-  if (await sepet.isVisible()) await sepet.click({ timeout: 5000 });
+  // Telefonda sepet açılmadan, ürünlerin üstünde (sepetteki yeri e2e/paket-asama.mjs'te)
   const button = page.getByRole('button', { name: /^Yeniden dene · / }).first();
   await button.waitFor({ timeout: 8000 });
   await button.scrollIntoViewIfNeeded();

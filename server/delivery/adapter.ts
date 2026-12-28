@@ -78,9 +78,10 @@ export interface PlatformAdapter {
   reconfirm?(order: PlatformOrderPayload): Promise<void | 'already'>;
   /**
    * Teslim aşaması; platformda karşılığı yoksa (platform kuryesi kendi yazar) false döner, istek gitmez. 'already':
-   * platform bu aşamayı zaten geçmiş (yalnız söyleyebilen bağdaştırıcı: Getir'de durum okunur); aşama gitmiş sayılır
+   * platform bu aşamayı zaten geçmiş (yalnız söyleyebilen bağdaştırıcı: Getir'de durum okunur); aşama gitmiş sayılır.
+   * `parked`: platformun reddettiği (bekletilen) aşama yeniden deneniyor; sonuç varsayılmaz, anlaşılamıyorsa geçici hata
    */
-  notify(order: PlatformOrderPayload, status: PlatformNotify, courier: PlatformCourier): Promise<boolean | 'already'>;
+  notify(order: PlatformOrderPayload, status: PlatformNotify, courier: PlatformCourier, parked?: boolean): Promise<boolean | 'already'>;
   /**
    * Bağlantı sınaması (server/sync/platform-sinama.ts): platforma TEK ve yan etkisiz istek; sipariş kabul ya da ret
    * etmez, gelen kutusunu silmez, kasada sipariş kaydı açmaz. Platform bilgileri kabul ederse döner, etmezse

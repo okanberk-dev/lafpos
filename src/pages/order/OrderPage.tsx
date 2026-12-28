@@ -815,6 +815,7 @@ function KafeAdisyon() {
           <div className="min-h-0 flex-1">
             {tab === 'menu' && editable ? (
               <div className="flex h-full flex-col">
+                {order.platform && <AdisyonAsamasi orderId={order.id} kisa />}
                 <div className="min-h-0 flex-1">
                   <ProductPanel onQuickAdd={quickAdd} onCustomize={(p, size) => setOptions({ product: p, size, editing: null })} />
                 </div>

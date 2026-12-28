@@ -3,10 +3,12 @@
  * gerçek sunucu, karşısında sunucu testlerinin sahte Trendyol Go'su (tests/fake-trendyol.ts). Akışlarla koşar (run.mjs):
  *
  * 1. Ret paketin durduğu yerde yazar: Siparişler'de açık siparişin kartı ve adisyonu kapanmış siparişin kendi kartı, iki
- *    adisyon ekranı, patronda Yönetim › Paket platformları. İki dilde, dar telefonda ve koyu temada taşma, 44 px ve konsol.
+ *    adisyon ekranı (telefonda sepet açılmadan, ürünlerin üstünde), patronda Yönetim › Paket platformları. İki dilde, dar
+ *    telefonda ve koyu temada taşma, 44 px ve konsol.
  * 2. Kasiyer telefonda basar: platform yine reddeder ve nedeni yazar; hemen yeniden basınca kaç saniye kaldığı yazar.
  * 3. Kasiyer ve patron aynı siparişe aynı anda basar: platforma tek istek gider, ikisi de kabulü görür; kart ve patronun
  *    uyarısı kalkar, öteki siparişinki durur.
+ * 4. Açık platform siparişi kalmayınca garson (`siparis.al`) Paket sekmesini açar: kapanmış siparişin reddi ve düğmesi orada.
  *
  * Görüntüler e2e/out/paket-asama-*.png.
  */
@@ -133,11 +135,16 @@ export async function runPaketAsama(browser) {
           await dugme(page, 'E2LF').waitFor({ timeout: 8000 });
           await denetle(page, problems, viewport, `${dil}-siparisler`);
           await ac(`/adisyon/${acik.orderId}`);
-          // Telefonda adisyon ürünlerin altındaki sepette açılır
-          const sepet = page.locator('[data-action-bar] button').first();
-          if (SWEEP_VIEWPORTS[viewport].hasTouch && (await sepet.isVisible())) await sepet.click({ timeout: 5000 });
           await dugme(page, 'K7PM').scrollIntoViewIfNeeded({ timeout: 8000 });
           await denetle(page, problems, viewport, `${dil}-adisyon`);
+          // Telefonda hesap ürünlerin altındaki sepette açılır: ret orada da
+          const sepet = page.locator('[data-action-bar] button').first();
+          if (SWEEP_VIEWPORTS[viewport].hasTouch) {
+            await sepet.click({ timeout: 5000 });
+            await page.getByRole('button', { name: /^(Ürün ekle|Add item)$/ }).first().waitFor({ timeout: 5000 });
+            await dugme(page, 'K7PM').scrollIntoViewIfNeeded({ timeout: 8000 });
+            await denetle(page, problems, viewport, `${dil}-adisyon-sepet`);
+          }
           await ac(`/adisyon/${kapanan.orderId}`);
           await dugme(page, 'E2LF').scrollIntoViewIfNeeded({ timeout: 8000 });
           await denetle(page, problems, viewport, `${dil}-kapanan-adisyon`);
@@ -198,6 +205,26 @@ export async function runPaketAsama(browser) {
         delete ty.delayFor['manual-delivered'];
         await kasiyer.context.close();
         await patron.context.close();
+      }
+    });
+
+    await step('açık platform siparişi kalmayınca garson Paket sekmesinde kapanmış siparişin reddini ve düğmesini görür; sekmeyi açmadan istek gitmez', async () => {
+      const nakit = (await api.call('kasa', 'GET', '/bootstrap')).paymentMethods.find((m) => m.kind === 'nakit');
+      const { total } = await api.call('kasa', 'GET', `/orders/${acik.orderId}`);
+      await api.call('kasa', 'POST', `/orders/${acik.orderId}/payments`, { methodId: nakit.id, amount: total });
+      assert((await api.call('kasa', 'GET', `/orders/${acik.orderId}`)).status === 'kapali', 'ödenen adisyon kapanmadı');
+      const { context, page, problems } = await openContext(browser, 'telefon', api.tokens.garson);
+      let sorulan = 0;
+      page.on('request', (r) => void (new URL(r.url()).pathname === '/api/platforms' && sorulan++));
+      try {
+        await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        assert(sorulan === 0, `Paket sekmesi açılmadan ${sorulan} istek gitti`);
+        await page.getByRole('tab', { name: PAKET }).click({ timeout: 8000 });
+        await dugme(page, 'K7PM').waitFor({ timeout: 8000 });
+        await denetle(page, problems, 'telefon', 'garson-kapanan');
+      } finally {
+        await context.close();
       }
     });
   } finally {

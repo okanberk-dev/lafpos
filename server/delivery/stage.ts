@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import type { PlatformOrderDTO, PlatformOrderPayload, PlatformStage } from '@shared/platforms';
 import { type DB, schema, type Tx } from '../db/client';
 import { getSyncState, setSyncState } from '../lib/settings';
@@ -71,13 +71,23 @@ export function setRetrying(t: Tx, id: string, on: boolean) {
   setSyncState(RETRY_KEY, { ids: on ? [...kept, id] : kept });
 }
 
-/** Bu siparişin "platform kabul etmedi" alarmları: aşama kabul edilince `platform.notify_retry` kaydına yazılır */
+/**
+ * Bu siparişin patronun listesindeki aşama uyarıları ("platform kabul etmedi" ve ondan önceki "gitmiyor"): aşama kabul
+ * edilince `platform.notify_retry` kaydına yazılır
+ */
 export function stageAlarms(t: Tx, row: Pick<PlatformRow, 'orderId' | 'decidedAt'>): number[] {
   if (!row.orderId) return [];
   return t
     .select({ id: schema.auditLog.id })
     .from(schema.auditLog)
-    .where(and(eq(schema.auditLog.severity, 'alarm'), gte(schema.auditLog.at, row.decidedAt ?? 0), eq(schema.auditLog.action, 'platform.notify_rejected'), eq(schema.auditLog.orderId, row.orderId)))
+    .where(
+      and(
+        inArray(schema.auditLog.severity, ['uyari', 'alarm']),
+        gte(schema.auditLog.at, row.decidedAt ?? 0),
+        inArray(schema.auditLog.action, ['platform.notify_rejected', 'platform.notify_failed']),
+        eq(schema.auditLog.orderId, row.orderId),
+      ),
+    )
     .orderBy(desc(schema.auditLog.id))
     .all()
     .map((a) => a.id);

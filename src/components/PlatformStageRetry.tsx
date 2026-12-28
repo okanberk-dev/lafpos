@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
+import { cn } from '@/lib/cn';
 import { type DilAnahtari, t, useDilDegeri, useT } from '@/lib/dil';
 import { useKapi } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
@@ -26,10 +27,14 @@ export function useAsamaDenenir(): boolean {
   return !REMOTE && platformAcik && (can('paket.yonet') || can('siparis.al'));
 }
 
-/** Aşaması reddedilmiş ve yeniden denenebilen siparişler. `enabled`: istek gitsin mi (platform siparişi olmayan kasa sormaz) */
+/**
+ * Aşaması reddedilmiş ve yeniden denenebilen siparişler. `enabled`: istek gitsin mi. Bir kez sorulduysa sürer: son platform
+ * siparişinin adisyonu kapanınca gelen ret de görünsün
+ */
 export function useReddedilenler(enabled: boolean): PlatformOrderDTO[] {
   const denenir = useAsamaDenenir();
-  const { data } = usePlatforms(enabled && denenir);
+  const soruldu = useQueryClient().getQueryData(['platforms']) !== undefined;
+  const { data } = usePlatforms((enabled || soruldu) && denenir);
   return denenir ? (data?.orders ?? []).filter((o) => o.stage) : [];
 }
 
@@ -92,22 +97,28 @@ export function AsamaDene({ order, className }: { order: PlatformOrderDTO; class
   );
 }
 
-/** Platformun nedeni ve ne yapılacağı, altında düğme; ulaşılamadığı için kendiliğinden denenen aşamada yalnız durum */
-export function ReddedilenAsama({ order, className }: { order: PlatformOrderDTO; className?: string }) {
+/**
+ * Platformun nedeni ve ne yapılacağı, altında düğme; ulaşılamadığı için kendiliğinden denenen aşamada yalnız durum.
+ * `kisa`: nedenin ilk iki satırı ve düğme
+ */
+export function ReddedilenAsama({ order, kisa, className }: { order: PlatformOrderDTO; kisa?: boolean; className?: string }) {
   const tr = useT();
   const dil = useDilDegeri();
   const auto = !!order.stage?.auto;
   return (
     <Notice tone={auto ? 'warn' : 'danger'} className={className}>
-      <p className="break-words font-medium">{sunucuMetni(dil, order.lastError ?? '')}</p>
-      <p className="mt-0.5 text-[13px] text-ink-2">{tr(auto ? 'platformAsama.kendiliginden' : 'platformAsama.ipucu')}</p>
+      <p className={cn('break-words font-medium', kisa && 'line-clamp-2')}>{sunucuMetni(dil, order.lastError ?? '')}</p>
+      {(auto || !kisa) && <p className="mt-0.5 text-[13px] text-ink-2">{tr(auto ? 'platformAsama.kendiliginden' : 'platformAsama.ipucu')}</p>}
       {!auto && <AsamaDene order={order} className="mt-2" />}
     </Notice>
   );
 }
 
-/** Adisyonda, hesabın üstünde: yalnız bu siparişin reddi */
-export function AdisyonAsamasi({ orderId }: { orderId: string }) {
+/**
+ * Adisyonda, hesabın üstünde: yalnız bu siparişin reddi. `kisa`: telefonda, sepet açılmadan, ürünlerin üstünde (onlara yer
+ * kalsın; nedenin tamamı sepette)
+ */
+export function AdisyonAsamasi({ orderId, kisa }: { orderId: string; kisa?: boolean }) {
   const order = useReddedilenler(true).find((o) => o.orderId === orderId);
-  return order ? <ReddedilenAsama order={order} className="mx-3 mb-1 mt-3" /> : null;
+  return order ? <ReddedilenAsama order={order} kisa={kisa} className="mx-3 mb-1 mt-3" /> : null;
 }

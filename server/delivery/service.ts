@@ -375,30 +375,28 @@ function toDTO(t: Tx | DB, row: PlatformRow, now: number): PlatformOrderDTO {
 }
 
 /**
- * Onay bekleyenler ve son 12 saatte karar verilenler; platformun bir aşamasını reddettiği sipariş daha eski de olsa (ileri
- * tarihli sipariş günler önce gelir) yeniden denenebildiği sürece
+ * Onay bekleyenler ve son 12 saatte karar verilenler (en yeni 100); platformun bir aşamasını reddettiği sipariş daha eski
+ * de olsa (ileri tarihli sipariş günler önce gelir; yoğun günde ardından 100'den çok sipariş gelir) yeniden denenebildiği
+ * sürece
  */
 export function listPlatformOrders(t: Tx | DB, now = Date.now()): PlatformOrderDTO[] {
-  const from = now - 12 * 3600_000;
   const rows = t
     .select()
     .from(schema.platformOrders)
-    .where(
-      or(
-        eq(schema.platformOrders.status, 'bekliyor'),
-        isNotNull(schema.platformOrders.cancelPendingAt),
-        gte(schema.platformOrders.receivedAt, from),
-        and(eq(schema.platformOrders.status, 'kabul'), isNotNull(schema.platformOrders.notifyParkedAt), gte(schema.platformOrders.decidedAt, now - RECONCILE_WINDOW_MS)),
-      ),
-    )
+    .where(or(eq(schema.platformOrders.status, 'bekliyor'), isNotNull(schema.platformOrders.cancelPendingAt), gte(schema.platformOrders.receivedAt, now - 12 * 3600_000)))
     .orderBy(desc(schema.platformOrders.receivedAt))
     .limit(100)
     .all();
-  return rows.flatMap((r) => {
-    const o = toDTO(t, r, now);
-    // Yalnız reddedilen aşaması için gelen eski kayıt, aşama artık denenemiyorsa (iptal, geri alınmış aşama) listede yok
-    return o.stage || r.status === 'bekliyor' || r.cancelPendingAt != null || r.receivedAt >= from ? [o] : [];
-  });
+  const listed = new Set(rows.map((r) => r.id));
+  const refused = t
+    .select()
+    .from(schema.platformOrders)
+    .where(and(eq(schema.platformOrders.status, 'kabul'), isNotNull(schema.platformOrders.notifyParkedAt), gte(schema.platformOrders.decidedAt, now - RECONCILE_WINDOW_MS)))
+    .all()
+    .filter((r) => !listed.has(r.id))
+    .map((r) => toDTO(t, r, now))
+    .filter((o) => o.stage);
+  return [...rows.map((r) => toDTO(t, r, now)), ...refused].sort((a, b) => b.receivedAt - a.receivedAt);
 }
 
 /** Platformda (tablette) kabul edilmiş siparişin kasaya alınabileceği en uzun süre: sipariş ya da teslim saatinden */

@@ -114,10 +114,10 @@ export default function OrdersPage() {
   };
 
   const all = open.data ?? [];
-  // Platformun reddettiği aşama siparişin kendi kartında; platform siparişi olmayan kasada istek gitmez (paket yetkilide
-  // sorgu zaten açık: PlatformInbox). Tahsilatı platformun yaptığı sipariş son aşaması reddedilince çoktan kapanmıştır:
-  // Paket sekmesinde kendi kartı olur
-  const reddedilenler = useReddedilenler(can('paket.yonet') || all.some((o) => o.platform));
+  // Platformun reddettiği aşama siparişin kendi kartında. Tahsilatı platformun yaptığı sipariş son aşaması reddedilince
+  // çoktan kapanmıştır: Paket sekmesinde kendi kartı olur. Paket yetkilide sorgu zaten açık (PlatformInbox); garson açık
+  // platform siparişi varken ya da Paket sekmesini açınca sorar (platformu olmayan kasada sekme açılmadan istek gitmez)
+  const reddedilenler = useReddedilenler(can('paket.yonet') || tab === 'paket' || all.some((o) => o.platform));
   const kapanmisRet = open.data ? reddedilenler.filter((r) => (r.payload.scheduledFor ?? r.receivedAt) >= now - KAPANAN_MS && !all.some((o) => o.id === r.orderId)) : [];
   // Kapanmış, hazır kalemi teslim bekleyen tezgâh ve gel-al satışı (önce ödenen): en üstte, "Ödendi" rozetiyle. Teslim
   // yetkisi olmayan (kurye) düğmesiz kart görmez

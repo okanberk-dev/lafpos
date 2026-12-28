@@ -1199,7 +1199,8 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
       .limit(40)
       .all();
   let uyariSatirlari = uyarilar();
-  // Platformun reddettiği aşama sonradan kabul edildiyse alarmı listeden kalkar (kayıt Denetim'de durur)
+  // Platformun reddettiği aşama sonradan kabul edildiyse alarmı ve ondan önceki "gitmiyor" uyarıları listeden kalkar
+  // (kayıt Denetim'de durur)
   if (uyariSatirlari.some((a) => a.action === 'platform.notify_rejected')) {
     const kalkan = clearedStageAlarms(db, since);
     if (kalkan.length) uyariSatirlari = uyarilar(kalkan);

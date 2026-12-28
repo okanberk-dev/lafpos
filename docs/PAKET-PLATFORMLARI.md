@@ -605,11 +605,13 @@ Platform bir teslim aşamasını kalıcı reddedince (400, 404, 409, 410, 422) a
 kendiliğinden gitmez, patrona alarm düşer. Neden sonradan ortadan kalkmış olabilir (platform arızada yanlış kod döndü,
 sipariş platformun uygulamasında geç onaylandı, bağlantı düzeltildi); o zaman kasada **Yeniden dene**'ye basılır
 (`POST /api/platforms/orders/:id/stage-retry`; `server/delivery/live.ts` `retryStage`, durumu `server/delivery/stage.ts`):
-- **Nerede:** platformun nedeniyle birlikte paketin durduğu yerde: Siparişler'de siparişin kartı, adisyon ekranı ve
-  Yönetim › Paket platformları'nda "Son 12 saat". Tahsilatı platformun yaptığı siparişin adisyonu son aşamada çoktan
-  kapanmıştır; o sipariş 12 saat (ileri tarihlide teslim saatinden) Siparişler › Paket ve gel-al'da "Adisyon kapandı" diye
-  ayrı kart olur. Patronun "Dikkat isteyenler" listesindeki alarm adisyonu açar. AsilPOS Uzaktan alarmı gösterir, işlem
-  yapmaz: düğme yok. Deneme siparişi (tarayıcı demosu dahil) platforma hiç gitmediği için reddi de düğmesi de olmaz.
+- **Nerede:** platformun nedeniyle birlikte paketin durduğu yerde: Siparişler'de siparişin kartı, adisyon ekranı
+  (telefonda sepet açılmadan, ürünlerin üstünde kısa) ve Yönetim › Paket platformları'nda "Son 12 saat". Tahsilatı platformun
+  yaptığı siparişin adisyonu son aşamada çoktan kapanmıştır; o sipariş 12 saat (ileri tarihlide teslim saatinden)
+  Siparişler › Paket ve gel-al'da "Adisyon kapandı" diye ayrı kart olur. Paket yetkisi olmayan (garson) listeyi açık
+  platform siparişi varken ya da o sekmeyi açınca ister: platformu olmayan kasada sekme açılmadan istek gitmez. Patronun
+  "Dikkat isteyenler" listesindeki alarm adisyonu açar. AsilPOS Uzaktan alarmı gösterir, işlem yapmaz: düğme yok. Deneme
+  siparişi (tarayıcı demosu dahil) platforma hiç gitmediği için reddi de düğmesi de olmaz.
 - **Kim:** paketi bir sonraki aşamaya geçirebilen kişi (`POST /api/orders/:id/delivery` ile aynı: `paket.yonet` ya da
   `siparis.al`); sunucu denetler.
 - **Ne gider:** platforma gitmemiş ilk aşama, kabul edilirse sıradakiler. Platformun kabul ettiği aşama bir daha gitmez,
@@ -620,13 +622,17 @@ sipariş platformun uygulamasında geç onaylandı, bağlantı düzeltildi); o z
   Getir söyleyebiliyor), gönderilecek aşama kalmadı, sipariş iptal, 48 saatten eski.
 - **Ulaşılamadıysa ve erkense** kasa aşamayı olağan turda kendiliğinden sürdürür (kasa yeniden başlasa da; `sync_state`
   `platform.notify.retry`). O sürede düğmenin yerinde "Kasa kendiliğinden yeniden deniyor" yazar.
-- **Bekletme ve alarm yalnız platform kabul edince** (ya da aşamayı zaten geçmişse) kalkar: alarm patronun listesinden ve
-  Uzaktan'dan düşer, Denetim kaydında durur. Yine rette aşama yeniden bekletilir, ikinci alarm düşmez.
+- **Bekletme ve alarm yalnız platform kabul edince** (ya da aşamayı zaten geçmişse) kalkar: alarm (varsa retten önceki
+  "gitmiyor" uyarılarıyla) patronun listesinden ve Uzaktan'dan düşer, Denetim kaydında durur. Yine rette aşama yeniden
+  bekletilir, ikinci alarm düşmez. Getir'deki durum okunamıyorsa kabul varsayılmaz: ulaşılamadı sayılır.
+- **Platformun uygulamasından işaretlenen aşamayı kasa göremez** (yalnız Getir söyler, yeniden denenince): uyarı hemen
+  kalkmaz, iş eksik kalmış demek değildir. Açık adisyondaki uyarı kabulden 48 saat, kapanmış adisyonun kartı 12 saat sonra
+  kendiliğinden gider; patronun alarmı o iş gününün listesinde durur.
 - **Denetim kaydı** `platform.notify_retry` (bilgi): kim, hangi sipariş, hangi aşama, sonuç. Platforma giden her basış bir
   satır; kendiliğinden denemenin yalnız sonucu (kabul ya da ret) bir satır. Kabulün satırı kalkan alarmları taşır
   (`data.cleared`).
-- **Sıklık:** aynı siparişte denemeler arası en az 60 saniye (429 `rate_limited`, iletide kalan süre). İki kişi aynı anda
-  basarsa tek istek gider, ikisi aynı yanıtı alır.
+- **Sıklık:** aynı siparişte iki basış arası en az 60 saniye (429 `rate_limited`, iletide kalan süre); kasanın kendiliğinden
+  denemesi olağan turdadır (20 sn), bu sınıra bakmaz. İki kişi aynı anda basarsa tek istek gider, ikisi aynı yanıtı alır.
 - **Bağlantı düzeltilince bekletilen aşama kendiliğinden denenmez:** anahtar değişse de, platform kapatılıp açılsa da
   düğmeye basmak gerekir (ret çoğu zaman siparişe aittir; toplu deneme aynı retleri yeniden toplardı). Anahtar reddi (401,
   403) zaten bekletmez: o aşama her turda denenir, anahtar düzelince gider. Platform Kapalı'da da denenir (yalnız yeni

@@ -8,7 +8,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Paket platformu bir aşamayı (Hazır, Yolda, Teslim edildi) kabul etmediğinde nedeni siparişin kartında ve adisyonunda
   yazar; "Yeniden dene" ile kasadan yeniden gönderirsiniz. Platform kabul edince patronun uyarısı da kalkar.
-- Platforma o an ulaşılamazsa kasa kendiliğinden yeniden dener. Aynı siparişte iki deneme arası en az bir dakikadır.
+- Platforma o an ulaşılamazsa kasa kendiliğinden yeniden dener. Düğmeye aynı siparişte dakikada bir basabilirsiniz.
 
 ## 0.134.0 (27 Aralık 2026)
 

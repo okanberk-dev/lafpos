@@ -646,7 +646,7 @@ async function retryRefused(a: PlatformAdapter, row: PlatformRow, steps: Platfor
   let error: unknown = null;
   try {
     // Platformda karşılığı olmayan aşama (false: istek gitmez) geçilir
-    for (step of steps) if ((got = await a.notify(row.payload, step, row.payload.courier))) break;
+    for (step of steps) if ((got = await a.notify(row.payload, step, row.payload.courier, true))) break;
   } catch (e) {
     error = e;
   }

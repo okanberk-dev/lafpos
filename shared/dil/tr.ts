@@ -9727,7 +9727,7 @@ export const tr = {
   'platformSerit.odemeAdi.yok': 'yok',
 
   // Platformun reddettiği teslim aşaması ve "Yeniden dene"nin sonucu (src/components/PlatformStageRetry.tsx)
-  'platformAsama.ipucu': 'Sorun giderildiyse yeniden deneyin; olmazsa aşamayı platform uygulamasından işaretleyin',
+  'platformAsama.ipucu': 'Sorun giderildiyse yeniden deneyin; olmazsa aşamayı platform uygulamasından işaretleyin (bu uyarı hemen kalkmaz)',
   'platformAsama.kendiliginden': 'Kasa kendiliğinden yeniden deniyor',
   'platformAsama.kapandi': 'Adisyon kapandı',
   'platformAsama.kabulEtti': '{platform} kabul etti: {asamalar}',

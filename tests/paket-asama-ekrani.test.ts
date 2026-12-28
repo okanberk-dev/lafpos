@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 const RET = 'Trendyol Go: "Hazır" bildirilemedi (sipariş bu durumda değil)';
-const IPUCU = 'Sorun giderildiyse yeniden deneyin; olmazsa aşamayı platform uygulamasından işaretleyin';
+const IPUCU = 'Sorun giderildiyse yeniden deneyin; olmazsa aşamayı platform uygulamasından işaretleyin (bu uyarı hemen kalkmaz)';
 const TURKCE = /[çğıöşüÇĞİÖŞÜâ]|(?<![\p{L}\d])(?:adisyon\p{L}*|yeniden|dene\p{L}*|kendiliğinden|platformun?|uygulama\p{L}*|kapandı|teslim|paket|sipariş\p{L}*)(?![\p{L}\d])/iu;
 
 const kayit = (x: Partial<PlatformOrderDTO> = {}): PlatformOrderDTO => ({
@@ -139,13 +139,17 @@ const turkceKalan = (html: string) =>
     .map((s) => s.replaceAll('Mert Kaya', '').replaceAll('Deniz', '').trim())
     .filter((s) => s && TURKCE.test(s));
 
-const siparisler = async (perms: string[], acik: unknown[], platformlar: PlatformOrderDTO[] | null, profil: unknown = null) => {
+const siparislerEkrani = async (perms: string[], acik: unknown[], platformlar: PlatformOrderDTO[] | null, profil: unknown = null) => {
   const { default: OrdersPage } = (await load('src/pages/OrdersPage.tsx')) as { default: FC };
   const qc = istemci(perms, platformlar, profil);
   qc.setQueryData(['orders', 'acik'], acik);
   qc.setQueryData(['orders', 'kapali', 'teslim'], []);
-  return ciz(qc, createElement(OrdersPage));
+  const html = ciz(qc, createElement(OrdersPage));
+  // Ekran `/api/platforms`'u ister mi (sunucuda çizimde istek çıkmaz, sorgunun ayarında durur)
+  const sorar = (qc.getQueryCache().find({ queryKey: ['platforms'] })?.options as { enabled?: boolean } | undefined)?.enabled;
+  return { html, sorar };
 };
+const siparisler = async (...x: Parameters<typeof siparislerEkrani>) => (await siparislerEkrani(...x)).html;
 const KASIYER = ['siparis.al', 'odeme.al', 'paket.yonet'];
 
 describe('Siparişler: paketin kartında', () => {
@@ -198,6 +202,26 @@ describe('Siparişler: paketin kartında', () => {
     dilde('en');
     expect(turkceKalan(await siparisler(['paket.yonet'], [], [kayit()]))).toEqual([]);
   });
+
+  it('platform siparişi olmayan kasada istek gitmez; platform siparişi görülünce sorulur ve sonuncusu kapansa da sürer', async () => {
+    const GARSON = ['siparis.al', 'masa.islem', 'rezervasyon.yonet'];
+    expect((await siparislerEkrani(GARSON, [], null)).sorar).toBe(false);
+    expect((await siparislerEkrani(GARSON, [acikSiparis({ platform: null, platformCode: null })], null)).sorar).toBe(false);
+    expect((await siparislerEkrani(GARSON, [acikSiparis()], null)).sorar).toBe(true);
+    // Son platform siparişinin adisyonu kapandı, son aşaması reddedildi: liste güncel kalır, sekmede sayısı yazar
+    const { html, sorar } = await siparislerEkrani(GARSON, [], [kayit()]);
+    expect(sorar).toBe(true);
+    expect([...html.matchAll(/<button[^>]*role="tab".*?<\/button>/gs)].map((m) => yazisi(m[0]))).toContain('Paket ve gel-al 1');
+    // Platformu olmayan profil ve paketi ilerletemeyen kişi hiç sormaz
+    expect((await siparislerEkrani(GARSON, [acikSiparis()], null, KENYA)).sorar).toBe(false);
+    expect((await siparislerEkrani(['mutfak.ekran'], [acikSiparis()], null)).sorar).toBe(false);
+  });
+
+  it('kapanmış adisyona yalnız açabilen kişi dokunur: kuryede kart düğme değil', async () => {
+    const kart = async (perms: string[]) => dugmeler(await siparisler(perms, [], [kayit()])).filter((d) => d.includes('Mert Kaya'));
+    expect(await kart(['paket.yonet'])).toEqual([]);
+    expect(await kart(['paket.yonet', 'odeme.al'])).toHaveLength(1);
+  });
 });
 
 describe('ölü düğme yok', () => {
@@ -211,13 +235,24 @@ describe('ölü düğme yok', () => {
     expect(cizAdisyon(KASIYER)).toBe('');
   });
 
-  it('adisyon ekranı yalnız kendi siparişinin reddini gösterir; ekranda bir kez, hesabın üstünde', async () => {
+  it('adisyon ekranı yalnız kendi siparişinin reddini gösterir; hesabın üstünde, telefonda ürünlerin de üstünde (sepet açılmadan)', async () => {
     const { AdisyonAsamasi } = (await load(BILESEN)) as { AdisyonAsamasi: FC<{ orderId: string }> };
     expect(ciz(istemci(KASIYER, [kayit()]), createElement(AdisyonAsamasi, { orderId: 'baska' }))).toBe('');
     expect(ciz(istemci(KASIYER, [saglam()]), createElement(AdisyonAsamasi, { orderId: 'o1' }))).toBe('');
+    // Ürünlerin üstünde kısa: neden (en çok iki satır) ve düğme; tamamı ve ne yapılacağı sepette (küçük telefonda ürünlere
+    // yer kalsın, platformun nedeni uzun olabilir)
+    const kisa = (x: PlatformOrderDTO) => ciz(istemci(KASIYER, [x]), createElement(AdisyonAsamasi as FC<{ orderId: string; kisa: boolean }>, { orderId: 'o1', kisa: true }));
+    expect(kisa(kayit())).toContain(RET);
+    expect(kisa(kayit())).toContain('line-clamp-2');
+    expect(ciz(istemci(KASIYER, [kayit()]), createElement(AdisyonAsamasi, { orderId: 'o1' }))).not.toContain('line-clamp');
+    expect(dugmeler(kisa(kayit()))).toEqual(['Yeniden dene']);
+    expect(kisa(kayit())).not.toContain(IPUCU);
+    expect(kisa(kayit({ stage: { step: 'hazir', auto: true } }))).toContain('Kasa kendiliğinden yeniden deniyor');
+    // İki yerde, aynı anda biri: sepet (`right`) ve telefonda ürünlerin görünümü. Ekrandaki yeri e2e/paket-asama.mjs'te
     const sayfa = read('src/pages/order/OrderPage.tsx');
-    expect(sayfa.match(/<AdisyonAsamasi /g)).toHaveLength(1);
+    expect(sayfa.match(/<AdisyonAsamasi /g)).toHaveLength(2);
     expect(sayfa).toContain('{order.platform && <AdisyonAsamasi orderId={order.id} />}');
+    expect(sayfa).toMatch(/\{tab === 'menu' && editable \? \(\s*<div className="flex h-full flex-col">\s*\{order\.platform && <AdisyonAsamasi orderId=\{order\.id\} kisa \/>\}/);
   });
 });
 
@@ -234,6 +269,12 @@ describe('Yönetim › Paket platformları', () => {
     const yetkisiz = await yonetim(['senkron.yonet'], [kayit()]);
     expect(yetkisiz).toContain(RET);
     expect(dugmeler(yetkisiz)).not.toContain('Yeniden dene');
+  });
+
+  it('kasa kendiliğinden denerken düğme yok, denendiği yazar', async () => {
+    const html = await yonetim(['senkron.yonet', 'paket.yonet'], [kayit({ stage: { step: 'hazir', auto: true } })]);
+    expect(html).toContain('Kasa kendiliğinden yeniden deniyor');
+    expect(dugmeler(html)).not.toContain('Yeniden dene');
   });
 
   it('yoğun günde de kaybolmaz: 20 satırın altında kalan ret yine listede', async () => {
