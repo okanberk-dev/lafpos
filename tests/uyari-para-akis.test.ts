@@ -57,6 +57,8 @@ async function adisyon(...kalemler: [string, number][]) {
 }
 const gonder = async (orderId: string, ek: object = {}) => (await h.ok<{ receipt: Fis }>('kasa', 'POST', `/okc/orders/${orderId}/send`, ek)).receipt;
 const odendi = (f: Fis, amount = f.amount) => servis.applySale(f.id, { basketID: f.id, status: 0, zNo: 7, receiptNo: 41, paymentItems: [{ type: 3, amount }] }, 'simulator');
+/** Fiş cihazda iptal edildi */
+const fisIptal = (f: Fis) => servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41, docKind: 'okc_fis', docId: null }, 'cihaz');
 const uyarilar = () => h.ok<ParaUyarisiDTO[]>('garson', 'GET', '/okc/para-uyarilari');
 const uyarisi = async (id: string) => (await uyarilar()).find((u) => u.id === id);
 const fis = async (orderId: string, id: string) => (await h.ok<Fis[]>('kasa', 'GET', `/okc/orders/${orderId}/receipts`)).find((f) => f.id === id)!;
@@ -322,7 +324,7 @@ describe('Kayıt dosyasına yazılamıyorken', () => {
     await bozuk({ payments: 'insert', fiscal_receipts: 'update' }, () => odendi(f));
     expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
     olaylar.length = 0;
-    servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz');
+    fisIptal(f);
     expect(await uyarisi(f.id)).toBeUndefined();
     // Ekranlar listeyi bu olayla yeniler
     expect(olaylar.filter((e) => e.topic === 'okc' && e.orderId === o.id)).not.toHaveLength(0);
@@ -352,11 +354,11 @@ describe('Kayıt dosyasına yazılamıyorken', () => {
     const { o, f } = await gecOdendi();
     await bozuk({ fiscal_receipts: 'update' }, async () => {
       odendi(f);
-      expect(() => servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz')).toThrow();
+      expect(() => fisIptal(f)).toThrow();
       expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
       expect(await ode(o.id, o.total)).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
     });
-    servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz');
+    fisIptal(f);
     expect(await uyarisi(f.id)).toBeUndefined();
   });
 });
