@@ -40,7 +40,7 @@
 // kayıtları ve süreçler yazılır.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative } from 'node:path';
@@ -1259,20 +1259,39 @@ if (existsSync(join(INSTALL, 'kurulum.gecici'))) fail('kurulum.gecici kaldı');
 // Kurulumun güncelleme isteği bekçiye ulaştı (biçimi ve anı geçerli); otomatik güncelleme kapalı olduğu için yok sayıldı
 await until('kurulumun güncelleme isteği bekçiye ulaşmadı', () => (!existsSync(ISTEK) && sunucuGunlugu().includes('kurulumun güncelleme isteği yok sayıldı') ? true : null), 60_000);
 console.log('  kurulumun güncelleme isteği bekçiye ulaştı (otomatik güncelleme kapalı: yok sayıldı)');
-step('F2a. Kısayolu Windows kısa süre bellekte tutarken kısayollar yine yazılır (28 Ara 2026: bu adımda bir kez böyle düştü)');
-const eslendi = join(tmpdir(), `asilpos-eslendi-${process.pid}.txt`);
-const esleyen = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'ci-windows.ps1'), '-Islem', 'esle', '-Kisayol', KASA_KISAYOLU, '-Dosya', eslendi, '-Surec', '8000'], { stdio: 'inherit' });
-await until('kısayol bellekte tutulamadı', () => (existsSync(eslendi) ? true : null), 60_000);
+step('F2a. Kısayolları Windows kısa süre bellekte tutarken: yenisi yazılır, eski adlısı silinir, geçici kopya kalmaz (28 Ara 2026: bir kez böyle düştü)');
+const MASAUSTU = join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop');
+const geciciler = () => [MENU, MASAUSTU, join(dirname(MENU), 'StartUp')].flatMap((d) => readdirSync(d).filter((f) => f.startsWith('~asilpos-')).map((f) => join(d, f)));
+if (geciciler().length) fail(`F2a'dan önce geçici kısayol kalmış: ${geciciler().join(', ')}`);
+// Masaüstünde eski adlı kısayol ve elektrik kesilince kalmış bir geçici kopya
+const eskiAdli = join(MASAUSTU, 'LafPOS Kasa.lnk'); // eski-ad: kısayolun eski adı
+copyFileSync(KASA_KISAYOLU, eskiAdli);
+const kalinti = join(MASAUSTU, '~asilpos-00000000000000000000000000000000.lnk');
+copyFileSync(KASA_KISAYOLU, kalinti);
+execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Item -LiteralPath '${kalinti}').CreationTimeUtc = [DateTime]::UtcNow.AddHours(-1)`], { stdio: 'inherit' });
+// Eski adlısı daha uzun tutulur: yenisi yazılıp sıra silmeye gelince de bellekte olsun
+const tutulan = [[KASA_KISAYOLU, 8000], [eskiAdli, 14_000]].map(([yol, ms], i) => {
+  const eslendi = join(tmpdir(), `asilpos-eslendi-${process.pid}-${i}.txt`);
+  const surec = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'ci-windows.ps1'), '-Islem', 'esle', '-Kisayol', yol, '-Dosya', eslendi, '-Surec', String(ms)], { stdio: 'inherit' });
+  return { yol, ms, eslendi, surec };
+});
+await until('kısayollar bellekte tutulamadı', () => (tutulan.every((t) => existsSync(t.eslendi)) ? true : null), 60_000, 250);
 const tEsle = Date.now();
-if (esleyen.exitCode != null) fail('kısayolu tutan program erken kapandı');
 const esliyken = spawnSync(join(INSTALL, 'node', 'node.exe'), [join(INSTALL, 'app', 'kurulum-yenile.mjs'), 'kisayollar', '--gruplar', 'masaustu,baslangic'], { encoding: 'utf8', timeout: 90_000 });
 const esliykenSn = Math.round((Date.now() - tEsle) / 100) / 10;
-if (esliyken.status !== 0) fail(`kısayol kısa süre tutulunca kısayollar yazılamadı: ${esliyken.stdout} ${esliyken.stderr}`);
-await until('kısayolu tutan program kapanmadı', () => (esleyen.exitCode != null ? true : null), 30_000);
-if (esleyen.exitCode !== 0) fail(`kısayolu tutan program hata verdi (kod ${esleyen.exitCode})`);
-rmSync(eslendi, { force: true });
+if (esliyken.status !== 0) fail(`kısayol kısa süre tutulunca kısayollar yazılamadı (${esliykenSn} sn): ${esliyken.stdout} ${esliyken.stderr}`);
+// Yazma, tutulurken başladı mı: kopya kısayolun yazıldığı anı taşır (başlamadıysa deneme bir şey göstermez)
+const { ms: tutulanMs, eslendi: tutulanAn } = tutulan[0];
+if (statSync(KASA_KISAYOLU).mtimeMs >= statSync(tutulanAn).mtimeMs + tutulanMs) fail('kısayollar ancak tutma bitince yazılmaya başladı: deneme geçersiz');
+await until('kısayolları tutan programlar kapanmadı', () => (tutulan.every((t) => t.surec.exitCode != null) ? true : null), 60_000);
+for (const t of tutulan) {
+  if (t.surec.exitCode !== 0) fail(`${t.yol} dosyasını tutan program hata verdi (kod ${t.surec.exitCode})`);
+  rmSync(t.eslendi, { force: true });
+}
 checkLinks(ps('kisayollar'), 'kısayol tutulurken');
-console.log(`  kısayollar ${esliykenSn} sn'de yazıldı (kısayol 8 sn tutuldu)`);
+if (existsSync(eskiAdli)) fail('bellekte tutulan eski adlı kısayol silinmedi');
+if (geciciler().length) fail(`geçici kısayol kaldı: ${geciciler().join(', ')}`);
+console.log(`  kısayollar ${esliykenSn} sn'de yazıldı (kasa kısayolu 8 sn, eski adlısı 14 sn tutuldu); eski adlı ve kalıntı yok`);
 step('F2c. Temiz kurulum kasa bilgisayarı modunu açar: işaret alınır, sunucu bekçisi makine bölümünü uygular');
 // Program klasörü yoktu (F1): kurulum yeni-kurulum işaretini bıraktı; sunucu açılışta aldı (ayar yoktu, kasanın geçmişi yok)
 await until('yeni kurulumun işareti alınmadı', () => (isaretSatirlari() === isaretF1 + 1 && tumSunucuGunlugu().includes('[kasa bilgisayarı] yeni kurulum: mod açık başladı') ? true : null), 60_000);
