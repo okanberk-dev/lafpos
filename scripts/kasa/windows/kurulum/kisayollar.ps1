@@ -18,6 +18,7 @@
 # -Surum (guncelleme, 28 Kas 2026): Uygulamalar kaydinda surum (DisplayVersion), boyut (EstimatedSize, kurulum klasoru, KB)
 # ve tarih (InstallDate, yyyyMMdd) yenilenir; otomatik guncelleme yalniz app\ ve node\'u degistirir, kayit kurulumdaki
 # surumde kaliyordu. Yazilamazsa "UYARI surum: <neden>" (kisayollar yine yazilir, sorunlu adim sayilmaz).
+# Mesgul kisayol beklendiyse "UYARI mesgul: <ms>" (guncellemede gunluge yazilir).
 # Ciktida sorunlu her adim icin "HATA <sira>: <neden>"; cikis kodu sorunlu adim sayisi. Betik guncellemeyle gelir
 # (app\). Yalniz ASCII (Windows PowerShell 5.1 BOM'suz dosyayi ANSI okur).
 param([Parameter(Mandatory = $true)][string]$Liste, [string]$EskiMenu = '', [string]$YeniMenu = '', [string]$Kurulum = '', [string]$Kayit = '', [string]$Kaldirici = '', [switch]$Kur, [string]$Gruplar = '', [string]$Surum = '')
@@ -36,9 +37,10 @@ function New-TempLink([string]$dir) {
 # Kisayolu Windows'un kendisi (Gezgin, dizin olusturucu) ya da virus tarayicisi kisa sure acik tutabilir: o an uzerine
 # yazilamaz ("user-mapped section open", Windows CI, 28 Ara 2026) ve kasada "Kurulumu yenileyin" uyarisi kaliyordu.
 # Dosya mesgulse ceyrek saniyede bir yeniden denenir; beklemelerin toplami betik boyunca en cok 20 sn (betigi calistiran
-# 60 sn'de keser). Dosyanin ya da klasorun olmamasi beklenmez
+# 60 sn'de keser). Dosyanin ya da klasorun olmamasi beklenmez. -Silme: bellekte tutulan dosyayi silmek "erisim engellendi"
+# der (UnauthorizedAccessException); yalniz silmede o da mesgul sayilir, yazmada cogu zaman kalicidir
 $script:beklenen = 0
-function Invoke-MesgulseBekle([scriptblock]$islem) {
+function Invoke-MesgulseBekle([scriptblock]$islem, [switch]$Silme) {
   while ($true) {
     try {
       & $islem
@@ -46,11 +48,17 @@ function Invoke-MesgulseBekle([scriptblock]$islem) {
     } catch {
       $neden = $_.Exception.GetBaseException()
       $mesgul = ($neden -is [System.IO.IOException]) -and -not ($neden -is [System.IO.FileNotFoundException]) -and -not ($neden -is [System.IO.DirectoryNotFoundException])
+      if ($Silme -and ($neden -is [System.UnauthorizedAccessException])) { $mesgul = $true }
       if (-not $mesgul -or $script:beklenen -ge 20000) { throw }
       Start-Sleep -Milliseconds 250
       $script:beklenen += 250
     }
   }
+}
+# Gecici kopya kisayolun klasorundedir (masaustu, Baslangic): kalirsa masaustunde yabanci simge, Baslangic'ta ikinci bir
+# acilis olur. Silinemezse kisayol yine yazilmistir, sonraki calismanin supurmesi (asagida) alir
+function Remove-TempLink([string]$dosya) {
+  try { if (Test-Path -LiteralPath $dosya) { Invoke-MesgulseBekle -Silme { Remove-Item -LiteralPath $dosya -Force } } } catch { }
 }
 try {
   # PowerShell 5.1'de ConvertFrom-Json diziyi tek nesne olarak verir: ForEach-Object diziyi ogelerine acar
@@ -95,7 +103,7 @@ if ($Kurulum -and $Kayit -and $YeniMenu) {
                 Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $f.FullName, $true) }
               }
             } finally {
-              Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
+              Remove-TempLink $gecici
             }
           }
         }
@@ -131,6 +139,24 @@ if ($Kayit -and $Surum) {
   }
 }
 
+# Yarida kesilen calismadan kalan gecici kopyalar: 10 dakikadan eskiyse silinir (baska bir kurulum su an yaziyor olabilir;
+# betik en cok 60 sn surer). Yas olusturma anindan: kopya, yazilma anini kaynagindan alir
+foreach ($ozel in @($items | ForEach-Object { [string]$_.klasor } | Sort-Object -Unique)) {
+  try {
+    $kok = [Environment]::GetFolderPath([Environment+SpecialFolder]$ozel)
+    if (-not $kok) { continue }
+    $klasorler = @($items | Where-Object { [string]$_.klasor -eq $ozel } | ForEach-Object { Split-Path -Parent (Join-Path $kok ([string]$_.ad)) } | Sort-Object -Unique)
+    foreach ($d in $klasorler) {
+      if (-not (Test-Path -LiteralPath $d)) { continue }
+      foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '~asilpos-*.lnk' -File -Force)) {
+        if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }
+      }
+    }
+  } catch {
+    Write-Output ('UYARI kalinti: ' + $_.Exception.Message)
+  }
+}
+
 $sira = 0
 foreach ($k in $items) {
   $sira++
@@ -154,7 +180,7 @@ foreach ($k in $items) {
       foreach ($onceki in @($k.eski)) {
         if (-not $onceki) { continue }
         $eskiYol = Join-Path $kok ([string]$onceki)
-        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $eskiYol -Force } }
+        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle -Silme { Remove-Item -LiteralPath $eskiYol -Force } }
       }
       continue
     }
@@ -175,12 +201,12 @@ foreach ($k in $items) {
       $s.Save()
       Invoke-MesgulseBekle { [System.IO.File]::Copy($gecici, $yol, $true) }
     } finally {
-      Remove-Item -LiteralPath $gecici -Force -ErrorAction SilentlyContinue
+      Remove-TempLink $gecici
     }
     foreach ($ad in @($k.eski)) {
       if (-not $ad) { continue }
       $eskiYol = Join-Path $kok ([string]$ad)
-      if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $eskiYol -Force } }
+      if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle -Silme { Remove-Item -LiteralPath $eskiYol -Force } }
     }
   } catch {
     $hata++
@@ -196,7 +222,7 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
       if (-not (Test-Path -LiteralPath $yeni)) { New-Item -ItemType Directory -Path $yeni -Force | Out-Null }
       foreach ($f in @(Get-ChildItem -LiteralPath $eski -File -Force)) {
         $hedef = Join-Path $yeni ($f.Name.Replace($EskiMenu, $YeniMenu))
-        if (Test-Path -LiteralPath $hedef) { Invoke-MesgulseBekle { Remove-Item -LiteralPath $f.FullName -Force } }
+        if (Test-Path -LiteralPath $hedef) { Invoke-MesgulseBekle -Silme { Remove-Item -LiteralPath $f.FullName -Force } }
         else { Invoke-MesgulseBekle { Move-Item -LiteralPath $f.FullName -Destination $hedef -Force } }
       }
       Remove-Item -LiteralPath $eski -Recurse -Force
@@ -206,4 +232,5 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
     Write-Output ('HATA menu: ' + $_.Exception.Message)
   }
 }
+if ($script:beklenen -gt 0) { Write-Output ('UYARI mesgul: kisayol baska bir programda acikti, ' + $script:beklenen + ' ms beklendi') }
 exit $hata

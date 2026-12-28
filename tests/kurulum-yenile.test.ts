@@ -283,19 +283,34 @@ describe('kurulumun kök dosyaları ve kısayolları', () => {
   });
 
   it('kısayolu o an başka bir program tutuyorsa betik kısa aralıklarla yeniden dener; olmayan dosyayı beklemez', () => {
-    // Gerçek deneme Windows CI'da (ci-kurulum.mjs F2a): kısayol 8 sn bellekte tutulurken kısayollar yine yazılır
+    // Gerçek deneme Windows CI'da (ci-kurulum.mjs F2a): kısayollar bellekte tutulurken yenisi yazılır, eski adlısı silinir
     const ps = read('scripts/kasa/windows/kurulum/kisayollar.ps1').replace(/\r\n/g, '\n');
     const satirlar = ps.split('\n').filter((l) => !l.trim().startsWith('#'));
-    // Kısayollara dokunan her satır beklemeyle; geçici kopyayı silen satır hata vermez (SilentlyContinue)
-    const dokunan = satirlar.filter((l) => /\[System\.IO\.File\]::Copy\(|Set-Content |Move-Item |Remove-Item -LiteralPath \$(eskiYol|f\.FullName) /.test(l));
-    expect(dokunan.length).toBe(9);
-    for (const l of dokunan) expect(l, l.trim()).toContain('Invoke-MesgulseBekle {');
-    const islev = ps.slice(ps.indexOf('function Invoke-MesgulseBekle'), ps.indexOf('\ntry {'));
+    // Kısayollara dokunan her satır beklemeyle; silmede "erişim engellendi" de meşgul sayılır, yazmada sayılmaz
+    const silen = satirlar.filter((l) => /Remove-Item -LiteralPath \$(eskiYol|f\.FullName|dosya|gecici) /.test(l));
+    const yazan = satirlar.filter((l) => /\[System\.IO\.File\]::Copy\(|Set-Content |Move-Item /.test(l));
+    expect([silen.length, yazan.length]).toEqual([4, 6]);
+    for (const l of silen) expect(l.trim()).toMatch(/Invoke-MesgulseBekle -Silme \{ Remove-Item /);
+    for (const l of yazan) expect(l.trim()).toContain('Invoke-MesgulseBekle {');
+    const islev = ps.slice(ps.indexOf('function Invoke-MesgulseBekle'), ps.indexOf('\nfunction Remove-TempLink'));
     expect(islev).toContain('-is [System.IO.IOException]');
+    expect(islev).toContain('if ($Silme -and ($neden -is [System.UnauthorizedAccessException]))');
     for (const t of ['FileNotFoundException', 'DirectoryNotFoundException']) expect(islev).toContain(`-not ($neden -is [System.IO.${t}])`);
-    // Beklemelerin toplamı betiği çalıştıranın süresinin (60 sn) çok altında
+    // Beklemelerin toplamı betiği çalıştıranın süresinin (60 sn) çok altında; beklendiyse günlüğe yazılır
     expect(islev).toContain('$script:beklenen -ge 20000');
     expect(read('scripts/kasa/windows/kurulum/kurulum-yenile.mjs').match(/timeout: 60_000/g)).toHaveLength(2);
+    expect(ps).toContain("Write-Output ('UYARI mesgul: ");
+  });
+
+  it('kısayolun geçici kopyası masaüstünde ve Başlangıç\'ta kalmaz; yarıda kesilen çalışmanınki sonraki çalışmada silinir', () => {
+    const ps = read('scripts/kasa/windows/kurulum/kisayollar.ps1').replace(/\r\n/g, '\n');
+    expect(ps.match(/\$gecici = New-TempLink /g)).toHaveLength(2);
+    expect(ps.match(/finally \{\n\s+Remove-TempLink \$gecici\n/g)).toHaveLength(2);
+    // Süpürme kısayollar yazılmadan önce; o an çalışan başka bir kurulumunkine dokunmaz (yaş, oluşturma anından)
+    const supurme = ps.indexOf("-Filter '~asilpos-*.lnk'");
+    expect(supurme).toBeGreaterThan(0);
+    expect(supurme).toBeLessThan(ps.indexOf('$sira = 0'));
+    expect(ps).toContain('if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }');
   });
 
   it('Windows dışında kısayola dokunulmaz; kök dosyalar yine yenilenir', async () => {
