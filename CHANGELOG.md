@@ -9,9 +9,10 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
 - Yazarkasada alınan ama adisyona yazılamayan ödeme, bir yetkili kapatana kadar bütün kasa ekranlarında kırmızı kutuda
-  durur; o adisyondan yeniden ödeme alınmaz.
-- Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz; ilk denemenin
-  sonucunu gösterir.
+  durur; o adisyondan yeniden ödeme alınmaz ve hesabı değişmez. Uyarı kapatılınca aynı tutar "Başka yoldan aldım" ile
+  yazılır, cihaza ikinci kez gitmez.
+- Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz. Bağlantı dönünce
+  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz.
 - Yardım sayfasında o cihazın son uyarıları durur; kodu yazınca anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
 

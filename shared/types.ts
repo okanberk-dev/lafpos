@@ -464,6 +464,11 @@ export interface BootstrapDTO {
       autoEod?: boolean;
       /** `autoEod` false iken kısa neden (ayar kapalı, kurulum modu, cihaz eşleşmemiş, önceki gün sonu belirsiz, gün sonu zaten alınmış) */
       autoEodReason?: string;
+      /**
+       * Yalnız yazarkasanın ekranı kapalı kasada (şube profili) ve kapatılmamış para uyarısı varken `true`: para uyarısının
+       * şeridi yine sorar, ekran kapanmadan önceki uyarı sessizce kaybolmaz. Yoksa o kasa uca hiç istek atmaz
+       */
+      paraUyarisi?: true;
     };
     /** Kasa bilgisayarında fiş yazıcısı bulundu (Windows kasa kısayolu bildirdi): ödeme sonrası fişler sessiz basılır */
     receiptPrinter: boolean;
@@ -1382,10 +1387,10 @@ export interface OpenCheckDTO {
 
 /**
  * Toplu kapatmaya girmeyenler: sitede ödenmiş online sipariş (`online`), paket platformu siparişi (`platform`),
- * yazarkasada bekleyen ya da mali fişi kesilmiş sepet (`okc`), ödemesi kısmen alınmış (`paid`), oda sayacı çalışan
+ * yazarkasada bekleyen ya da mali fişi kesilmiş sepet (`okc`), parası cihazda alınıp adisyona yazılamamış (`okc_alindi`), ödemesi kısmen alınmış (`paid`), oda sayacı çalışan
  * (`room`), başka kişinin az önce dokunduğu (`editing`: başka bir cihazda açık olabilir)
  */
-export type OpenCheckManualCode = 'online' | 'platform' | 'okc' | 'paid' | 'room' | 'editing';
+export type OpenCheckManualCode = 'online' | 'platform' | 'okc' | 'okc_alindi' | 'paid' | 'room' | 'editing';
 
 export interface OpenChecksDTO {
   /** Kör kasa: tutarlar gelmez */

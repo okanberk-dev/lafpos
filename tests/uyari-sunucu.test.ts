@@ -57,8 +57,16 @@ describe('sunucunun sınıflandırıcısı', () => {
     expect(sinif.sunucuSinifi(d).kod).toBe('K-900');
   });
 
-  it('"Kaydedilmedi" yalnız veritabanı yazamayınca kesin: dosya yazarken dolan diskte söylenmez', () => {
-    expect(sinif.sunucuSinifi(hata('x', { code: 'SQLITE_FULL' }))).toEqual({ kod: 'K-101', yazilmadi: true });
+  it('"Kaydedilmedi" yalnız ucun tek işlemi geri alındıysa: başka yazma yarıda kalmış olabilir, dosya yazarken dolan diskte de söylenmez', async () => {
+    const { tekIslem } = await import('../server/lib/tek-islem');
+    const dolu = hata('x', { code: 'SQLITE_FULL' });
+    expect(sinif.sunucuSinifi(dolu)).toEqual({ kod: 'K-101' });
+    expect(() =>
+      tekIslem(() => {
+        throw dolu;
+      }),
+    ).toThrow(dolu);
+    expect(sinif.sunucuSinifi(dolu)).toEqual({ kod: 'K-101', yazilmadi: true });
     expect(sinif.sunucuSinifi(hata('x', { code: 'ENOSPC' }))).toEqual({ kod: 'K-101' });
     expect(sinif.sunucuSinifi(hata('x', { code: 'SQLITE_BUSY' }))).toEqual({ kod: 'K-102' });
   });
@@ -97,7 +105,7 @@ describe('500 yanıtı ve hata kaydı', () => {
       expect(satir.ayrinti!.split('\n')[1]).toMatch(/^at /);
       // Aynı hata yeniden: aynı satır, aynı numara
       expect(await (await app.request('/__dene/ic')).json()).toMatchObject({ kayit: g.kayit });
-      expect(await (await app.request('/__dene/dolu')).json()).toMatchObject({ code: 'internal', kod: 'K-101', yazilmadi: true });
+      expect(await (await app.request('/__dene/dolu')).json()).toEqual({ error: 'Beklenmeyen bir hata oluştu', code: 'internal', kod: 'K-101', kayit: expect.any(Number) });
     } finally {
       err.mockRestore();
     }

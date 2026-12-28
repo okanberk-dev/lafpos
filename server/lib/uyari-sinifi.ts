@@ -8,7 +8,7 @@ import { isNetworkError } from './internet';
  */
 export interface SunucuUyarisi {
   kod: UyariKod;
-  /** Hata veren işlem kesin geri alındı: metin "Kaydedilmedi" diyebilir. Kesin değilse alan yok */
+  /** Ucun tek yazması geri alındı (`tekIslem`): metin "Kaydedilmedi" diyebilir. Kesin değilse alan yok */
   yazilmadi?: true;
 }
 
@@ -25,12 +25,17 @@ function kodlar(err: unknown): string[] {
   return out;
 }
 
+const yazilmayanlar = new WeakSet<object>();
+
+/** Hata, ucun tek yazmasını geri aldırdı (yalnız server/lib/tek-islem.ts çağırır) */
+export const yazilmadiSay = (e: unknown): void => void (e && typeof e === 'object' && yazilmayanlar.add(e));
+
 export function sunucuSinifi(err: unknown): SunucuUyarisi {
   const k = kodlar(err);
   const var_ = (...onekler: string[]) => k.some((c) => onekler.some((o) => c === o || c.startsWith(`${o}_`)));
-  // SQLITE_FULL: SQLite işlemi geri alır, hiçbir satır yazılmaz. ENOSPC dosya yazımından gelir (yedek, fotoğraf): o ana
-  // dek veritabanına yazılan kalır, "kaydedilmedi" denmez
-  if (var_('SQLITE_FULL')) return { kod: 'K-101', yazilmadi: true };
+  // "Kaydedilmedi" yalnız bütün işi tek işlem olan uçta: başka uçta (sepet cihaza gitti, toplu kapatmanın bir kısmı bitti)
+  // hata veren adımdan öncekiler yapılmıştır. ENOSPC dosya yazımından gelir (yedek, fotoğraf), yine söylenmez
+  if (var_('SQLITE_FULL')) return { kod: 'K-101', ...(typeof err === 'object' && yazilmayanlar.has(err as object) ? { yazilmadi: true as const } : {}) };
   if (var_('ENOSPC')) return { kod: 'K-101' };
   if (var_('SQLITE_BUSY', 'SQLITE_READONLY')) return { kod: 'K-102' };
   if (var_('SQLITE_CORRUPT', 'SQLITE_NOTADB', 'SQLITE_IOERR')) return { kod: 'K-103' };

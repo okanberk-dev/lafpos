@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OrderDTO } from '@shared/types';
-import { cihazGonderimi, gonderilmedi } from '../src/lib/cihaz-gonderimi';
+import { bekleyenOku, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor } from '../src/lib/cihaz-gonderimi';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -107,20 +107,34 @@ describe('K-303: "Yeniden dene" kartı ikinci kez çekmez', () => {
 });
 
 describe('Gönderimin kimliği (ekran)', () => {
-  const uret = () => {
-    let n = 0;
-    return cihazGonderimi(() => `kimlik-${++n}`);
-  };
-  const yok = () => false;
+  let n = 0;
+  const yeni = () => `kimlik-${++n}`;
 
-  it('sonucu görünene dek aynı kimlik, görününce ve kesin sonuçta yenisi', () => {
-    const g = uret();
-    expect(g.kimlik('a', yok)).toEqual({ id: 'kimlik-1', yineleme: false });
-    expect(g.kimlik('a', yok)).toEqual({ id: 'kimlik-1', yineleme: true });
-    expect(g.kimlik('a', (id) => id === 'kimlik-1')).toEqual({ id: 'kimlik-2', yineleme: false });
-    g.bitti();
-    expect(g.kimlik('a', yok)).toEqual({ id: 'kimlik-3', yineleme: false });
-    expect(g.kimlik('b', yok)).toEqual({ id: 'kimlik-4', yineleme: false });
+  it('sonucu karşılanana dek aynı kimlik: fişi listede görünse de, araya başka adisyon girse de; sonra yenisi', () => {
+    expect(gonderimKimligi('a', yeni)).toEqual({ id: 'kimlik-1', yineleme: false });
+    expect(gonderimKimligi('a', yeni)).toEqual({ id: 'kimlik-1', yineleme: true });
+    expect(gonderimKimligi('b', yeni)).toEqual({ id: 'kimlik-2', yineleme: false });
+    expect(gonderimKimligi('a', yeni)).toEqual({ id: 'kimlik-1', yineleme: true });
+    gonderimBitti('a');
+    expect(gonderimKimligi('a', yeni)).toEqual({ id: 'kimlik-3', yineleme: false });
+    expect(bekleyenOku('b').gonderim?.id).toBe('kimlik-2');
+    gonderimBitti('a');
+    gonderimBitti('b');
+  });
+
+  it('K-303 ve K-306 kaydı birbirini silmez; biten gönderimin geç yanıtı yenisine yazılmaz', () => {
+    const { id } = gonderimKimligi('a', yeni);
+    gonderimYaz('a', id, { belirsizAt: 5 });
+    odemeBekliyor('a', { at: 7, istek: { requestId: 'x' } });
+    expect(bekleyenOku('a')).toMatchObject({ gonderim: { id, belirsizAt: 5 }, odeme: { at: 7 } });
+    odemeBekliyor('a', null);
+    expect(bekleyenOku('a').gonderim?.belirsizAt).toBe(5);
+    gonderimBitti('a');
+    const son = gonderimKimligi('a', yeni);
+    gonderimYaz('a', id, { belirsizAt: 9 });
+    expect(bekleyenOku('a').gonderim).toEqual({ id: son.id, auto: null, belirsizAt: null });
+    gonderimBitti('a');
+    expect(bekleyenOku('a')).toEqual({ gonderim: null, odeme: null });
   });
 
   it('kimlik yalnız "cihaza gitmedi" kesinse bırakılır', () => {

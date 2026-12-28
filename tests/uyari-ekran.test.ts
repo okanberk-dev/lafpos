@@ -12,6 +12,7 @@ import { useDil } from '../src/lib/dil';
 import { baglantiSatirlari, hataKaydiMetni, type HataSatiri, satirKodu, surumSatiri } from '../src/lib/hata-kaydi-metin';
 import { storeCopyQueue } from '../src/lib/store-copies';
 import { useToasts } from '../src/lib/toastStore';
+import { cevir } from '../shared/dil';
 import { type Harness, startApp } from './harness';
 
 /** Uyarının ekrandaki hali (28 Aralık 2026): bildirim, sayfa hatası, para uyarısının kutusu, hata sınırı ve kod araması */
@@ -67,13 +68,31 @@ describe('bildirim ve sayfa hatası', () => {
 });
 
 describe('para uyarısının kutusu', () => {
-  const uyari = (ek: Partial<ParaUyarisiDTO> = {}): ParaUyarisiDTO => ({ id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1_798_000_000_000, tutar: 25_000, kayit: 9, ...ek });
+  const uyari = (ek: Partial<ParaUyarisiDTO> = {}): ParaUyarisiDTO => ({ id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1_798_000_000_000, tutar: 25_000, kapali: false, kayit: 9, ...ek });
   const kutu = async (props: Record<string, unknown>, yol?: string) => ciz(createElement(((await load('src/components/ParaUyarisi.tsx')) as { ParaUyarisiKutusu: FC<Record<string, unknown>> }).ParaUyarisiKutusu, props), yol);
   it('adisyon numarası, ne olduğu, kod, Kopyala ve Anladım; ekran okuyucuya hemen söylenir', async () => {
     const m = await kutu({ uyari: uyari() });
     expect(m).toContain('role="alert"');
     expect(metinOf(m)).toMatch(/Adisyon #?47: .*(K-301, kayıt 9).*Kopyala Anladım/);
     expect(metinOf(m)).toMatch(/yeniden almayın/i);
+  });
+  it('adisyon açıkken elle işlemeyi, kapanmışken cihazın fişini geri almayı söyler; yetkisiz kişi yöneticiyi çağırır', async () => {
+    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (kapali: boolean, yetkili: boolean) => 'paraUyari.acikYetkili' };
+    const soz = (kapali: boolean, yetkili: boolean) => cevir('tr', k301Anahtari(kapali, yetkili), { tutar: '₺250,00' });
+    expect(soz(false, true)).toMatch(/₺250,00.*Yeniden almayın.*Başka yoldan aldım/);
+    expect(soz(true, true)).toMatch(/fişini iptal edin ya da parayı geri verin/);
+    expect(soz(true, true)).not.toMatch(/Başka yoldan/);
+    for (const kapali of [true, false]) expect(soz(kapali, false)).toMatch(/yöneticiyi çağırın/i);
+    // Oturumsuz çizim yetkisizdir
+    expect(metinOf(await kutu({ uyari: uyari() }))).toMatch(/250.*yöneticiyi çağırın/);
+  });
+  it('yazarkasa özelliği kapalı şubede sorulmaz (uç 403 verir); özellik kapanmadan önceki açık uyarı kapatılana dek sorulur', async () => {
+    const { paraUyarisiSorulur } = (await load('src/components/ParaUyarisi.tsx')) as { paraUyarisiSorulur: (p: unknown, okc: unknown) => boolean };
+    const { VARSAYILAN_PROFIL } = await import('../shared/profil');
+    const kapali = { ...VARSAYILAN_PROFIL, ulke: 'KE' };
+    expect(paraUyarisiSorulur(null, {})).toBe(true);
+    expect(paraUyarisiSorulur(kapali, {})).toBe(false);
+    expect(paraUyarisiSorulur(kapali, { paraUyarisi: true })).toBe(true);
   });
   it('olaydan gelen satır kapatılamaz (fişi henüz bilinmiyor); birden çok uyarının sayısı yazar; tutarsız K-302 tutar uydurmaz', async () => {
     const m = await kutu({ uyari: uyari({ id: 'olay:S1', tutar: null }), kalan: 2 });

@@ -10,7 +10,14 @@ class LiveBus extends EventEmitter {
 
   publish(event: Omit<LiveEvent, 'seq' | 'at'>) {
     const full: LiveEvent = { ...event, seq: ++this.seq, at: Date.now() } as LiveEvent;
-    this.emit('event', full);
+    // Yazma bitmiştir: bir dinleyicinin hatası ne isteği "yazılamadı" gösterir ne öbür dinleyicileri olaysız bırakır
+    for (const dinleyen of this.listeners('event')) {
+      try {
+        dinleyen.call(this, full);
+      } catch (e) {
+        console.error('[olay] dinleyici hata verdi', full.topic, full.kind, e);
+      }
+    }
   }
 }
 

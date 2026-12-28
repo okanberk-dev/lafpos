@@ -1,30 +1,57 @@
+import { create } from 'zustand';
 import { newRequestId, odemeSonucu } from './requestId';
 
-/**
- * Yazarkasaya gönderimin kimliği. Sonucu ekranda görünene dek değişmez, ödeme penceresi kapanıp açılsa da: "Yeniden dene"
- * (K-303) ve elle gönderim aynı kimlikle gider, sunucu ilk gönderimi bulursa ikinci sepet yazmaz, onun sonucunu döner.
- * Gövde değişse de kimlik değişmez: ilk sepetin sonucu öğrenilmeden cihaza başkası gitmez
- */
-export interface CihazGonderimi {
-  /** `gorulen`: ekran bu kimlikle yazılmış fişi görüyor mu; görüyorsa sonuç bellidir, yeni gönderim yeni kimlik alır */
-  kimlik: (orderId: string, gorulen: (id: string) => boolean) => { id: string; yineleme: boolean };
-  /** Sonuç kesinleşti: cihazda bu gönderimden ödeme yok ya da ödemesi ekranda karşılandı */
-  bitti: () => void;
+/** Süren cihaz gönderimi */
+export interface Gonderim {
+  id: string;
+  /** "Ödemeyi al" ile giden sepet: sonuç gelince sonuç ekranı (para üstü) bununla çizilir */
+  auto: { amount: number; given: number | null; methodName: string } | null;
+  /** Yanıt gelmedi (K-303): cihaz ödemeyi almış olabilir; fişi görünene dek uyarı durur */
+  belirsizAt: number | null;
+}
+/** Adisyonun sonucu öğrenilmemiş işleri: cihaza giden sepet (K-303) ve yanıtı gelmeyen ödeme isteği (K-306) */
+export interface Bekleyen<Istek = unknown> {
+  gonderim: Gonderim | null;
+  odeme: { at: number; istek: Istek } | null;
 }
 
-export function cihazGonderimi(yeni: () => string = newRequestId): CihazGonderimi {
-  let suren: { orderId: string; id: string } | null = null;
-  return {
-    kimlik: (orderId, gorulen) => {
-      if (suren?.orderId === orderId && !gorulen(suren.id)) return { id: suren.id, yineleme: true };
-      suren = { orderId, id: yeni() };
-      return { id: suren.id, yineleme: false };
-    },
-    bitti: () => {
-      suren = null;
-    },
-  };
+/**
+ * Sonucu öğrenilmemiş para işleri, adisyon başına (28 Aralık 2026). Ödeme penceresinin dışında durur: pencere kapansa, başka
+ * adisyona gidilse de kaybolmaz; yalnız sonuçla biter. Yalnız bellekte: sayfa yeniden yüklenince her şey kasadan okunur.
+ *
+ * Gönderimin kimliği sonucu ekranda karşılanana dek değişmez: "Yeniden dene" (K-303), bağlantı geri gelince yapılan ilk dokunuş
+ * ve elle gönderim aynı kimlikle gider; sunucu ilk gönderimi bulursa ikinci sepet yazmaz, onun sonucunu döner. Fişin listede
+ * görünmesi yetmez: sonucu karşılanmadan yeni kimlik verilse aynı dokunuş ikinci sepeti yollardı
+ */
+export const useBekleyenler = create<{ kayitlar: Record<string, Bekleyen> }>(() => ({ kayitlar: {} }));
+
+const BOS: Bekleyen = { gonderim: null, odeme: null };
+export const bekleyenOku = (orderId: string): Bekleyen => useBekleyenler.getState().kayitlar[orderId] ?? BOS;
+function yaz(orderId: string, degisen: Partial<Bekleyen>): void {
+  useBekleyenler.setState(({ kayitlar }) => {
+    const yeni = { ...(kayitlar[orderId] ?? BOS), ...degisen };
+    const { [orderId]: _eski, ...kalan } = kayitlar;
+    return { kayitlar: yeni.gonderim || yeni.odeme ? { ...kalan, [orderId]: yeni } : kalan };
+  });
 }
+
+/** Bu adisyonun gönderim kimliği: sonucu öğrenilmemiş gönderim varsa onunki (`yineleme`), yoksa yenisi */
+export function gonderimKimligi(orderId: string, yeni: () => string = newRequestId): { id: string; yineleme: boolean } {
+  const suren = bekleyenOku(orderId).gonderim;
+  if (suren) return { id: suren.id, yineleme: true };
+  const id = yeni();
+  yaz(orderId, { gonderim: { id, auto: null, belirsizAt: null } });
+  return { id, yineleme: false };
+}
+/** Süren gönderime not düşer; sonucu bu arada karşılandıysa (kimlik değişti) hiçbir şey yazmaz */
+export function gonderimYaz(orderId: string, id: string, degisen: Partial<Omit<Gonderim, 'id'>>): void {
+  const g = bekleyenOku(orderId).gonderim;
+  if (g?.id === id) yaz(orderId, { gonderim: { ...g, ...degisen } });
+}
+/** Sonuç kesinleşti: cihazda bu gönderimden ödeme yok ya da ödemesi ekranda karşılandı */
+export const gonderimBitti = (orderId: string): void => yaz(orderId, { gonderim: null });
+/** Yanıtı gelmeyen ödeme isteği (K-306); `null`: sonucu belli oldu */
+export const odemeBekliyor = (orderId: string, odeme: Bekleyen['odeme']): void => yaz(orderId, { odeme });
 
 /**
  * Gönderimin hatası "cihazda bu gönderimden ödeme yok" diyor mu: sunucu sepeti yazmadan reddetti (4xx) ya da cihaz kesin

@@ -327,6 +327,8 @@ export const PROFIL_UCLARI: readonly { yol: string; yontem?: string; kapi: Profi
   // Yazarkasa (eğitim cihazı dahil); ödeme sonrası nüsha kuyruğu her profilde
   { yol: '/okc/*', kapi: 'yazarkasa' },
   { yol: '/okc/store-copies*', kapi: null },
+  // Ekranı kapatılmadan önce çıkan para uyarısı (K-301, K-302) paradır: kapatılana dek okunur ve kapatılır
+  { yol: '/okc/para-uyarilari*', kapi: null },
   { yol: '/public/okc/*', kapi: 'yazarkasa' },
   // AsilPOS öncesi dönemin günleri
   { yol: '/sync/lafmaliyet/modpos/*', kapi: 'oncekiDonem' },

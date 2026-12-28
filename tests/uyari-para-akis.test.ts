@@ -84,8 +84,8 @@ describe('K-301 açıkken hesap değişmez', () => {
     const baska = await adisyon();
     const kalem = o.items[0]!.id;
     const denemeler: [string, string, object][] = [
-      ['PUT', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
-      ['PUT', `/orders/${o.id}/items/${kalem}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
+      ['POST', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
+      ['POST', `/orders/${o.id}/items/${kalem}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/items/${kalem}/void`, { qty: 1, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/items/${kalem}/comp`, { qty: 1, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/comp`, { kind: 'ikram', reason: 'Deneme' }],
@@ -154,7 +154,7 @@ describe('K-301 kapatıldıktan sonra', () => {
     await anladim(f.id);
     const kalem = o.items[0]!.id;
     for (const [y, yol, g] of [
-      ['PUT', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
+      ['POST', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/items/${kalem}/void`, { qty: 1, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/items/${kalem}/comp`, { qty: 1, reason: 'Deneme' }],
       ['POST', `/orders/${o.id}/transfer`, { items: [{ itemId: kalem, qty: 1 }] }],
@@ -350,20 +350,76 @@ describe('Cihaza giden sepet "kaydedilmedi" denmez', () => {
   });
 });
 
-describe('Yazarkasası kapalı şube (Türkiye dışı)', () => {
-  it('açık uyarı kaybolmaz: açılış verisi söyler, uç yanıt verir; uyarı yoksa ekran hiç sormaz', async () => {
+describe('Yazarkasası kapalı şube (Türkiye dışı mağaza)', () => {
+  const MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler: ['barkod', 'stok', 'iade'] };
+  const boot = async () => (await h.ok<BootstrapDTO>('garson', 'GET', '/bootstrap')).integrations.okc;
+
+  it('açık uyarı kaybolmaz: açılış verisi söyler, okunur ve kapatılır; uyarı yoksa alan gitmez, cihazın öbür uçları kapalı', async () => {
     const { f } = await k301();
-    const ayar = await import('../server/lib/settings');
-    const { PROFIL_KAYDI } = (await import('../server/lib/sube-profili').catch(() => ({ PROFIL_KAYDI: null }))) as { PROFIL_KAYDI: string | null };
-    void ayar;
-    void PROFIL_KAYDI;
-    const boot = await h.ok<BootstrapDTO>('garson', 'GET', '/bootstrap');
-    expect((boot.integrations.okc as { paraUyarisi?: boolean }).paraUyarisi).toBeUndefined();
     expect(await uyarisi(f.id)).toBeDefined();
+    expect(await boot()).not.toHaveProperty('paraUyarisi');
+    const ayar = await import('../server/lib/settings');
+    ayar.setSyncState('panel.profil', { uygulanan: MAGAZA, bekleyen: null, at: Date.now() });
+    try {
+      expect((await h.call('garson', 'GET', '/okc/status')).status).toBe(403);
+      expect(await boot()).toMatchObject({ paraUyarisi: true });
+      for (const u of await uyarilar()) await anladim(u.id, 'patron');
+      expect(await uyarilar()).toEqual([]);
+      expect(await boot()).not.toHaveProperty('paraUyarisi');
+    } finally {
+      ayar.setSyncState('panel.profil', { uygulanan: null, bekleyen: null, at: Date.now() });
+    }
+  });
+});
+
+describe('Cihazın ham hata metni', () => {
+  it('yanıta, olaya, fişe ve "Son hata"ya gövdesiz ve adressiz çıkar; hata numarası ve cümle kalır', async () => {
+    const { providerFor } = await import('../server/okc/providers');
+    const p = providerFor('simulator')! as unknown as { capabilities: { transport: string }; send: (r: unknown) => Promise<void> };
+    const once = { transport: p.capabilities.transport, send: p.send };
+    p.capabilities.transport = 'push';
+    p.send = () => Promise.reject(new Error('Token isteği başarısız (HTTP 500): {"customer":"Deneme Kişi","phone":"0500 000 00 00"} https://ornek.invalid/api?token=abc123'));
+    try {
+      const o = await adisyon();
+      const r = await h.call<Yanit>('kasa', 'POST', `/okc/orders/${o.id}/send`, {});
+      expect(r.status).toBe(502);
+      const [f] = await h.ok<Fis[]>('kasa', 'GET', `/okc/orders/${o.id}/receipts`);
+      const son = (await h.ok<{ lastError: { message: string } | null }>('patron', 'GET', '/okc/status')).lastError;
+      const metinler = [r.json.error, f!.error, son?.message, olaylar.find((e) => e.kind === 'okc.error')?.message];
+      for (const m of metinler) {
+        expect(m).toContain('Token isteği başarısız (HTTP 500)');
+        expect(m).not.toMatch(/Deneme Kişi|0500|ornek\.invalid|abc123|[{}]/);
+      }
+    } finally {
+      p.capabilities.transport = once.transport;
+      p.send = once.send;
+    }
+  });
+
+  it('kısa cümleler olduğu gibi, program hatası kasiyere gösterilmez', async () => {
+    const { cihazMetni } = await import('../server/okc/cihaz-metni');
+    for (const m of ['Cihaz 20 sn içinde yanıt vermedi', 'HATA 0x21', 'Cihazda gün sonu sürüyor', 'Token’a ulaşılamadı: connect ECONNREFUSED 10.0.0.5:4567'])
+      expect(cihazMetni(m)).toBe(m);
+    expect(cihazMetni('<html><body><h1>502 Bad Gateway</h1></body></html>')).toBe('502 Bad Gateway');
+    expect(cihazMetni('Yanıt okunamadı\n    at parse (/opt/app/x.js:1:2)')).toBe('Yanıt okunamadı');
+    expect(cihazMetni('{"a":1}')).toBe('cihaz nedenini bildirmedi');
+    expect(cihazMetni('a'.repeat(20).concat(' ').repeat(40)).length).toBeLessThanOrEqual(240);
   });
 });
 
 it('yetkili PIN’iyle kasiyer kapatır (kayıtta onaylayan)', async () => {
   const { f } = await k301();
   expect((await h.call('kasa', 'POST', `/okc/para-uyarilari/${f.id}/onay`, { approverPin: PINS.mudur })).status).toBe(200);
+});
+
+describe('Gün sonunun açık adisyon listesi', () => {
+  it('parası cihazda alınmış adisyonla da açılır: uyarı açıkken ve "Anladım"dan sonra nedeniyle elle kapatılacaklarda', async () => {
+    const { o, f } = await k301();
+    const satir = async () => (await h.ok<{ orders: { id: string; manual: { code: string } | null }[] }>('patron', 'GET', '/cash/open-orders')).orders.find((x) => x.id === o.id);
+    expect((await satir())?.manual?.code).toBe('okc_alindi');
+    expect((await anladim(f.id)).status).toBe(200);
+    expect((await satir())?.manual?.code).toBe('okc_alindi');
+    expect((await ode(o.id, o.total)).status).toBe(200);
+    expect(await satir()).toBeUndefined();
+  });
 });

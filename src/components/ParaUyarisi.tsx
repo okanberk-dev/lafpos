@@ -3,21 +3,26 @@ import { OctagonAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { tl } from '@shared/money';
-import type { ParaUyarisiDTO } from '@shared/types';
+import type { SubeProfili } from '@shared/profil';
+import { kapiAcik } from '@shared/profil-ekranlari';
+import type { BootstrapDTO, ParaUyarisiDTO } from '@shared/types';
 import { kodEki, uyariAnahtari } from '@shared/uyari-kodlari';
 import { errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
-import { useBoot } from '@/lib/boot';
+import { useBoot, useBootQuery } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { onLive } from '@/lib/live';
+import { useProfil } from '@/lib/profilKapisi';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { REMOTE } from '@/lib/remote';
 import { sonUyariEkle } from '@/lib/son-uyarilar';
 import { toast } from '@/lib/toast';
 import { confirmLeave } from '@/lib/unsavedGuard';
 import { Button } from './ui/Button';
+import { confirmDialog } from './ui/Confirm';
+import { Modal } from './ui/Modal';
 import { KopyaKutusu, useKopyala } from './ui/Kopyala';
 
 /**
@@ -30,8 +35,19 @@ import { KopyaKutusu, useKopyala } from './ui/Kopyala';
  */
 const ANAHTAR = ['okc', 'para-uyarilari'] as const;
 
+/**
+ * Uyarılar bu kasada sorulur mu: yazarkasa özelliği kapalı şubede uç kapalıdır (403), hiç sorulmaz. Özellik kapanmadan önce
+ * açılmış uyarı para demektir, sessizce kaybolmaz: kasa bunu açılış verisinde söyler (`okc.paraUyarisi`), kapatılana dek sorulur
+ */
+export const paraUyarisiSorulur = (profil: SubeProfili | null, okc: Pick<BootstrapDTO['integrations']['okc'], 'paraUyarisi'> | undefined): boolean => kapiAcik('yazarkasa', profil) || !!okc?.paraUyarisi;
+
+/** Parası cihazda kalan (K-301) hep önde, sonra en yeni */
+const sirala = (l: ParaUyarisiDTO[]) => [...l].sort((a, b) => a.kod.localeCompare(b.kod) || b.at - a.at);
+
 export function useParaUyarilari(): ParaUyarisiDTO[] {
-  const q = useQuery({ queryKey: ANAHTAR, queryFn: () => get<ParaUyarisiDTO[]>('/okc/para-uyarilari'), enabled: !REMOTE, staleTime: Infinity, refetchOnWindowFocus: false });
+  const profil = useProfil();
+  const okc = useBootQuery().data?.integrations.okc;
+  const q = useQuery({ queryKey: ANAHTAR, queryFn: () => get<ParaUyarisiDTO[]>('/okc/para-uyarilari'), enabled: !REMOTE && !!okc && paraUyarisiSorulur(profil, okc), staleTime: Infinity, refetchOnWindowFocus: false });
   return q.data ?? [];
 }
 
@@ -40,28 +56,42 @@ function olaydanEkle(qc: QueryClient, e: Parameters<Parameters<typeof onLive>[0]
   if (e.topic !== 'okc' || !e.orderId || (e.kod !== 'K-301' && e.kod !== 'K-302')) return;
   const { orderId, kod } = e;
   qc.setQueryData<ParaUyarisiDTO[]>(ANAHTAR, (eski = []) =>
-    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : [{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: null, kayit: e.kayit ?? null }, ...eski],
+    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : sirala([{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: e.tutar ?? null, kapali: !!e.kapali, kayit: e.kayit ?? null }, ...eski]),
   );
   sonUyariEkle({ kod, kayit: e.kayit });
 }
 
-/** Kabuğun şeridi: en yeni uyarı, birden çoksa sayısı */
+/** Kabuğun şeridi: ilk uyarı (K-301 önde); birden çoksa ötekilerin listesi düğmeyle açılır */
 export function ParaUyarisiSeridi() {
   const qc = useQueryClient();
   const liste = useParaUyarilari();
   useEffect(() => onLive((e) => olaydanEkle(qc, e)), [qc]);
+  const [hepsi, setHepsi] = useState(false);
+  const t = useMagazaT();
   const ilk = liste[0];
   if (REMOTE || !ilk) return null;
   // Kısa ekranda (yatay telefon) uzun kutu sayfayı kapatmasın: kendi içinde kayar
   return (
     <div className="max-h-[45dvh] shrink-0 overflow-y-auto px-2.5 pt-2 md:p-0">
-      <ParaUyarisiKutusu key={ilk.id} uyari={ilk} kalan={liste.length - 1} />
+      <ParaUyarisiKutusu key={ilk.id} uyari={ilk} kalan={liste.length - 1} onHepsi={() => setHepsi(true)} />
+      {hepsi && liste.length > 1 && (
+        <Modal open onClose={() => setHepsi(false)} title={t('paraUyari.liste')}>
+          <div className="space-y-3 p-5">
+            {liste.map((u) => (
+              <ParaUyarisiKutusu key={u.id} uyari={u} onGit={() => setHepsi(false)} />
+            ))}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
 
+/** K-301'in cümlesi: uyarıyı kapatabilen kişiye ne yapacağı, öteki kişiye yöneticiyi çağırması söylenir */
+export const k301Anahtari = (kapali: boolean, yetkili: boolean) => `paraUyari.${kapali ? 'kapali' : 'acik'}${yetkili ? 'Yetkili' : 'Personel'}` as const;
+
 /** Tek uyarı: ne oldu, ne yapılacak, kod; Adisyona git, Anladım, Kopyala. `yerinde`: adisyonun kendi penceresinde (gitme düğmesi yok) */
-export function ParaUyarisiKutusu({ uyari: u, kalan = 0, yerinde = false, className }: { uyari: ParaUyarisiDTO; kalan?: number; yerinde?: boolean; className?: string }) {
+export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde = false, className }: { uyari: ParaUyarisiDTO; kalan?: number; onHepsi?: () => void; onGit?: () => void; yerinde?: boolean; className?: string }) {
   const t = useMagazaT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
@@ -77,14 +107,29 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, yerinde = false, classN
   // Olaydan gelen satırın fişi henüz bilinmiyor: liste okununca kapatılabilir
   const kapatilir = !u.id.startsWith('olay:');
 
+  const tutar = u.tutar == null ? null : tl(u.tutar);
+  // Yapılacak iş kişiye ve adisyonun hâline göre: açık adisyonda tutar elle işlenir, kapanmışta cihazın fişi geri alınır
+  const metin =
+    u.kod === 'K-301'
+      ? tutar == null
+        ? t('uyariKod.K301.metin')
+        : t(k301Anahtari(!!u.kapali, can('odeme.iade')), { tutar })
+      : tutar == null
+        ? `${t('uyariKod.K302.baslik')}. ${t('uyariKod.K302.yap')}`
+        : t(uyariAnahtari(u.kod, 'metin'), { tutar });
+
   const kapat = async () => {
+    if (u.kod === 'K-301' && tutar != null) {
+      const durum = u.kapali ? 'kapali' : 'acik';
+      if (!(await confirmDialog({ title: t('paraUyari.onay.baslik'), body: t(`paraUyari.onay.${durum}`, { tutar }), confirmLabel: t(`paraUyari.onay.${durum}Dugme`), tone: 'primary', focus: 'cancel' }))) return;
+    }
     setBekle(true);
     try {
       const kalanlar = await withApproval((pin) => post<ParaUyarisiDTO[]>(`/okc/para-uyarilari/${u.id}/onay`, { approverPin: pin }));
       if (!kalanlar) return;
       qc.setQueryData(ANAHTAR, kalanlar);
       void qc.invalidateQueries({ queryKey: ['okc', u.orderId] });
-      if (u.kod === 'K-301') toast.info(t('paraUyari.kapandi'));
+      toast.info(u.kod === 'K-301' && !u.kapali && tutar != null ? t('paraUyari.kapandi', { tutar }) : t('paraUyari.kapandiSade'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -101,13 +146,21 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, yerinde = false, classN
         <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-2 lg:flex-row lg:items-center">
           <p className="min-w-0 flex-1 text-sm font-medium leading-snug">
             {u.no != null && <span className="tabular font-bold">{t('paraUyari.adisyon', { no: u.no })}: </span>}
-            {u.kod === 'K-302' && u.tutar == null ? `${t('uyariKod.K302.baslik')}. ${t('uyariKod.K302.yap')}` : t(uyariAnahtari(u.kod, 'metin'), u.tutar == null ? undefined : { tutar: tl(u.tutar) })}{' '}
+            {metin}{' '}
             <span className="whitespace-nowrap text-ink-2">{kodEki(dil, u.kod, u.kayit)}</span>
-            {kalan > 0 && <span className="tabular mt-0.5 block text-[13px] text-ink-2">{t('paraUyari.dahaVar', { n: kalan })}</span>}
           </p>
           <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:-ml-9">
+            {kalan > 0 && (
+              <Button size="sm" variant="secondary" className="tabular" onClick={onHepsi}>
+                {t('paraUyari.dahaVar', { n: kalan })}
+              </Button>
+            )}
             {gidilir && (
-              <Button size="sm" variant="secondary" onClick={() => void confirmLeave().then((ok) => ok && navigate(adres))}>
+              <Button size="sm" variant="secondary" onClick={() => void confirmLeave().then((ok) => {
+                  if (!ok) return;
+                  onGit?.();
+                  void navigate(adres);
+                })}>
                 {t('paraUyari.git')}
               </Button>
             )}

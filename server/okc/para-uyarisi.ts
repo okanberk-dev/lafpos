@@ -249,7 +249,8 @@ export function uyariyiKapat(actor: Actor, receiptId: string): void {
     // Başka ekranda kapatıldı, ödeme bu arada yazıldı ya da fiş cihazda iptal edildi: yapılacak iş yok
     if (!u?.acik) return;
     const kapali = !adisyonAcik(t, r.orderId);
-    const approverId = need(actor, u.kod === 'K-301' ? 'odeme.iade' : 'odeme.al', undefined, kapali ? 'paraUyari.onayNedeniKapali' : 'paraUyari.onayNedeni');
+    const approverId =
+      u.kod === 'K-301' ? need(actor, 'odeme.iade', undefined, kapali ? 'paraUyari.onayNedeniKapali' : 'paraUyari.onayNedeni') : need(actor, 'odeme.al', undefined, 'paraUyari.onayNedeniEksik');
     t.update(F)
       .set({ result: { ...(r.result as object), uyariOnay: { at: Date.now(), kim: approverId ?? actor.user.id, ...(kapali ? { kapali: true } : {}) } } })
       .where(eq(F.id, r.id))

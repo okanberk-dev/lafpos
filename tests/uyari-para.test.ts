@@ -74,7 +74,7 @@ describe('K-301: ödeme cihazda alındı, adisyona yazılamadı', () => {
   it('uyarı her ekrana gider: kod, adisyon no ve kayıt no; ham hata metni hiçbir yere sızmaz', async () => {
     const { o, f } = await yazilamayan();
     const u = (await uyarilar()).find((x) => x.id === f.id)!;
-    expect(u).toMatchObject({ orderId: o.id, no: o.no, kod: 'K-301', tutar: null });
+    expect(u).toMatchObject({ orderId: o.id, no: o.no, kod: 'K-301', tutar: o.total, kapali: false });
     expect(u.kayit).toEqual(expect.any(Number));
 
     const e = olaylar.filter((x) => x.kind === 'okc.error' && x.orderId === o.id);
@@ -114,7 +114,7 @@ describe('K-301: ödeme cihazda alındı, adisyona yazılamadı', () => {
   it('ikinci kez para alınmaz: elle ödeme, cihaza yeniden gönderme, ikramla kapama ve fişteki kalemi taşıma 409', async () => {
     const { o } = await yazilamayan();
     const r = await ode(o);
-    expect(r).toMatchObject({ status: 409, json: { code: 'okc_alindi', kod: 'K-301', error: 'Ödeme cihazda ALINDI, adisyona yazılamadı. Yeniden almayın; yöneticiyi çağırın.' } });
+    expect(r).toMatchObject({ status: 409, json: { code: 'okc_alindi', kod: 'K-301', error: 'Bu adisyonun ödemesi cihazda ALINDI ama yazılamadı. Uyarısı kapatılmadan adisyon değişmez; yeniden almayın.' } });
     expect(await h.call('kasa', 'POST', `/okc/orders/${o.id}/send`, {})).toMatchObject({ status: 409, json: { code: 'okc_alindi', kod: 'K-301' } });
     expect(await h.call('patron', 'POST', `/orders/${o.id}/comp`, { kind: 'ikram', reason: 'Deneme' })).toMatchObject({ status: 409 });
     expect(await h.call('patron', 'POST', `/orders/${o.id}/transfer`, { items: [{ itemId: o.items[0].id, qty: 1 }] })).toMatchObject({ status: 409 });
@@ -174,12 +174,11 @@ describe('K-301: ödeme cihazda alındı, adisyona yazılamadı', () => {
     expect(await h.call('patron', 'POST', `/orders/${o.id}/transfer`, { items: [{ itemId: o.items[0].id, qty: 1 }] })).toMatchObject({ status: 409 });
   });
 
-  it('adisyon başka adisyonla birleşince uyarı ve kilit yeni adisyona geçer', async () => {
+  it('adisyon başka adisyonla birleşmez: uyarısı kapatılmadan hesabı değişmez, uyarı yerinde kalır', async () => {
     const { o, f } = await yazilamayan();
     const hedef = await adisyon();
-    const son = await h.ok<OrderDTO>('patron', 'POST', `/orders/${hedef.id}/merge`, { sourceOrderId: o.id });
-    expect((await uyarilar()).find((x) => x.id === f.id)).toMatchObject({ orderId: hedef.id, no: hedef.no });
-    expect((await ode(son)).json).toMatchObject({ code: 'okc_alindi' });
+    expect(await h.call('patron', 'POST', `/orders/${hedef.id}/merge`, { sourceOrderId: o.id })).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
+    expect((await uyarilar()).find((x) => x.id === f.id)).toMatchObject({ orderId: o.id, no: o.no });
   });
 });
 

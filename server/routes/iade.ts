@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { IADE_NEDENLERI, IADE_SURESI_EN_AZ, IADE_SURESI_EN_COK } from '@shared/iade';
-import { db, tx } from '../db/client';
+import { db } from '../db/client';
 import { type AppEnv, actorFrom, requirePermission } from '../lib/auth';
-import { Effects } from '../lib/effects';
 import { body, isoDate, kurus, tamBirim } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
+import { tekIslem } from '../lib/tek-islem';
 import { bugunkuIadeler, hijyenUrunleri, hijyenYaz, iadeAra, iadeAraBugun, iadeAyari, iadeAyariYaz, iadeBelgesi, iadeSiparisi, iadeYaz } from '../services/iade';
 
 /**
@@ -16,12 +16,7 @@ import { bugunkuIadeler, hijyenUrunleri, hijyenYaz, iadeAra, iadeAraBugun, iadeA
  */
 export const iadeRoutes = new Hono<AppEnv>();
 
-function write<T>(fn: (t: Parameters<Parameters<typeof tx>[0]>[0], fx: Effects) => T): T {
-  const fx = new Effects();
-  const result = tx((t) => fn(t, fx));
-  fx.flush();
-  return result;
-}
+const write = tekIslem;
 
 const approver = { approverPin: z.string().max(6).optional().nullable() };
 

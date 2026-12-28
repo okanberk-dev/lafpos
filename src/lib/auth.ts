@@ -4,6 +4,7 @@ import { type Dil, etkinDil } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
 import { kodluMetin } from '@shared/uyari-kodlari';
 import { ApiError, get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
+import { musteriEkrani } from './ortam';
 import { girisTeklifiniAl, kisiDiliniBirak, kisiDiliniKur } from './dil';
 import { dilTeklifEt } from './dilTeklifi';
 import { REMOTE } from './remote';
@@ -117,7 +118,8 @@ export function girisTeklifiniGoster(): void {
  */
 setUnauthorizedHandler(() => {
   useAuth.getState().clear();
-  if (!REMOTE) useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-203') });
+  // Müşterinin gördüğü ekranda (müşteri ekranı, çağrı) personelin bildirimi çıkmaz
+  if (!REMOTE && !musteriEkrani()) useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-203') });
 });
 
 export function useCan() {

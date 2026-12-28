@@ -161,9 +161,10 @@ describe('işyeri nüshası sunucuda bekler', () => {
 
     // Denetim kaydı: basıldı (kasiyerin adıyla)
     const log = await audits(r.id);
-    expect(log.map((a) => a.action)).toEqual(['okc.store_copy']);
-    expect(log[0]!.message).toContain(`#${o.no} adisyonun işyeri nüshası`);
-    expect(log[0]!.message).toContain('basıldı');
+    const basilan = log.filter((a) => a.action !== 'okc.send');
+    expect(basilan.map((a) => a.action)).toEqual(['okc.store_copy']);
+    expect(basilan[0]!.message).toContain(`#${o.no} adisyonun işyeri nüshası`);
+    expect(basilan[0]!.message).toContain('basıldı');
   });
 
   it('canlı olaydaki fiş doğrudan alınır (liste sorulmaz), basılır ve basıldı denir', async () => {
@@ -320,7 +321,7 @@ describe('işyeri nüshası sunucuda bekler', () => {
       expect(await pending()).toEqual([]);
       // Denetim kaydı basılan kâğıdın adıyla
       const log = await audits(r.id);
-      expect(log.map((a) => a.message)).toEqual([expect.stringContaining(`#${o.no} adisyonun müşteri nüshası`)]);
+      expect(log.filter((a) => a.action !== 'okc.send').map((a) => a.message)).toEqual([expect.stringContaining(`#${o.no} adisyonun müşteri nüshası`)]);
     } finally {
       await h.ok('patron', 'PUT', '/admin/settings', { receiptStoreCopy: true, receiptInfoSlip: true });
     }

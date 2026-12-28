@@ -3,11 +3,11 @@ import { afterLoss, lossOf } from '../sync/bildirim';
 import { assertCanSell } from '../sync/merkez';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
-import { db, schema, type Tx, tx } from '../db/client';
+import { db, schema, type Tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, can, needDirect, requirePermission } from '../lib/auth';
-import { Effects } from '../lib/effects';
 import { odemeTuruKapisi, profilEkKapisi, profilKapisi } from '../lib/profil-kapisi';
 import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
+import { tekIslem } from '../lib/tek-islem';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
 import type { HediyeFisiDTO } from '@shared/hediye-fisi';
 import { addDays, isCalendarDate } from '@shared/time';
@@ -31,13 +31,8 @@ export const posRoutes = new Hono<AppEnv>();
 const approver = { approverPin: z.string().max(6).optional().nullable() };
 const reason = z.string().max(200).default('');
 
-/** Yazma işlemi: tek veritabanı işlemi, sonra canlı olaylar. */
-function write<T>(fn: (t: Parameters<Parameters<typeof tx>[0]>[0], fx: Effects) => T): T {
-  const fx = new Effects();
-  const result = tx((t) => fn(t, fx));
-  fx.flush();
-  return result;
-}
+/** Yazma işlemi: ucun bütün yazması tek veritabanı işlemi, sonra canlı olaylar */
+const write = tekIslem;
 
 posRoutes.get('/bootstrap', (c) => c.json(bootstrap(db, c.get('user'))));
 posRoutes.get('/floor', (c) => {

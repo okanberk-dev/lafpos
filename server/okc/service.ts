@@ -10,6 +10,7 @@ import { env } from '../env';
 import { type Actor, type AuthUser, need, needDirect, seesCashNumbers, toAuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { sunucuHatasi } from '../lib/hata-kaydi';
+import { isNetworkError } from '../lib/internet';
 import { zSummaryFor } from '../lib/kor-kasa';
 import { kasaProfili } from '../lib/profil';
 import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
@@ -207,7 +208,11 @@ function recordError(message: string) {
 }
 
 /** Cihazın ya da sürücünün hatası ekrana ve kayda çıkacak hâliyle (okc/cihaz-metni.ts) */
-const nedenOf = (e: unknown): string => cihazMetni(e instanceof Error ? e.message : String(e));
+const nedenOf = (e: unknown): string => (programHatasi(e) ? ISLENEMEDI_NEDENI : cihazMetni(e instanceof Error ? e.message : String(e)));
+
+/** Cihazın değil programın hatası (tanımsız alan, veritabanı): metni kasiyere bir şey söylemez, hata kaydına gider */
+const programHatasi = (e: unknown): boolean =>
+  !isNetworkError(e) && (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || (e instanceof Error && /^(SqliteError|DrizzleQueryError)$/.test(e.name || e.constructor.name)) || /^Failed query:/.test((e as Error | null)?.message ?? ''));
 
 /**
  * Cihaz yeniden çalışıyor (eşleştirme, başarılı bağlantı denemesi, alınan gün sonu): eski "Son hata" artık geçerli
@@ -425,6 +430,7 @@ export async function sendOrderToDevice(
   // Kasa cihazı ağda arıyor: sepet yazılmadan söylenir (birkaç saniye sürer, bitince olayla ekranlar yenilenir)
   if (s.okcProvider === 'pavo' && aramaSuruyor()) throw conflict(ileti('hata.yazarkasa.araniyor'), 'okc_searching');
 
+  const { okcProvider } = s;
   const now = Date.now();
   const kayit = {
     userId: actor.user.id,
@@ -440,7 +446,7 @@ export async function sendOrderToDevice(
       .values({
         id: basketId,
         orderId,
-        provider: s.okcProvider,
+        provider: okcProvider,
         mode: s.okcMode,
         terminalId: provider.terminalId(),
         status: 'gonderildi',
@@ -462,6 +468,7 @@ export async function sendOrderToDevice(
       await provider.send({ id: basketId, status: 'gonderildi', mode: s.okcMode, basket: built.basket, amount: built.amount });
     } catch (e) {
       const message = nedenOf(e);
+      if (programHatasi(e)) sunucuHatasi('CIHAZ', '/okc/gonder', e);
       // Yanıt gelmediyse (zaman aşımı, bağlantı koptu) sepet cihaza ulaşmış olabilir: bekleyen kalır, adisyon kilitli
       // kalır ve durumu sorgulanır. Kesin retse sepet cihazda yoktur. Her iki durumda da yalnız hâlâ bekleyen sepet
       // güncellenir: sonuç (webhook) istek sürerken geldiyse işlenmiş sepet ezilmez (inceleme, 27 Eki 2026)
@@ -1810,7 +1817,7 @@ export async function verifyDeviceEod(actor: Actor) {
   const res = await c.eodCopy(undefined, pavoTiming.eodCopyMs).catch((e: unknown) => {
     // Cihaz yanıt verdi ama kopyayı vermedi (uç yok, gövde boş): doğrulanamaz; kasiyer cihazın menüsünden bakar
     if (eodCopyUnavailable(e)) {
-      throw new HttpError(502, ileti('hata.yazarkasa.kopyaYok', { neden: e.message }), 'pavo_eod_nocopy');
+      throw new HttpError(502, ileti('hata.yazarkasa.kopyaYok', { neden: nedenOf(e) }), 'pavo_eod_nocopy');
     }
     return deviceError(e);
   });

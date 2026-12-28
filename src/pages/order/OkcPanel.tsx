@@ -38,7 +38,7 @@ export interface ReceiptDTO {
   /** Fişin AsilPOS'ta oluşturduğu ödemeler (tamamlanınca); eski sunucu göndermez */
   paymentIds?: string[];
   /** Fişin para uyarısı (K-301, K-302): kapatılmış olsa da fişin yanında kodu yazar */
-  uyari?: { kod: ParaUyariKodu; acik: boolean; kayit: number | null } | null;
+  uyari?: { kod: ParaUyariKodu; acik: boolean; kayit: number | null; /** Kapatılmış K-301: adisyona elle işlenecek tutar */ elle?: number } | null;
   /** Saklanan sepet; `istek`: gönderimin kimliği (`lib/cihaz-gonderimi.ts`) */
   basket?: { istek?: string } | null;
 }
@@ -91,7 +91,7 @@ export function amountPaidHereOf(order: OrderDTO, receipts: ReceiptDTO[] | undef
  * gider; ödeme ve mali fiş cihazda alınır, sonuç gelince adisyon kendiliğinden kapanır. "Ödendi" sonucunu ödeme
  * penceresi karşılar (pencere Kapat'la kapatılmış olsa da); `onSend` sepetin bu cihazdan gittiğini ona bildirir.
  */
-export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, onBelirsiz, onYinelendi, auto = false }: {
+export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, onBelirsiz, onYinelendi, auto = false, elle = 0 }: {
   order: OrderDTO;
   amount: number;
   items: { itemId: string; qty: number }[] | null;
@@ -104,6 +104,8 @@ export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, 
   /** Yinelenen gönderimin yanıtı: ilk sepetin bugünkü hâli */
   onYinelendi: (r: ReceiptDTO, son: OrderDTO) => void;
   auto?: boolean;
+  /** Cihazda alınmış, adisyona elle işlenecek tutar: önce o işlenir */
+  elle?: number;
 }) {
   const t = useT();
   const dil = useDilDegeri();
@@ -168,6 +170,8 @@ export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, 
   const alinmis = !!receipts.data?.some((r) => r.uyari?.acik && r.uyari.kod === 'K-301');
   const blocked = alinmis
     ? t('odeme.adim.cihazdaAlindi')
+    : elle > 0
+      ? t('odeme.elleBildirim', { tutar: tl(elle) })
     : items?.length
       ? splitOpen
         ? t('yazarkasa.bolunmus')
@@ -220,7 +224,7 @@ export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, 
             )}
           </div>
         </div>
-      ) : auto ? (
+      ) : auto && elle <= 0 ? (
         <p className="text-[13px] text-ink-2">{t('yazarkasa.otomatik')}</p>
       ) : blocked ? (
         <p className="text-[13px] text-ink-2">{blocked}</p>
