@@ -27,6 +27,8 @@
 #   guc-plan     etkin guc planinin kimligi, adi ve prizdeyken ekran, uyku, hazirda bekletme, disk degerleri (sn; yoksa null)
 #   esle         -Kisayol'daki dosyayi -Surec ms bellekte esler (Gezgin, dizin olusturucu ya da virus tarayicisi gibi), eslenince
 #                -Dosya'yi yazar; esleme surerken dosyanin uzerine yazilamaz (ERROR_USER_MAPPED_FILE)
+#   tut          -Kisayol'daki dosyayi -Surec ms silmeye izin vermeden acik tutar, acinca -Dosya'yi yazar; bu surede
+#                silinemez (paylasim hatasi)
 # Yalniz ASCII (Windows PowerShell 5.1).
 param([Parameter(Mandatory = $true)][string]$Islem, [string]$Kisayol = '', [string]$Dosya = '', [string]$Klasor = '', [string]$Profil = 'chrome', [int]$Surec = 0, [switch]$Duzgun)
 $ErrorActionPreference = 'Stop'

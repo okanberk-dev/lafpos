@@ -41,7 +41,7 @@ function New-TempLink([string]$dir) {
 # temizliginde (-Temizlik) ayrica en cok 2 sn: silinemeyen kalinti kisayollarin bekleme hakkini yemez (betigi calistiran
 # 60 sn'de keser). Dosyanin ya da klasorun olmamasi beklenmez. -Silme: "erisim engellendi" de mesgul sayilir (yalniz
 # silmede; yazmada cogu zaman kalicidir). Bellekte tutulan dosyayi yeni Windows siliyor (Windows CI), eskisi bu hatayi
-# verebilir (denenmedi). $kisayol: gunlukte adi yazilir
+# verebilir (denenmedi). $kisayol: gunlukte adi yazilir (gecici kopyaninki yazilmaz, uzundur; silinemezse UYARI kalinti)
 $script:beklenen = 0
 $script:temizlikBeklenen = 0
 $script:mesguller = @()
@@ -56,10 +56,11 @@ function Invoke-MesgulseBekle([scriptblock]$islem, [string]$kisayol, [switch]$Si
       if ($Silme -and ($neden -is [System.UnauthorizedAccessException])) { $mesgul = $true }
       if ($Temizlik) { $doldu = $script:temizlikBeklenen -ge 2000 } else { $doldu = $script:beklenen -ge 20000 }
       if (-not $mesgul -or $doldu) { throw }
+      Start-Sleep -Milliseconds 250
+      if ($Temizlik) { $script:temizlikBeklenen += 250; continue }
+      $script:beklenen += 250
       $adi = Split-Path -Leaf $kisayol
       if ($script:mesguller -notcontains $adi) { $script:mesguller += $adi }
-      Start-Sleep -Milliseconds 250
-      if ($Temizlik) { $script:temizlikBeklenen += 250 } else { $script:beklenen += 250 }
     }
   }
 }
@@ -152,24 +153,6 @@ if ($Kayit -and $Surum) {
   }
 }
 
-# Yarida kesilen calismadan kalan gecici kopyalar: 10 dakikadan eskiyse silinir (baska bir kurulum su an yaziyor olabilir;
-# betik en cok 60 sn surer). Yas olusturma anindan: kopya, yazilma anini kaynagindan alir
-foreach ($ozel in @($items | ForEach-Object { [string]$_.klasor } | Sort-Object -Unique)) {
-  try {
-    $kok = [Environment]::GetFolderPath([Environment+SpecialFolder]$ozel)
-    if (-not $kok) { continue }
-    $klasorler = @($items | Where-Object { [string]$_.klasor -eq $ozel } | ForEach-Object { Split-Path -Parent (Join-Path $kok ([string]$_.ad)) } | Sort-Object -Unique)
-    foreach ($d in $klasorler) {
-      if (-not (Test-Path -LiteralPath $d)) { continue }
-      foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '~asilpos-*.lnk' -File -Force)) {
-        if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }
-      }
-    }
-  } catch {
-    Write-Output ('UYARI kalinti: ' + $_.Exception.Message)
-  }
-}
-
 $sira = 0
 foreach ($k in $items) {
   $sira++
@@ -245,5 +228,24 @@ if ($hata -eq 0 -and $EskiMenu -and $YeniMenu -and $EskiMenu -ne $YeniMenu) {
     Write-Output ('HATA menu: ' + $_.Exception.Message)
   }
 }
-if ($script:mesguller.Count) { Write-Output ('UYARI mesgul: ' + ($script:beklenen + $script:temizlikBeklenen) + ' ms beklendi, baska bir programda acikti: ' + ($script:mesguller -join ', ')) }
+# Yarida kesilen calismadan kalan gecici kopyalar: 10 dakikadan eskiyse silinir (baska bir kurulum su an yaziyor olabilir;
+# betik en cok 60 sn surer). Yas olusturma anindan: kopya, yazilma anini kaynagindan alir.
+# En sonda: silinemeyen eski kalinti, bu calismanin kendi gecici kopyalarinin bekleme hakkini yemesin
+foreach ($ozel in @($items | ForEach-Object { [string]$_.klasor } | Sort-Object -Unique)) {
+  try {
+    $kok = [Environment]::GetFolderPath([Environment+SpecialFolder]$ozel)
+    if (-not $kok) { continue }
+    $klasorler = @($items | Where-Object { [string]$_.klasor -eq $ozel } | ForEach-Object { Split-Path -Parent (Join-Path $kok ([string]$_.ad)) } | Sort-Object -Unique)
+    foreach ($d in $klasorler) {
+      if (-not (Test-Path -LiteralPath $d)) { continue }
+      foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '~asilpos-*.lnk' -File -Force)) {
+        if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }
+      }
+    }
+  } catch {
+    Write-Output ('UYARI kalinti: ' + $_.Exception.Message)
+  }
+}
+
+if ($script:mesguller.Count) { Write-Output ('UYARI mesgul: ' + $script:beklenen + ' ms beklendi, baska bir programda acikti: ' + ($script:mesguller -join ', ')) }
 exit $hata

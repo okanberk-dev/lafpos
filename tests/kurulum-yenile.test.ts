@@ -301,7 +301,7 @@ describe('kurulumun kök dosyaları ve kısayolları', () => {
     for (const t of ['FileNotFoundException', 'DirectoryNotFoundException']) expect(islev).toContain(`-not ($neden -is [System.IO.${t}])`);
     // Beklemelerin toplamı betiği çalıştıranın süresinin (60 sn) çok altında; beklendiyse günlüğe yazılır
     expect(islev).toContain('if ($Temizlik) { $doldu = $script:temizlikBeklenen -ge 2000 } else { $doldu = $script:beklenen -ge 20000 }');
-    expect(islev).toContain('if ($Temizlik) { $script:temizlikBeklenen += 250 } else { $script:beklenen += 250 }');
+    expect(islev).toContain('if ($Temizlik) { $script:temizlikBeklenen += 250; continue }\n      $script:beklenen += 250\n');
     // İşleve verilen blok çağıranın değişkenlerini okur: işlevin kendi adları onları gölgelememeli
     for (const ad of ['yol', 'gecici', 'eskiYol', 'f', 'k', 'hedef', 'dosya']) expect(islev, ad).not.toMatch(new RegExp(`\\$${ad}\\b(?!\\.)`, 'i'));
     expect(read('scripts/kasa/windows/kurulum/kurulum-yenile.mjs').match(/timeout: 60_000/g)).toHaveLength(2);
@@ -315,10 +315,12 @@ describe('kurulumun kök dosyaları ve kısayolları', () => {
     expect(ps.match(/finally \{\n\s+Remove-TempLink \$gecici\n/g)).toHaveLength(2);
     // Silinemeyen kalıntı sessiz geçilmez (kısayol yazılmıştır: uyarı, hata değil)
     expect(ps).toContain("Write-Output ('UYARI kalinti: ' + (Split-Path -Leaf $dosya) + ' silinemedi: ' + $_.Exception.Message)");
-    // Süpürme kısayollar yazılmadan önce; o an çalışan başka bir kurulumunkine dokunmaz (yaş, oluşturma anından)
+    // Süpürme en sonda: silinemeyen eski kalıntı bu çalışmanın kendi geçici kopyalarının bekleme hakkını yemez. O an çalışan
+    // başka bir kurulumunkine dokunmaz (yaş, oluşturma anından)
     const supurme = ps.indexOf("-Filter '~asilpos-*.lnk'");
-    expect(supurme).toBeGreaterThan(0);
-    expect(supurme).toBeLessThan(ps.indexOf('$sira = 0'));
+    expect(supurme).toBeGreaterThan(ps.lastIndexOf('Remove-TempLink $gecici'));
+    expect(supurme).toBeGreaterThan(ps.indexOf("'HATA menu: '"));
+    expect(supurme).toBeLessThan(ps.indexOf('\nexit $hata'));
     expect(ps).toContain('if ($f.CreationTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-10)) { Remove-TempLink $f.FullName }');
   });
 
