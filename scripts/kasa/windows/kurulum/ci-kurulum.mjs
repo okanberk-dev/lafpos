@@ -1259,6 +1259,20 @@ if (existsSync(join(INSTALL, 'kurulum.gecici'))) fail('kurulum.gecici kaldı');
 // Kurulumun güncelleme isteği bekçiye ulaştı (biçimi ve anı geçerli); otomatik güncelleme kapalı olduğu için yok sayıldı
 await until('kurulumun güncelleme isteği bekçiye ulaşmadı', () => (!existsSync(ISTEK) && sunucuGunlugu().includes('kurulumun güncelleme isteği yok sayıldı') ? true : null), 60_000);
 console.log('  kurulumun güncelleme isteği bekçiye ulaştı (otomatik güncelleme kapalı: yok sayıldı)');
+step('F2a. Kısayolu Windows kısa süre bellekte tutarken kısayollar yine yazılır (28 Ara 2026: bu adımda bir kez böyle düştü)');
+const eslendi = join(tmpdir(), `asilpos-eslendi-${process.pid}.txt`);
+const esleyen = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'ci-windows.ps1'), '-Islem', 'esle', '-Kisayol', KASA_KISAYOLU, '-Dosya', eslendi, '-Surec', '8000'], { stdio: 'inherit' });
+await until('kısayol bellekte tutulamadı', () => (existsSync(eslendi) ? true : null), 60_000);
+const tEsle = Date.now();
+if (esleyen.exitCode != null) fail('kısayolu tutan program erken kapandı');
+const esliyken = spawnSync(join(INSTALL, 'node', 'node.exe'), [join(INSTALL, 'app', 'kurulum-yenile.mjs'), 'kisayollar', '--gruplar', 'masaustu,baslangic'], { encoding: 'utf8', timeout: 90_000 });
+const esliykenSn = Math.round((Date.now() - tEsle) / 100) / 10;
+if (esliyken.status !== 0) fail(`kısayol kısa süre tutulunca kısayollar yazılamadı: ${esliyken.stdout} ${esliyken.stderr}`);
+await until('kısayolu tutan program kapanmadı', () => (esleyen.exitCode != null ? true : null), 30_000);
+if (esleyen.exitCode !== 0) fail(`kısayolu tutan program hata verdi (kod ${esleyen.exitCode})`);
+rmSync(eslendi, { force: true });
+checkLinks(ps('kisayollar'), 'kısayol tutulurken');
+console.log(`  kısayollar ${esliykenSn} sn'de yazıldı (kısayol 8 sn tutuldu)`);
 step('F2c. Temiz kurulum kasa bilgisayarı modunu açar: işaret alınır, sunucu bekçisi makine bölümünü uygular');
 // Program klasörü yoktu (F1): kurulum yeni-kurulum işaretini bıraktı; sunucu açılışta aldı (ayar yoktu, kasanın geçmişi yok)
 await until('yeni kurulumun işareti alınmadı', () => (isaretSatirlari() === isaretF1 + 1 && tumSunucuGunlugu().includes('[kasa bilgisayarı] yeni kurulum: mod açık başladı') ? true : null), 60_000);
