@@ -135,7 +135,7 @@ if (DEMO) {
   acilisAsama('demo');
   startDemo().then(render, (e: unknown) => {
     // Ekran kodu yazar (K-901); asıl neden konsolda, demonun hata kaydı yok
-    console.error('[demo] açılamadı', e);
+    console.error('[demo]', e);
     root.render(<DemoFailed error={e} />);
   });
 } else if (REMOTE && !new URLSearchParams(window.location.search).has('uzaktan')) {
