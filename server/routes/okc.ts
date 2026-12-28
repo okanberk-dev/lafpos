@@ -32,11 +32,24 @@ import {
 import { kabloWanted, rereadSections, runPavoSetup, startTokenKabloSetup, syncTokenKablo } from '../okc/token-kablo-servis';
 import { kablo } from '../okc/token-kablo';
 import { claimStoreCopy, pendingStoreCopies, storeCopyPrinted } from '../okc/store-copy';
+import { paraUyarilari, uyariyiKapat } from '../okc/para-uyarisi';
 import { getOrderDTO } from '../services/orders';
 
 export const okcRoutes = new Hono<AppEnv>();
 
 okcRoutes.get('/status', (c) => c.json(okcStatus(c.get('user'))));
+
+/**
+ * Kapatılmamış para uyarıları (K-301, K-302): bütün ekranlar gösterir (src/components/ParaUyarisi.tsx). Sorguyla
+ * yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı yeniden kurulunca okunur
+ */
+okcRoutes.get('/para-uyarilari', (c) => c.json(paraUyarilari()));
+
+okcRoutes.post('/para-uyarilari/:id/onay', async (c) => {
+  const input = await body(c, z.object({ approverPin: z.string().nullish() }));
+  uyariyiKapat(actorFrom(c, input.approverPin), c.req.param('id'));
+  return c.json(paraUyarilari());
+});
 
 okcRoutes.put('/settings', async (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');

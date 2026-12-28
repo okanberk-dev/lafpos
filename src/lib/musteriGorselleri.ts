@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MUSTERI_GORSEL_KISA_KENAR_MIN, MUSTERI_GORSEL_KUCULT, MUSTERI_GORSEL_MAX_BAYT, MUSTERI_GORSEL_METIN, musteriGorselYolu } from '@shared/musteri-gorselleri';
 import { base64Of } from './gunFotografi';
+import { KullaniciHatasi } from './uyari-sinifi';
 
 /**
  * Müşteri ekranının görselleri tarayıcıda (shared/musteri-gorselleri.ts): ekleme öncesi küçültme ve ekranda gösterim.
@@ -8,7 +9,7 @@ import { base64Of } from './gunFotografi';
  * nesne adresi olarak çizilir. Sunucu kalıcı önbellek başlığı verir: aynı görsel bir kez iner.
  */
 
-export class GorselHatasi extends Error {}
+export class GorselHatasi extends KullaniciHatasi {}
 
 const TURLER = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

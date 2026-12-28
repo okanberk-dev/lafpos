@@ -79,6 +79,13 @@ export interface LiveEvent {
    * (`/okc/store-copies/:id/claim`); eski sürümün olayında yok, ekran o zaman bekleyen nüshaları sorar
    */
   receiptId?: string;
+  /**
+   * okc.error: kodlu para uyarısı (K-301, K-302), adisyon no ve hata kaydının satırı. Ekran cümleyi kodla kendi dilinde
+   * kurar (`shared/uyari-kodlari.ts`); eski sekme yalnız `message`'ı gösterir
+   */
+  kod?: string;
+  no?: number;
+  kayit?: number;
 }
 
 /**

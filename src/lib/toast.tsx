@@ -1,7 +1,9 @@
-import { X } from 'lucide-react';
+import { Check, Copy, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { KopyaKutusu, useKopyala } from '@/components/ui/Kopyala';
+import { kodEki, type UyariKod } from '@shared/uyari-kodlari';
 import { cn } from './cn';
-import { useT } from './dil';
+import { useDilDegeri, useT } from './dil';
 import { type Toast, type ToastOptions, type Tone, useToasts } from './toastStore';
 
 export type { ToastAction, ToastOptions } from './toastStore';
@@ -63,6 +65,36 @@ function Glyph({ tone }: { tone: Tone }) {
   );
 }
 
+/**
+ * Kodlu uyarının metni ve Kopyala'sı: kod satır sonunda bölünmez, düğme metnin altında (telefonda cümle daralmasın).
+ * "Geri al" kendi yerinde kalır, bu ikinci düğmedir
+ */
+function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
+  const tt = useT();
+  const dil = useDilDegeri();
+  const k = useKopyala({ kod, kayit: t.kayit, at: t.at });
+  const ek = kodEki(dil, kod, t.kayit);
+  const govde = t.text.endsWith(ek) ? t.text.slice(0, -ek.length).trimEnd() : t.text;
+  return (
+    <span className="min-w-0 flex-1 pt-1.5">
+      <span className="block leading-snug">
+        {govde} <span className="whitespace-nowrap tabular-nums opacity-75">{ek}</span>
+      </span>
+      <button
+        type="button"
+        tabIndex={t.leaving ? -1 : undefined}
+        aria-disabled={t.leaving || undefined}
+        onClick={() => void k.kopyala()}
+        className="mb-0.5 mt-1.5 inline-flex min-h-9 items-center gap-1.5 rounded-[10px] bg-white/12 px-3 text-[13px] font-semibold transition-colors hover:bg-white/20 focus-visible:-outline-offset-2 pointer-coarse:min-h-11 dark:bg-[var(--admin-panel)] dark:hover:bg-[var(--admin-border)]"
+      >
+        {k.durum === 'alindi' ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+        {tt(k.durum === 'alindi' ? 'uyariKod.kopyalandi' : 'uyariKod.kopyala')}
+      </button>
+      {k.durum === 'kutu' && <KopyaKutusu metin={k.metin} className="mt-1 pb-1" />}
+    </span>
+  );
+}
+
 /** Bildirim kartı (dışa açık: testler sunucuda çizer) */
 export function ToastItem({ t }: { t: Toast }) {
   const tt = useT();
@@ -72,9 +104,10 @@ export function ToastItem({ t }: { t: Toast }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remaining = useRef(t.duration);
   const startedAt = useRef(0);
-  const holds = useRef({ hover: false, focus: false });
+  // `touch`: kodlu uyarıya dokunuldu, kişi okuyor ya da kopyalıyor; kapatana dek durur
+  const holds = useRef({ hover: false, focus: false, touch: false });
   const run = () => {
-    if (timer.current || holds.current.hover || holds.current.focus) return;
+    if (timer.current || holds.current.hover || holds.current.focus || holds.current.touch) return;
     startedAt.current = Date.now();
     timer.current = setTimeout(() => leave(t.id), Math.max(800, remaining.current));
   };
@@ -84,7 +117,7 @@ export function ToastItem({ t }: { t: Toast }) {
     timer.current = null;
     remaining.current -= Date.now() - startedAt.current;
   };
-  const hold = (k: 'hover' | 'focus', on: boolean) => {
+  const hold = (k: 'hover' | 'focus' | 'touch', on: boolean) => {
     holds.current[k] = on;
     if (on) pause();
     else run();
@@ -103,6 +136,7 @@ export function ToastItem({ t }: { t: Toast }) {
     <div
       onPointerEnter={() => hold('hover', true)}
       onPointerLeave={() => hold('hover', false)}
+      onPointerDown={t.kod ? () => hold('touch', true) : undefined}
       onFocus={() => hold('focus', true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hold('focus', false);
@@ -118,7 +152,7 @@ export function ToastItem({ t }: { t: Toast }) {
       <span aria-hidden="true" className="toast-ic toast-tile grid size-8 shrink-0 place-items-center rounded-[10px]">
         <Glyph tone={t.tone} />
       </span>
-      <span className="flex min-h-8 flex-1 items-center py-1 leading-snug">{t.text}</span>
+      {t.kod ? <KodluMetin t={t} kod={t.kod} /> : <span className="flex min-h-8 flex-1 items-center py-1 leading-snug">{t.text}</span>}
       {t.action && (
         <button
           type="button"

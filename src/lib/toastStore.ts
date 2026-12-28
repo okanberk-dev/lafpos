@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { kodOku, type UyariKod } from '@shared/uyari-kodlari';
+import { sonUyariEkle } from './son-uyarilar';
 
 /** Bildirimlerin durumu (çizim toast.tsx'te); DOM'a dokunmaz, testler doğrudan çağırır */
 export type Tone = 'ok' | 'err' | 'info' | 'warn';
@@ -13,6 +15,9 @@ export interface ToastOptions {
   action?: ToastAction;
   /** Ekranda kalma süresi (ms); üzerine gelince ya da odaktayken sayaç durur */
   duration?: number;
+  /** Uyarının kodu ve hata kaydının satırı; verilmezse metnin sonundan okunur ("(K-900, kayıt 12)") */
+  kod?: UyariKod;
+  kayit?: number | null;
 }
 
 export interface Toast {
@@ -21,6 +26,11 @@ export interface Toast {
   text: string;
   action?: ToastAction;
   duration: number;
+  /** Kodlu uyarı: Kopyala düğmesi çizilir, dokununca sayaç durur, "Son uyarılar"a düşer */
+  kod?: UyariKod;
+  kayit?: number | null;
+  /** Çıktığı an (Kopyala'nın saati) */
+  at?: number;
   leaving?: boolean;
 }
 
@@ -28,6 +38,8 @@ export interface Toast {
 const DURATION: Record<Tone, number> = { ok: 4000, info: 4000, warn: 6000, err: 10_000 };
 /** Eylemli bildirim (Geri al) en az bu kadar kalır */
 const ACTION_MIN = 6000;
+/** Kodlu hata: kod okunup kopyalanabilsin */
+const KODLU_HATA = 20_000;
 const LEAVE_MS = 150;
 
 export const useToasts = create<{
@@ -41,8 +53,12 @@ export const useToasts = create<{
   list: [],
   push: (t) => {
     const id = Date.now() + Math.random();
-    const duration = t.duration ?? Math.max(DURATION[t.tone], t.action ? ACTION_MIN : 0);
-    set((s) => ({ list: [...s.list.filter((x) => !x.leaving).slice(-3), { ...t, id, duration }] }));
+    const kodlu = t.tone === 'ok' ? null : t.kod ? { kod: t.kod, kayit: t.kayit ?? null } : kodOku(t.text);
+    const duration = t.duration ?? Math.max(kodlu && t.tone === 'err' ? KODLU_HATA : DURATION[t.tone], t.action ? ACTION_MIN : 0);
+    // Aynı kodlu uyarı ekrandayken yenisi üst üste dizilmez, eskisinin yerine geçer (ağ kopunca birkaç istek birden düşer)
+    const ayni = (x: Toast) => !!kodlu && x.kod === kodlu.kod && x.text === t.text;
+    set((s) => ({ list: [...s.list.filter((x) => !x.leaving && !ayni(x)).slice(-3), { ...t, ...kodlu, at: Date.now(), id, duration }] }));
+    if (kodlu) sonUyariEkle(kodlu);
     return id;
   },
   act: (id) => {

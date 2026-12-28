@@ -18,7 +18,7 @@
  *
  * Yan etkiler `AsistanOrtami` ile içeri verilir (testler sahtesini verir); bu dosya DOM'a dokunmaz.
  */
-import { type Degerler, type DilAnahtari, etkinDil } from '@shared/dil';
+import { type Degerler, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
 import { adaGore, type Adli, anahtar, asistanDisi, boyOku, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
 import { tl } from '@shared/money';
 import { deviceRoute, offDeviceLabel } from '@shared/odeme-fisi';
@@ -27,8 +27,10 @@ import type { Permission } from '@shared/permissions';
 import type { BootstrapDTO, OrderDTO, OrderItemDTO, PaymentMethodDTO, ProductDTO, Size } from '@shared/types';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import { satistaGorunur } from '@shared/urun-kaynagi';
+import { kodluMetin } from '@shared/uyari-kodlari';
 import { tokenOperatorFor } from '@shared/yemek-karti';
 import { hazirAd } from './kafe-dil';
+import { etkinMagaza } from './sunucu-metni';
 import { defaultPicks, missingChoice, pendingProblem, pickSingle, productGroups, sendableOptions } from './boot';
 import { productTap } from '../pages/order/productTap';
 
@@ -443,6 +445,8 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
       // şey göndermedi, tutarı da bilinmez. Ödeme penceresi bekleyen sepeti gösterir; asistan "gönderildi" demez
       if (kod === 'okc_pending') return ekrandan('Adisyonun yazarkasada bekleyen sepeti var; asistan cihaza bir şey göndermedi: ödeme ekranından bakın', sozluk('asistan.kart.cihazdaBekliyor'));
       // Yanıtı alınamadı: bu sepet cihaza ulaşmış olabilir, sonuç cihazdan gelir (ödeme penceresiyle aynı)
+      // Kasadan yanıt gelmediyse cihaz ödemeyi almış olabilir (K-303): önce cihazın ekranına baktırır
+      if (kod === 'network') return odemeHatasi(kodluMetin(etkinDil(), 'K-303'));
       if (kod !== 'okc_unknown') return odemeHatasi(o.hataMetni(e));
     }
     return { durum: 'yazarkasada', tutar: kalan, paraUstu: null };
@@ -452,7 +456,8 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   try {
     res = await o.yetkiliyle((pin) => o.post<OdemeYaniti>(`/orders/${order.id}/payments`, { methodId: method.id, amount: kalan, tip: 0, given, items: null, requestId, approverPin: pin }));
   } catch (e) {
-    return odemeHatasi(o.hataMetni(e));
+    // Yanıt gelmedi: kasa ödemeyi yazmış olabilir (K-306)
+    return odemeHatasi(o.hataKodu(e) === 'network' ? kodluMetin(etkinDil(), 'K-306', { anahtar: magazaAnahtari('uyariKod.K306.asistan', etkinMagaza()) }) : o.hataMetni(e));
   }
   if (!res) return { durum: 'vazgecildi' };
   const paraUstu = method.kind === 'nakit' && given != null ? res.change : null;

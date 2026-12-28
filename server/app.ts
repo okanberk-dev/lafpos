@@ -135,11 +135,12 @@ export function createApp() {
     // değil nedenini görür. Satış yereldir, sürer. İç hatalar 500 kalır
     if (isNetworkError(err)) {
       console.warn('[internet]', c.req.method, c.req.path, err.message);
-      return c.json({ error: NETWORK_ERROR_TEXT, code: 'internet' }, 503);
+      return c.json({ error: NETWORK_ERROR_TEXT, code: 'internet', kod: 'K-501' }, 503);
     }
     console.error('[hata]', c.req.method, c.req.path, err);
-    sunucuHatasi(c.req.method, c.req.path, err);
-    return c.json({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500);
+    // `error` ve `code` değişmez (eski sekme onları okur); ekran metni `kod` ve `kayit`tan kurar (shared/uyari-kodlari.ts)
+    const uyari = sunucuHatasi(c.req.method, c.req.path, err);
+    return c.json({ error: 'Beklenmeyen bir hata oluştu', code: 'internal', ...uyari }, 500);
   });
 
   app.use('*', (c, next) => {
@@ -207,8 +208,8 @@ export function createApp() {
       raw = null;
     }
     const r = ekranHatasi(raw);
-    if (r === 'reddedildi') return c.json({ error: 'Bildirim anlaşılamadı', code: 'bad_body' }, 400);
-    return c.json({ ok: true, yazildi: r === 'yazildi' });
+    if (r.durum === 'reddedildi') return c.json({ error: 'Bildirim anlaşılamadı', code: 'bad_body' }, 400);
+    return c.json({ ok: true, yazildi: r.durum === 'yazildi', ...(r.kayit == null ? {} : { kayit: r.kayit }) });
   });
 
   // Kasa bekçisinin bildirimi: kullanıcı bölümünün durumu ve kasa programının son açılış süresi. Oturumsuz; yalnız bu
@@ -291,7 +292,7 @@ export function createApp() {
       await sendRaw(addr, escposRaster({ width: input.width, height: input.height, bits }));
     } catch (e) {
       console.warn('[fiş yazıcısı]', addr.host, e instanceof Error ? e.message : e);
-      throw new HttpError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable');
+      throw new HttpError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', { kod: 'K-401' });
     }
     return c.json({ ok: true, printer: name });
   });
@@ -323,7 +324,8 @@ export function createApp() {
   app.route('/api/urunler', urunRoutes);
   app.route('/api/asistan', asistanRoutes);
   app.route('/api', posRoutes);
-  app.all('/api/*', (c) => c.json({ error: 'Böyle bir uç yok', code: 'not_found' }, 404));
+  // Sekme ile sunucu ayrı sürümde (güncelleme, önceki sürüme dönüş): ekran bunu kodundan anlar
+  app.all('/api/*', (c) => c.json({ error: 'Böyle bir uç yok', code: 'not_found', kod: 'K-105' }, 404));
 
   // Üretimde derlenmiş arayüz aynı porttan sunulur (tek süreç)
   if (existsSync(env.webDist)) {

@@ -1,16 +1,20 @@
 import { create } from 'zustand';
 import type { Permission } from '@shared/permissions';
-import type { Dil } from '@shared/dil';
+import { type Dil, etkinDil } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
+import { kodluMetin } from '@shared/uyari-kodlari';
 import { ApiError, get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
 import { girisTeklifiniAl, kisiDiliniBirak, kisiDiliniKur } from './dil';
 import { dilTeklifEt } from './dilTeklifi';
 import { REMOTE } from './remote';
 import { endSession } from './sessionEnd';
+import { useToasts } from './toastStore';
 
 interface AuthState {
   me: MeDTO | null;
   ready: boolean;
+  /** Açılışta kişi okunamadı ama oturumun bittiği de söylenmedi (ağ, sunucu hatası): jeton durur, açılış ekranı hatayı ve Yeniden dene'yi gösterir */
+  acilisHatasi: unknown;
   init: () => Promise<void>;
   login: (pin: string) => Promise<MeDTO>;
   logout: () => Promise<void>;
@@ -26,10 +30,11 @@ let dilSirasi = 0;
 export const useAuth = create<AuthState>((set, al) => ({
   me: null,
   ready: false,
+  acilisHatasi: null,
   init: async () => {
     const jeton = getToken();
     if (!jeton) {
-      set({ ready: true });
+      set({ ready: true, acilisHatasi: null });
       return;
     }
     // Yanıt gelene dek ekran kilitlendi ya da başkası girdiyse yanıt da hata da önceki oturumundur, ekrandakini değiştirmez
@@ -39,15 +44,18 @@ export const useAuth = create<AuthState>((set, al) => ({
       if (gecKaldi()) return set({ ready: true });
       // Kişinin dili ekran çizilmeden önce
       kisiDiliniKur(me.dil, me.tekSube);
-      set({ me, ready: true });
+      set({ me, ready: true, acilisHatasi: null });
     } catch (e) {
       if (gecKaldi()) return set({ ready: true });
-      // Açık ekran kişisini yeniden okurken (birinin kaydı ya da dili değişti) istek yarıda kaldıysa oturum sürer; bittiğini
-      // yalnız 401 söyler (`setUnauthorizedHandler` kişiyi bu noktadan önce çıkarır)
-      if (al().me && !(e instanceof ApiError && e.status === 401)) return;
+      // Oturumun bittiğini yalnız 401 söyler (`setUnauthorizedHandler` kişiyi bu noktadan önce çıkarır). Kasa yeniden
+      // açılırken ya da ağ koptuğunda oturum düşmez: açık ekran sürer, açılıştaki ekran hatayı gösterir ve yeniden dener
+      if (!(e instanceof ApiError && e.status === 401)) {
+        if (!al().me) set({ ready: true, acilisHatasi: e });
+        return;
+      }
       setToken(null);
       kisiDiliniBirak();
-      set({ me: null, ready: true });
+      set({ me: null, ready: true, acilisHatasi: null });
     }
   },
   login: async (pin) => {
@@ -55,7 +63,7 @@ export const useAuth = create<AuthState>((set, al) => ({
     setToken(res.token);
     kisiDiliniKur(res.me.dil, res.me.tekSube);
     const teklif = girisTeklifiniAl();
-    set({ me: res.me });
+    set({ me: res.me, acilisHatasi: null });
     if (teklif) dilTeklifEt(teklif, () => al().dilSec(teklif));
     return res.me;
   },
@@ -69,12 +77,12 @@ export const useAuth = create<AuthState>((set, al) => ({
     // Yanıt beklenirken başkası girdiyse kapanan onun oturumu değil
     if (getToken() && getToken() !== jeton) return;
     setToken(null);
-    set({ me: null });
+    set({ me: null, acilisHatasi: null });
     endSession();
   },
   clear: () => {
     setToken(null);
-    set({ me: null });
+    set({ me: null, acilisHatasi: null });
     endSession();
   },
   dilSec: async (dil) => {
@@ -102,7 +110,15 @@ export function girisTeklifiniGoster(): void {
   if (teklif) dilTeklifEt(teklif, () => useAuth.getState().dilSec(teklif));
 }
 
-setUnauthorizedHandler(() => useAuth.getState().clear());
+/**
+ * Oturum kendiliğinden bitti (süresi doldu, kişinin PIN'i ya da rolü değişti): giriş ekranına nedeniyle dönülür. Kişinin
+ * kendi kilidi ve çıkışı buradan geçmez, bir şey yazmaz. Uzaktan'da yazılmaz: parola sormayan girişte oturum hemen
+ * kendiliğinden yeniden açılır
+ */
+setUnauthorizedHandler(() => {
+  useAuth.getState().clear();
+  if (!REMOTE) useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-203') });
+});
 
 export function useCan() {
   const me = useAuth((s) => s.me);

@@ -125,6 +125,7 @@ const ACTION_LABEL: Record<string, string> = {
   'okc.eod': 'Cihaz gün sonu (banka)',
   'okc.store_copy': 'İşyeri nüshası',
   'okc.underpaid': 'Eksik ödeme',
+  'okc.uyari_onay': 'Yazarkasa uyarısı kapatıldı',
   'online.gone': 'Online sipariş',
   'online.line_cancelled': 'Online kalem iptali',
   'online.line_restored': 'Online kalem geri geldi',

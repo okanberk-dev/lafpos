@@ -10,6 +10,7 @@ import type { SubeProfili } from './profil';
 import type { ParaProfili } from './money';
 import type { Dil } from './dil';
 import type { UrunNiteligi } from './urun-alanlari';
+import type { UyariKod } from './uyari-kodlari';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -774,6 +775,24 @@ export interface RoomSessionDTO {
   prepaidMinutes: number | null;
   /** Bağlanırken saklanan rezervasyon koşulu (ad ve not yok); ekran güncel durumu sitenin listesinden okur */
   booking: RoomBookingSnapshot | null;
+}
+
+/** Kapatılmamış para uyarısının kodu: cihazda alınan ödeme adisyona yazılamadı (K-301), cihaz fişi eksik ödemeyle kapattı (K-302) */
+export type ParaUyariKodu = Extract<UyariKod, 'K-301' | 'K-302'>;
+
+/** Bütün ekranlarda duran para uyarısı (`GET /okc/para-uyarilari`; server/okc/para-uyarisi.ts) */
+export interface ParaUyarisiDTO {
+  /** Fişin kimliği */
+  id: string;
+  orderId: string;
+  /** Adisyon no (veritabanı okunamadıysa null) */
+  no: number | null;
+  kod: ParaUyariKodu;
+  at: number;
+  /** K-302: ödemesi olmayan tutar */
+  tutar: number | null;
+  /** Hata kaydının satırı */
+  kayit: number | null;
 }
 
 export interface OrderDTO {

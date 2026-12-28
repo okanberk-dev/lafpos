@@ -13,7 +13,8 @@ import { SearchInput } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, EmptyState, ErrorState, Notice, Skeleton, Tabs } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
-import { type Ceviri, t, useT } from '@/lib/dil';
+import { type Ceviri, t, useDilDegeri, useT } from '@/lib/dil';
+import { ekranHatasi } from '@/lib/ekran-hatasi';
 import { deliverItems } from '@/lib/handoff';
 import { historyHandIds, undoStep } from '@/lib/readyToHand';
 import { useCan } from '@/lib/auth';
@@ -113,11 +114,13 @@ function KitchenScreen() {
     queryFn: () => get<KitchenTicket[]>(`/kitchen?${new URLSearchParams({ ...(activeStation ? { station: activeStation } : {}), ...VIEW_QUERY[v], ...(v === 'gecmis' && q ? { q } : {}) })}`),
     refetchInterval: REMOTE ? (v === 'aktif' ? remotePollMs(!!boot.day) : 0) : 15_000,
   });
+  const dil = useDilDegeri();
   const tickets = useQuery({
     ...ticketsOf(view),
     // Geçmiş'te arama değişirken eski sonuç ekranda kalır (iskelet yanıp sönmez); başka görünümün fişi taşınmaz
     placeholderData: (prev: KitchenTicket[] | undefined, prevQuery: { queryKey: readonly unknown[] } | undefined) => (view === 'gecmis' && prevQuery?.queryKey[2] === 'gecmis' && prevQuery.queryKey[1] === activeStation ? prev : undefined),
   });
+  const baglanti = ekranHatasi(tickets.error, dil);
   // Hazır sekmesinin sayısı her görünümde: teslim bekleyen sipariş barın gözünün önünde kalsın (uzakta hep boş)
   const ready = useQuery({ ...ticketsOf('hazir'), enabled: !REMOTE });
 
@@ -355,8 +358,9 @@ function KitchenScreen() {
         )}
         {tickets.isError && !tickets.data && (
           <div className="grid h-full place-items-center">
-            <ErrorState large title={tt('barEkrani.baglanilamiyor')} error={tickets.error} retrying={tickets.isFetching} onRetry={() => void tickets.refetch()}>
-              {tt('barEkrani.baglanilamiyorMetin')}
+            {/* Başlık hatanın sınıfından: kasaya ulaşılamıyor ile kasa programındaki sorun aynı şey değil */}
+            <ErrorState large title={baglanti.baslik ?? tt('barEkrani.baglanilamiyor')} error={tickets.error} retrying={tickets.isFetching} onRetry={() => void tickets.refetch()}>
+              {baglanti.ag ? `${baglanti.uzun} ${tt('barEkrani.baglanilamiyorMetin')}` : baglanti.uzun}
             </ErrorState>
           </div>
         )}

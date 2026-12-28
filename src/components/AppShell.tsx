@@ -35,6 +35,7 @@ import { InternetBadge, InternetStrip } from './InternetBadge';
 import { AsilPosKaro } from './AsilPosLogo';
 import { MarkaKarosu } from './MarkaKarosu';
 import { LicenseStrip } from './LicenseStrip';
+import { ParaUyarisiSeridi } from './ParaUyarisi';
 import { PlatformInbox } from './PlatformInbox';
 import { UpdateOffer } from './UpdateOffer';
 import { RemoteShopBar } from './RemoteShopPicker';
@@ -610,6 +611,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               </button>
             </div>
           </header>
+          {/* Cihazda alınan ama adisyona yazılamayan ödeme: yetkili kapatana kadar her ekranda, en üstte */}
+          {!REMOTE && <ParaUyarisiSeridi />}
           {!REMOTE && <PlatformInbox />}
           {!REMOTE && <KasaAsistaniKoku />}
           {/* Diğer sistemlerin uyarıları: online sipariş zili ve karaoke (laffogato, lafmobil); ilk dokunuş sesi açar */}

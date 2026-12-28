@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { DegisimDTO } from '@shared/degisim';
-import { cevir, type DilAnahtari } from '@shared/dil';
+import { cevir, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
 import { afterPaymentParts, afterPaymentPrints, bankEodSlipHere, isKasaHost, printOnce } from '@shared/odeme-fisi';
 import { fisDili } from '@shared/profil';
 import type { BootstrapDTO, CompKind, OrderDTO } from '@shared/types';
+import { kodluMetin } from '@shared/uyari-kodlari';
 // Yan modüller göreli yoldan (src/lib'deki öbürleri gibi): test ekranın kararını bu modülü yükleyip dener
 // (tests/isyeri-nushasi.test.ts; vitest'te yalnız @shared takma adı var)
 import { ApiError, get, post } from './api';
@@ -12,9 +13,19 @@ import { DegisimKagidi } from './degisim-kagidi';
 import { onLive, useLive } from './live';
 import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
+import { etkinMagaza } from './sunucu-metni';
+import { useToasts } from './toastStore';
 
 /** Bu sekmede basılmış AsilPOS ödemeleri (ödeme kimliği): aynı ödeme ikinci kez basılmaz */
 const once = printOnce();
+
+/**
+ * Kendiliğinden basılan kâğıt çıkmadı (K-402): iş kayıtlı, yalnız kâğıt yok. Sessiz kalırsa müşteri fişsiz gider, bar
+ * siparişi görmez; söylenir ve nereden yeniden basılacağı yazılır
+ */
+function kagitCikmadi(anahtar: 'uyariKod.K402.metin' | 'uyariKod.K402.kapanis' | 'uyariKod.K402.degisim') {
+  useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-402', { anahtar: magazaAnahtari(anahtar, etkinMagaza()) }) });
+}
 
 /** Cihazın belgesinin fişteki adı (sözlük anahtarı; fişin dilinde, `fisDili`) */
 const DOC_LABEL: Record<string, DilAnahtari> = { okc_fis: 'fis.belge.okcFis', bilgi_fisi: 'fis.belge.bilgiFisi', e_arsiv: 'fis.belge.eArsiv', e_fatura: 'fis.belge.eFatura' };
@@ -57,7 +68,7 @@ export function printAfterPayment(opts: { key: string; boot: BootstrapDTO; order
         <StoreCopyReceipt key="i" order={order} boot={boot} payments={payments} cashier={cashier} />
       ),
     ),
-  ).catch(() => undefined);
+  ).catch(() => kagitCikmadi('uyariKod.K402.metin'));
 }
 
 /**
@@ -79,13 +90,13 @@ export function printAfterComp(opts: { boot: BootstrapDTO; order: OrderDTO; kind
         <StoreCopyReceipt key="i" order={order} boot={boot} payments={[]} cashier={cashier} comp={cevir(fisDili(boot.profil), `fis.ciroDisi.${opts.kind}`)} />
       ),
     ),
-  ).catch(() => undefined);
+  ).catch(() => kagitCikmadi('uyariKod.K402.kapanis'));
 }
 
 /** Değişim bitince müşteri nüshasının yerine tek değişim fişi: aynı ayar (kasa ekranı, fiş yazıcısı, müşteri nüshası açık) */
 export function printAfterExchange(boot: BootstrapDTO, belge: DegisimDTO) {
   if (!plannedParts(boot).includes('musteri') || !once(`degisim:${belge.id}`)) return;
-  void printEach([<DegisimKagidi key="d" boot={boot} belge={belge} />]).catch(() => undefined);
+  void printEach([<DegisimKagidi key="d" boot={boot} belge={belge} />]).catch(() => kagitCikmadi('uyariKod.K402.degisim'));
 }
 
 /**
@@ -160,7 +171,7 @@ export function useDeviceCopies(boot: BootstrapDTO) {
     if (!active) return;
     // Görünmeyen sekme (simge durumunda, arkada) yazdıramaz: nüsha almaz, görünür olunca sorar
     const visible = () => document.visibilityState === 'visible';
-    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), { ready: visible });
+    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), { ready: visible, hata: () => kagitCikmadi('uyariKod.K402.metin') });
     void queue.sync();
     const offLive = onLive((e) => void queue.onEvent(e));
     // Canlı bağlantı yeniden kuruldu: kopukken ödenenlerin nüshası

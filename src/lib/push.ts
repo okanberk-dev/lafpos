@@ -1,5 +1,6 @@
 import { get, post } from './api';
 import { type Ceviri, trCeviri } from './dil';
+import { KullaniciHatasi } from './uyari-sinifi';
 
 /**
  * Patrona telefon bildirimi (AsilPOS Uzaktan, Web Push; api/_bildirim.ts). Bu tarayıcının aboneliği: servis çalışanı
@@ -35,8 +36,8 @@ export async function pushState(): Promise<PushState> {
 /** Bu telefonda bildirimleri açar: izin, abonelik, siteye kayıt */
 export async function enablePush(t: Ceviri = trCeviri): Promise<void> {
   const { ready, publicKey } = await get<{ ready: boolean; publicKey: string | null }>('/uzaktan/bildirim/anahtar');
-  if (!ready || !publicKey) throw new Error(t('merkez.bildirim.kurulmadi'));
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error(t('merkez.bildirim.izinYok'));
+  if (!ready || !publicKey) throw new KullaniciHatasi(t('merkez.bildirim.kurulmadi'));
+  if ((await Notification.requestPermission()) !== 'granted') throw new KullaniciHatasi(t('merkez.bildirim.izinYok'));
   const reg = await registration();
   await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));

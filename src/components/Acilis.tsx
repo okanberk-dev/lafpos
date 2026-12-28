@@ -63,6 +63,8 @@ export interface AcilisHatasi {
   baslik: string;
   /** Neden ve ne yapılacağı */
   metin: ReactNode;
+  /** Uyarının kodu ve Kopyala (components/ui/Kopyala.tsx); kodsuz hatada yok */
+  kod?: ReactNode;
   /** Yeniden dene (ana eylem) ve varsa ikinci eylem */
   eylem: ReactNode;
 }
@@ -102,6 +104,7 @@ export function AcilisEkrani({ asama, hata }: { asama?: AcilisAsamasi; hata?: Ac
                 <div className="acilis-metin">{hata.metin}</div>
               </div>
               <div className="acilis-eylem">{hata.eylem}</div>
+              {hata.kod}
             </div>
           ) : (
             <>

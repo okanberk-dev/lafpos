@@ -33,6 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
+import { alinmisOdemeSonucu, assertAlinmisOdemeYok } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -173,17 +174,18 @@ export function assertNoPendingDevice(t: Tx | DB, orderId: string) {
 /**
  * Cihazda fişi kesilmiş ama AsilPOS'a tam işlenememiş (hata, sonucu "ödendi": eksik ödendi ya da işlenemedi)
  * sepetlerdeki kalemler, kalem başına adet. Bu adetler AsilPOS'ta ödenmiş sayılmaz ama mali fişe girdi: cihaza
- * yeniden gönderilmez, başka adisyona taşınmaz (aynı kalem ikinci fişe girerdi; inceleme, 27 Eki 2026).
+ * yeniden gönderilmez, başka adisyona taşınmaz (aynı kalem ikinci fişe girerdi; inceleme, 27 Eki 2026). İptal sayılan
+ * sepete geç gelen "ödendi" de uyarısı (K-301) kapatılana kadar böyledir.
  */
 export function fiscalHeldQty(t: Tx | DB, orderId: string): Map<string, number> {
   const held = new Map<string, number>();
   const rows = t
-    .select({ items: schema.fiscalReceipts.items, result: schema.fiscalReceipts.result })
+    .select({ items: schema.fiscalReceipts.items, result: schema.fiscalReceipts.result, status: schema.fiscalReceipts.status })
     .from(schema.fiscalReceipts)
-    .where(and(eq(schema.fiscalReceipts.orderId, orderId), eq(schema.fiscalReceipts.status, 'hata')))
+    .where(and(eq(schema.fiscalReceipts.orderId, orderId), inArray(schema.fiscalReceipts.status, ['hata', 'iptal', 'silindi'])))
     .all();
   for (const r of rows) {
-    if ((r.result as { status?: string } | null)?.status !== 'paid') continue;
+    if (r.status === 'hata' ? (r.result as { status?: string } | null)?.status !== 'paid' : !alinmisOdemeSonucu(r.result)) continue;
     for (const l of r.items) held.set(l.itemId, (held.get(l.itemId) ?? 0) + l.qty);
   }
   return held;
@@ -953,6 +955,7 @@ export function compOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, inp
   // Çalışan oda sayacı kalem görünmeyen ücrettir: önce durdurulup satıra yazılır, sonra ikram edilir
   assertNoActiveRoom(t, orderId);
   // Cihazda kesilmiş ama AsilPOS'a işlenmemiş fiş: kalemler cihazda ödenmiş olabilir, ödenmez yazılmaz
+  assertAlinmisOdemeYok(t, orderId);
   if (fiscalHeldQty(t, orderId).size) throw conflict(ileti('hata.yazarkasa.islenmemisFis'), 'okc_unresolved');
   const label = COMP_LABEL[input.kind];
   const approverId = need(actor, compPermission(input.kind), input.kind === 'ikram' ? ileti('hata.odenmez.ikramOnay') : ileti('hata.odenmez.kapatOnay', { tur: { anahtar: `cirodisi.ad.${input.kind}` } }));
@@ -1709,6 +1712,8 @@ export function addPayment(
   }
   assertNoActiveRoom(t, orderId);
   assertNoPendingDevice(t, orderId);
+  // Parası cihazda alınmış ama adisyona yazılamamış fiş: uyarısı kapatılmadan yeniden ödeme alınmaz (K-301)
+  if (!ic) assertAlinmisOdemeYok(t, orderId);
   const day = requireOpenDay(t);
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
   if (!method || (!method.active && !ic?.degisim)) throw bad(ileti('hata.odemeTuruGecersiz'));
