@@ -53,7 +53,7 @@ import { batchBody } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 import { previewTotals } from '@/lib/estimate';
-import { type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
+import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { toast } from '@/lib/toast';

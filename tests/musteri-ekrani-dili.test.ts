@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type FC, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -227,9 +228,17 @@ describe('ekranın çizimi (CustomerDisplayView)', () => {
 });
 
 describe('mağaza satış ekranının penceresi (MusteriEkraniPenceresi)', () => {
-  const ciz = async (code: string, open = true) => {
+  // Kasa bilgisayarının penceresi: localhost ile açılır, kasanın ağdaki adresi sunucudan gelir (lib/ag-adresi.ts)
+  const ciz = async (code: string, open = true, url: string | null = 'http://10.0.0.5:4100') => {
+    const sorgular = new QueryClient();
+    sorgular.setQueryData(['ag', 'adres'], { url, degisim: null });
     const { MusteriEkraniPenceresi } = (await load('src/pages/order/perakende/MusteriEkraniPenceresi.tsx')) as { MusteriEkraniPenceresi: FC<Record<string, unknown>> };
-    return renderToStaticMarkup(createElement(MusteriEkraniPenceresi, { open, onClose: () => {}, code, onCode: () => {} }));
+    vi.stubGlobal('window', { location: { hostname: 'localhost', origin: 'http://localhost:4100' } });
+    try {
+      return renderToStaticMarkup(createElement(QueryClientProvider, { client: sorgular }, createElement(MusteriEkraniPenceresi, { open, onClose: () => {}, code, onCode: () => {} })));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   };
 
   it('kapalıyken: anahtar kapalı, ekran seçici yok; açıkken seçici ve seçili ekranın adresi', async () => {
@@ -239,14 +248,19 @@ describe('mağaza satış ekranının penceresi (MusteriEkraniPenceresi)', () =>
     expect(kapali).toContain('aria-checked="false"');
     expect(kapali).not.toContain('Hangi müşteri ekranı');
     expect(kapali).toContain('Ekranı yeni pencerede aç');
-    expect(kapali).toMatch(/tarayıcıda <span[^>]*>\/musteri-ekrani<\/span> adresini açın; personel girişi gerekmez/);
+    expect(kapali).toMatch(/tarayıcıda <span[^>]*>http:\/\/10\.0\.0\.5:4100\/musteri-ekrani<\/span> adresini açın; personel girişi gerekmez/);
+    expect(kapali, 'tablette açılmayan adres yazılmaz').not.toContain('localhost');
     expect(kapali).not.toMatch(/adisyon/i);
     const kasa = await ciz('kasa');
     expect(kasa).toContain('aria-checked="true"');
     expect(kasa).toContain('Hangi müşteri ekranı');
     expect(kasa).toContain('Kasa 2');
-    expect(kasa).toMatch(/<span[^>]*>\/musteri-ekrani<\/span>/);
-    expect(await ciz('kasa-2')).toMatch(/<span[^>]*>\/musteri-ekrani\?ekran=kasa-2<\/span>/);
+    expect(kasa).toMatch(/<span[^>]*>http:\/\/10\.0\.0\.5:4100\/musteri-ekrani<\/span>/);
+    expect(await ciz('kasa-2')).toMatch(/<span[^>]*>http:\/\/10\.0\.0\.5:4100\/musteri-ekrani\?ekran=kasa-2<\/span>/);
+    // Kasa ağda görünmüyorsa adres yerine nedeni
+    const agsiz = await ciz('kasa', true, null);
+    expect(agsiz).toContain(cevir('tr', 'musteriEkrani.agYok'));
+    expect(agsiz).not.toContain('/musteri-ekrani');
     expect(await ciz('kasa', false)).toBe('');
   });
 

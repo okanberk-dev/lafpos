@@ -2,7 +2,7 @@ import type { NetworkInterfaceInfo } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgAdresiDTO } from '@shared/types';
-import { tabletKoku } from '../src/lib/ag-adresi';
+import { tabletKoku } from '../src/lib/tablet-koku';
 import { type Harness, startApp } from './harness';
 
 /**

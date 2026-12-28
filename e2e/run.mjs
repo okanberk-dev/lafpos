@@ -900,12 +900,32 @@ const patronGece = state('/patron', 'gece', async (page) => {
   }
 });
 
+/**
+ * Kasa bilgisayarının ağ adresi değişti (docs/05-KASA-BILGISAYARI.md §5): kabuğun üstündeki satır, sonra yeni karekodlu
+ * pencere. Adres sayfada taklit edilir (belgelere ayrılmış ağ), sunucuya yazma gitmez
+ */
+const agAdresiDegisti = async (page) => {
+  const degisim = { eski: '198.51.100.24', yeni: '198.51.100.31', at: Date.parse('2026-12-28T09:00:00+03:00') };
+  await page.route('**/api/ag/adres', (route) => route.fulfill({ json: { url: `http://${degisim.yeni}:5180`, degisim } }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-ag-adresi]').waitFor({ timeout: 8000 });
+};
+const adresSeridi = state('/masalar', 'ag-adresi-degisti', agAdresiDegisti);
+const adresPenceresi = state('/masalar', 'ag-adresi-karekod', async (page) => {
+  await agAdresiDegisti(page);
+  await page.locator('[data-ag-adresi]').click({ timeout: 5000 });
+  const pencere = page.getByRole('dialog', { name: 'Tablet ve telefonları yeniden bağlayın' });
+  await pencere.getByRole('img', { name: /198\.51\.100\.31.* karekodu$/ }).waitFor({ timeout: 5000 });
+});
+
 const ROUTES = {
   giris: ['/giris'],
   patron: [
     '/patron',
     patronGece,
     '/masalar',
+    adresSeridi,
+    adresPenceresi,
     // İki boylu üründe zorunlu seçim: Türk kahvesinin Büyük düğmesi seçenek penceresini açar (şeker seçilmedi, Ekle kapalı)
     state('@tz', 'zorunlu-secenek', async (page) => {
       await page.getByPlaceholder('Ürün ara').fill('Türk Kahvesi', { timeout: 5000 });
