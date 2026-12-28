@@ -7,7 +7,8 @@ import { tl } from '@shared/money';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, EmptyState, ErrorState, ListSkeleton } from '@/components/ui/misc';
-import { errorMessage, get, post } from '@/lib/api';
+import { get, post } from '@/lib/api';
+import { yazmaHatasi } from '@/lib/ekran-hatasi';
 import { etiketleriTamamla, siganlar } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -89,7 +90,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
       toast.ok(t('etiket.raf.kapandi', { n: kapanan.length }));
       if (kapanan.length >= (liste.data?.toplam ?? 0)) onKapat();
     } catch (e) {
-      toast.err(`${t('etiket.raf.kapanamadi')}. ${errorMessage(e)}`);
+      toast.err(yazmaHatasi(e, t('etiket.raf.kapanamadi'), t('etiket.raf.kapanamadi.belirsiz')));
     } finally {
       setMesgul(null);
       void qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });

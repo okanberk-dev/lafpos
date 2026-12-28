@@ -217,6 +217,36 @@ describe('Yardım: Son uyarılar ve kod araması', () => {
   });
 });
 
+describe('yazma işinin sonucu: "olmadı" yalnız kesinse denir', () => {
+  const OLMADI = 'Etiketler basılamadı';
+  const BELIRSIZ = 'Etiketlerin basılıp basılmadığı belli değil; yazıcıya ve ekrandaki baskı durumuna bakın';
+  it.each([
+    ['yanıt gelmedi', new ApiError(0, 'Sunucuya ulaşılamadı', 'network', { yazma: true }), `${BELIRSIZ}. (K-201)`],
+    ['süre doldu', new ApiError(0, 'Sunucuya ulaşılamadı', 'network', { yazma: true, zamanAsimi: true }), `${BELIRSIZ}. (K-202)`],
+    ['sunucu bozuldu', new ApiError(500, 'x', 'internal', { kod: 'K-900', kayit: 8 }), `${BELIRSIZ}. (K-900, kayıt 8)`],
+    ['yanıttan sonra ekran bozuldu', new TypeError('gizli Ayşe'), `${BELIRSIZ}. (K-901)`],
+    ['sunucu geri çevirdi', new ApiError(409, 'Yazıcı bağlı değil', 'printer', {}), `${OLMADI}. Yazıcı bağlı değil`],
+    ['sunucu nedenini söyledi', new ApiError(503, 'Yazıcı meşgul', 'busy', {}), `${OLMADI}. Yazıcı meşgul`],
+  ])('%s', async (_ad, hata, beklenen) => {
+    const { yazmaHatasi } = (await load('src/lib/ekran-hatasi.ts')) as { yazmaHatasi: (e: unknown, olmadi: string, belirsiz: string, dil?: 'tr' | 'en') => string };
+    expect(yazmaHatasi(hata, OLMADI, BELIRSIZ, 'tr')).toBe(beklenen);
+  });
+  it('sunucu geri aldığını söylediyse ya da yetki yoksa kesin: "olmadı"', async () => {
+    const { yazmaHatasi } = (await load('src/lib/ekran-hatasi.ts')) as { yazmaHatasi: (e: unknown, olmadi: string, belirsiz: string, dil?: 'tr' | 'en') => string };
+    expect(yazmaHatasi(new ApiError(500, 'x', 'internal', { kod: 'K-101', yazilmadi: true }), OLMADI, BELIRSIZ, 'tr')).toMatch(/^Etiketler basılamadı\. .*\(K-101\)$/);
+    expect(yazmaHatasi(new ApiError(403, 'Yetkiniz yok', 'forbidden', {}), OLMADI, BELIRSIZ, 'tr')).toBe('Etiketler basılamadı. Yetkiniz yok');
+  });
+  it('etiket basma, süren iş, raf listesi ve yeni satış bunu kullanır', () => {
+    for (const [dosya, anahtar] of [
+      ['src/pages/EtiketPage.tsx', 'etiket.basilamadi'],
+      ['src/components/etiket/IsKarti.tsx', 'etiket.is.olmadi'],
+      ['src/components/etiket/RafListesi.tsx', 'etiket.raf.kapanamadi'],
+      ['src/pages/order/perakende/PerakendeSatis.tsx', 'perakende.yeniSatisAcilamadi'],
+    ] as const)
+      expect(oku(dosya), dosya).toContain(`yazmaHatasi(e, t('${anahtar}'), t('${anahtar}.belirsiz'))`);
+  });
+});
+
 describe('bekleyen sipariş ve basılamayan nüsha', () => {
   it('K-205 nedeni söyler: sunucunun cümlesi ya da kodun başlığı; ham ileti yok', async () => {
     const { bekleyenRedMetni } = (await load('src/lib/outbox.ts')) as { bekleyenRedMetni: (e: unknown, dil: 'tr' | 'en') => string };

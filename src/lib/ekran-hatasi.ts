@@ -37,3 +37,14 @@ export function ekranHatasi(e: unknown, dil: Dil = etkinDil()): EkranHatasi {
   const uzun = taninmayan ?? m(uyariAnahtari(s.kod, 'yap'));
   return { baslik: m(uyariAnahtari(s.kod, 'baslik')), metin, uzun, uyari: { kod: s.kod, kayit: s.kayit, durum: s.durum, panelKodu: panelKodu(e) }, ag: s.durum == null && !taninmayan };
 }
+
+/**
+ * Yapılamayan yazma işinin bildirimi. "Etiketler basılamadı" yalnız kesinse denir: sunucu geri çevirdi, nedenini söyledi ya da
+ * geri aldığını yazdı. Yanıtı gelmeyen ya da sunucuda bozulan iş yapılmış olabilir: `belirsiz` nereye bakılacağını söyler,
+ * sonunda hatanın kodu kalır. İki cümle de sonda noktasız verilir
+ */
+export function yazmaHatasi(e: unknown, olmadi: string, belirsiz: string, dil: Dil = etkinDil()): string {
+  const s = uyariSinifi(e);
+  const kesin = !s || s.yazilmadi || (s.durum != null && s.durum < 500);
+  return kesin ? `${olmadi}. ${errorMessage(e, dil)}` : `${belirsiz}. ${kodEki(dil, s.kod, s.kayit)}`;
+}

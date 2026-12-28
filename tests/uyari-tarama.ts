@@ -25,7 +25,7 @@ export interface Bulgu {
 export const TURLER = ['bildirim', 'ekran', 'yanit', 'sessiz', 'yutulan', 'muaf'] as const satisfies readonly (keyof Bulgu)[];
 
 /** Nedeni ya da kodu taşıyan metin kurucular */
-const NEDENLI = /^(errorMessage|kodluMetin|sinifMetni|ekranHatasi|bekleyenRedMetni|hataMetni)$/;
+const NEDENLI = /^(errorMessage|kodluMetin|sinifMetni|ekranHatasi|yazmaHatasi|bekleyenRedMetni|hataMetni)$/;
 const MUAF = /\/\/\s*uyari-kodsuz: form\b/;
 
 export function kaynagiTara(dosya: string, metin: string): Bulgu {

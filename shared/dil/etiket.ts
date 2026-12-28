@@ -47,6 +47,7 @@ export const etiketTr = {
   'etiket.raf.duruyorIpucu': 'İndirim etiketini ürün etiketinin üstüne yapıştırdıysanız üsttekini sökün, “Alttaki etiket duruyor”a basın. Yeni etiket basılmaz',
   'etiket.raf.kapandi': '{n} ürün listeden çıktı, etiket basılmadı',
   'etiket.raf.kapanamadi': 'Liste güncellenemedi',
+  'etiket.raf.kapanamadi.belirsiz': 'Listenin güncellenip güncellenmediği belli değil; bağlantı gelince listeye bakın',
   'etiket.yenilendi': 'Ürünler son alındı: {saat}',
   'etiket.yenileIpucu': 'Panelde fiyat değiştirdiyseniz Ürünleri yenile’ye basın',
   'etiket.gunKapali': 'Gün kapalı: yeni fiyatlar kendiliğinden gelmez. Basmadan önce Ürünleri yenile’ye basın',
@@ -99,6 +100,7 @@ export const etiketTr = {
   'etiket.once.yarida': 'Önce yarıda kalan işi sürdürün ya da bırakın',
   'etiket.once.cok': 'Bir seferde en çok {n} etiket basılır',
   'etiket.basilamadi': 'Etiketler basılamadı',
+  'etiket.basilamadi.belirsiz': 'Etiketlerin basılıp basılmadığı belli değil; yazıcıya ve ekrandaki baskı durumuna bakın',
   'etiket.oncekiGitti': 'Önceki baskı yazıcıya ulaşmıştı ({n} / {toplam}), ürünleri listeden çıktı',
   'etiket.onizleme.baslik': 'Önizleme',
   'etiket.onizleme.bos': 'Listeye ürün ekleyince etiketi burada görünür',
@@ -260,6 +262,7 @@ export const etiketTr = {
   'etiket.is.sayisiz.yarida': 'Son iş yarıda kaldı',
   'etiket.is.eskiFiyatlaSayisiz': '{ad}: eski fiyatla çıkan etiketleri atın',
   'etiket.is.olmadi': 'İşlem yapılamadı',
+  'etiket.is.olmadi.belirsiz': 'İşlemin yapılıp yapılmadığı belli değil; ekrandaki baskı durumuna ve yazıcıya bakın',
 };
 
 export type EtiketEkraniAnahtari = keyof typeof etiketTr;
@@ -308,6 +311,7 @@ export const etiketEn: Record<EtiketEkraniAnahtari, string> = {
   'etiket.raf.duruyorIpucu': 'If the discount label was stuck on top of the product label, peel it off and press “The old label is still underneath”. Nothing is printed',
   'etiket.raf.kapandi': '{n} {n?product:products} left the list, nothing was printed',
   'etiket.raf.kapanamadi': 'Could not update the list',
+  'etiket.raf.kapanamadi.belirsiz': 'It’s not certain whether the list was updated; check it once the connection is back',
   'etiket.yenilendi': 'Products last fetched: {saat}',
   'etiket.yenileIpucu': 'If you changed prices in the panel, press Refresh products',
   'etiket.gunKapali': 'The day is closed, so new prices don’t arrive by themselves. Press Refresh products before printing',
@@ -360,6 +364,7 @@ export const etiketEn: Record<EtiketEkraniAnahtari, string> = {
   'etiket.once.yarida': 'First continue or discard the stopped job',
   'etiket.once.cok': 'At most {n} labels print at a time',
   'etiket.basilamadi': 'Could not print the labels',
+  'etiket.basilamadi.belirsiz': 'It’s not certain whether the labels were printed; check the printer and the print status on this screen',
   'etiket.oncekiGitti': 'The earlier job did reach the printer ({n} of {toplam} sent), so its products left the list',
   'etiket.onizleme.baslik': 'Preview',
   'etiket.onizleme.bos': 'Add a product to see its label here',
@@ -521,4 +526,5 @@ export const etiketEn: Record<EtiketEkraniAnahtari, string> = {
   'etiket.is.sayisiz.yarida': 'The last job stopped partway',
   'etiket.is.eskiFiyatlaSayisiz': '{ad}: throw away any labels that came out with the old price',
   'etiket.is.olmadi': 'That didn’t work',
+  'etiket.is.olmadi.belirsiz': 'It’s not certain whether that was done; check the print status on this screen and the printer',
 };

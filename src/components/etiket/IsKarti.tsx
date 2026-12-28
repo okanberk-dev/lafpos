@@ -9,6 +9,7 @@ import { Button, CloseButton } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Card, Notice } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
+import { yazmaHatasi } from '@/lib/ekran-hatasi';
 import { etiketIsiniGizle, etiketleriTamamla } from '@/lib/etiket-listesi';
 import { toast } from '@/lib/toast';
 import { denemeSozu, hazirlikSozu, isBeklemesi, kalanBeklemesi, kopukSozu, type Soz, useEtiketT } from './metin';
@@ -38,7 +39,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
       const yeni = await post<EtiketIsiDTO>(`/etiket/is/${is.id}/${yol}`, govde ?? {});
       qc.setQueryData<EtiketEkraniDTO>(ETIKET_DURUM_KEY, (d) => d && { ...d, is: yeni });
     } catch (e) {
-      toast.err(t('etiket.is.olmadi') + `. ${errorMessage(e)}`);
+      toast.err(yazmaHatasi(e, t('etiket.is.olmadi'), t('etiket.is.olmadi.belirsiz')));
     } finally {
       setMesgul(false);
       setSoru(false);
