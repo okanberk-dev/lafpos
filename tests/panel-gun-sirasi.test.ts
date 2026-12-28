@@ -281,6 +281,35 @@ describe('kendi nedeniyle dönen gün yarım saatten sonra geçilir, bir kez say
     expect([...k.panel.kabul].sort()).toEqual([gun(2), gun(3)]);
     expect(kabulAni(gun(3))).toBeLessThan(t + 3 * GUN + 5 * DK);
   });
+
+  it('yoklama beklerken en eski gün "Gönder" ile yenilenirse panele dakikada bir sorulmaz', async () => {
+    await basla();
+    k.panel.uc.set(SORU, '404');
+    k.panel.uc.set(GUN_UCU, '503');
+    k.gunKapat(gun(0));
+    await k.ilerle(3 * SAAT);
+    k.gunKapat(gun(1));
+    const planli = () => k.db.select().from(k.schema.outbox).all().some((r) => !r.sentAt && (r.response as { yokla?: number } | null)?.yokla !== undefined);
+    for (let i = 0; i < 24 * 60 && !planli(); i++) await k.ilerle(DK);
+    expect(planli()).toBe(true);
+    const id = k.db.select().from(k.schema.businessDays).all().find((d) => d.date === gun(0))!.id;
+    await k.lm.pushDayNow(id).catch(() => null);
+    const once = Date.now();
+    await k.ilerle(4 * SAAT);
+    // Yeni kaydın kendi artan beklemesi: 1, 2, 4, 8 … dakika
+    expect(istek(once)).toBeLessThanOrEqual(12);
+  });
+
+  it('yoklanan gün panelin kendi cevabını alırsa sıraya geri konmaz: bir kez sorulur, aradaki gün gider', async () => {
+    await basla();
+    k.panel.uc.set(SORU, '404');
+    k.panel.secim = (i) => (i.gun === gun(0) ? '500' : null);
+    k.panel.gunYaniti.set(gun(2), { status: 409, body: { error: 'z_conflict' } });
+    for (let g = 0; g < 3; g++) k.gunKapat(gun(g));
+    await k.ilerle(3 * GUN);
+    expect(istek(0, Infinity, gun(2))).toBe(1);
+    expect(k.panel.kabul).toEqual([gun(1)]);
+  });
 });
 
 describe('elle gönderilen gün', () => {

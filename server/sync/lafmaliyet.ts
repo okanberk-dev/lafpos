@@ -1950,9 +1950,9 @@ function arkadakileriBeklet(bastaki: number, arkadakiler: number[]): boolean {
   for (const id of arkadakiler) {
     const r = db.select({ response: O.response }).from(O).where(and(eq(O.id, id), isNull(O.sentAt))).get();
     if (!r) continue;
-    // Panel yanıt verdiyse yoklama gerekmez: günler sırasıyla gider
+    // Panel yanıt verdiyse yoklama gerekmez, günler sırasıyla gider; en eski günün kaydı yenilendiyse altı saat baştan sayılır
     const { yokla: planli, ...iz } = izi(r.response);
-    const yokla = payiIsliyor(bas.response, now) ? undefined : planli;
+    const yokla = payiIsliyor(bas.response, now) || now - bas.createdAt < YOKLAMA_MS ? undefined : planli;
     db.update(O)
       .set({ nextAttemptAt: Math.min(nextAttemptAt, yokla ?? Infinity), response: { ...iz, parked: SIRA_MARK, ...(yokla !== undefined ? { yokla } : {}) } satisfies GunIzi })
       .where(eq(O.id, id))
@@ -1979,6 +1979,12 @@ function yoklanacakGun(bastaki: number, arkadakiler: number[]): number | null {
   const yokla = now + YOKLAMA_GECIKMESI_MS;
   db.update(O).set({ nextAttemptAt: Math.min(gun.nextAttemptAt, yokla), response: { ...gun.iz, yokla } satisfies GunIzi }).where(eq(O.id, gun.id)).run();
   return null;
+}
+
+/** Gönderilmemiş kayıt panelin yanıt verememesi yüzünden mi bekliyor (panelin kendi cevabıyla değil) */
+function panelBekler(id: number): boolean {
+  const r = db.select().from(schema.outbox).where(and(eq(schema.outbox.id, id), isNull(schema.outbox.sentAt))).get();
+  return !!r && gunDonusuBekler(r, Date.now());
 }
 
 /** Baştaki gün kendi nedeniyle düşüyor: geçilir, bir daha kimseyi tutmaz */
@@ -2047,7 +2053,8 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
         gunuGec(g.id);
         continue;
       }
-      if (yokla !== null) arkadakileriBeklet(g.id, arkadakiler);
+      // Yoklanan gün panelin kendi cevabını aldıysa (ret, şube, para birimi, 429) kendi beklemesi kalır, sıraya geri konmaz
+      if (yokla !== null) arkadakileriBeklet(g.id, arkadakiler.filter((id) => id !== yokla || panelBekler(id)));
       for (const id of arkadakiler) denenen.add(id);
       break;
     }
