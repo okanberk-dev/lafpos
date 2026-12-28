@@ -2753,10 +2753,10 @@ async function ekranDili(browser, server, a, failures) {
       if (d.sube !== '"en"' || d.secim !== null || d.lang !== 'en') problems.push(`seçimsiz cihazda giriş: depo ve dil ${JSON.stringify(d)}`);
       await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-giris.png') });
       n++;
-      // Sunucu kapalı: giriş ekranının uyarısı İngilizce (dil cihazda saklanan şube dilinden)
+      // Sunucu kapalı: giriş ekranının kodlu uyarısı İngilizce (dil cihazda saklanan şube dilinden)
       await page.route('**/api/auth/users', (r) => r.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('alert').filter({ hasText: 'Can’t reach the till server' }).waitFor({ timeout: 8000 });
+      await page.getByRole('alert').filter({ hasText: /This device can’t reach the till[\s\S]*K-201/ }).waitFor({ timeout: 8000 });
       await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 2000 });
       if ((await depo(page)).lang !== 'en') problems.push('sunucu kapalıyken giriş ekranının dili İngilizce değil');
       await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-sunucu-yok.png') });
@@ -2780,7 +2780,7 @@ async function ekranDili(browser, server, a, failures) {
       n++;
       await page.route(/\/api\/bootstrap(\?|$)/, (r) => r.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByText('Couldn’t connect to the server', { exact: true }).waitFor({ timeout: 8000 });
+      await page.getByRole('alert').filter({ hasText: /This device can’t reach the till[\s\S]*K-201/ }).waitFor({ timeout: 8000 });
       await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ timeout: 2000 });
       await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-acilis-hatasi.png') });
       n++;

@@ -59,6 +59,8 @@ async function openDemo(browser, viewport, role = 'patron') {
 async function ready(page) {
   await page.locator('#acilis').waitFor({ state: 'detached', timeout: 20_000 });
   await settle(page);
+  // Açılamayan demonun ekranı da düzgün çizilir: taraması "sorun yok" demesin
+  if (await page.getByText('Demo açılamadı', { exact: true }).count()) throw new Error('demo açılamadı (nedeni sayfanın konsolunda)');
 }
 
 /** Demo self serviste açılır: satış ekranı (menü), bar, çağrı ve müşteri ekranı; masa planı şeritten açılan sürümde */

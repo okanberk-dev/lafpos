@@ -133,7 +133,11 @@ function render() {
 if (DEMO) {
   // Tarayıcı demosu: önce sayfanın içindeki AsilPOS sunucusu açılır (ilk açılışta örnek gün kurulur)
   acilisAsama('demo');
-  startDemo().then(render, (e: unknown) => root.render(<DemoFailed error={e} />));
+  startDemo().then(render, (e: unknown) => {
+    // Ekran kodu yazar (K-901); asıl neden konsolda, demonun hata kaydı yok
+    console.error('[demo] açılamadı', e);
+    root.render(<DemoFailed error={e} />);
+  });
 } else if (REMOTE && !new URLSearchParams(window.location.search).has('uzaktan')) {
   // AsilPOS Uzaktan: kafe henüz bağlanmadıysa (yalnız örnek özet var) site tam etkileşimli demoyu açar. Kafe
   // bağlanınca uzaktan görünüm açılır; ?uzaktan=1 örnek özetle uzaktan görünümde kalır. Üyelik açıksa demoya

@@ -11,7 +11,7 @@ class LiveBus extends EventEmitter {
   publish(event: Omit<LiveEvent, 'seq' | 'at'>) {
     const full: LiveEvent = { ...event, seq: ++this.seq, at: Date.now() } as LiveEvent;
     // Yazma bitmiştir: bir dinleyicinin hatası ne isteği "yazılamadı" gösterir ne öbür dinleyicileri olaysız bırakır
-    for (const dinleyen of this.listeners('event')) {
+    for (const dinleyen of this.rawListeners('event')) {
       try {
         dinleyen.call(this, full);
       } catch (e) {
