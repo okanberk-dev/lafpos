@@ -299,7 +299,7 @@ describe('lafmaliyet geçişi', () => {
       expect(s.costsAt).toBe(firstAt);
       expect(s.costsError?.message).toBe(r.json.error);
     }
-    expect((await status()).costsError?.message).toMatch(/ASILPOS_SYNC_SECRET.*tanımlı değil/);
+    expect((await status()).costsError?.message).toMatch(/not_configured\): Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı/);
 
     // Her gün sonu: aynı iş gününde (05:00 kuralı) yeniden çekilmez; ertesi gün kapanış öncekinden erken olsa da çekilir
     const { setSyncState } = await mod();

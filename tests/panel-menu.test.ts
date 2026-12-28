@@ -450,13 +450,25 @@ describe('hata kodları: kasa son menüyle sürer, satış durmaz', () => {
     await hataliTur(409, 'Asil yönetim paneli bu kasayı başka şubenin kasası olarak tanıyor (kasa: marina, panel: tuzla); menü uygulanmadı. Bağlantı bilgileri’ndeki panel anahtarı bu şubenin olmalı');
     panel.sube = 'marina';
 
-    // 503: panelde şubenin kasa anahtarı yok
+    // 503 not_configured: bu panel kasayı az önce kabul ediyordu, anahtar eksikliği kesin bilinemez: iki olasılık da söylenir
     panel.anahtar = null;
+    await hataliTur(503, 'Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak');
+    // Kasayı hiç kabul etmemiş panel: kurulum eksik, ne eksik olduğu söylenir
+    (await import('../server/lib/panel-durumu')).resetPanelDurumu();
     await hataliTur(503, 'Asil yönetim panelinde bu şubenin kasa anahtarı tanımlı değil; menü alınamadı, kasa son menüyle sürüyor');
     panel.anahtar = dogru;
 
     panel.zorla = { status: 500, body: { error: 'server_error' } };
-    await hataliTur(500, 'Asil yönetim paneli menüyü veremedi (HTTP 500); kasa son menüyle sürüyor, sonraki soruda yeniden denenecek');
+    await hataliTur(500, 'Asil yönetim paneli şu an yanıt vermiyor (HTTP 500); kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak');
+
+    // Yanıt süresi doldu: sorun internet değil, panel yanıt vermiyor; "internet gelince" denmez
+    panel.zorla = null;
+    panel.sustu = true;
+    const suskun = await tur();
+    expect(suskun).toMatchObject({ durum: 'hata' });
+    expect((await kart()).lastError).toBe('Asil yönetim paneli şu an yanıt vermiyor; kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak');
+    await satisYap();
+    panel.sustu = false;
 
     // 400: aynı işaret için yeniden denenmez
     panel.zorla = { status: 400, body: { error: 'invalid', field: 'kip' } };

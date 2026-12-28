@@ -80,6 +80,8 @@ export interface SahteMenuPaneli {
   menuUcu: boolean;
   /** İmza, sorgu ve şube denetiminden sonra verilecek durum (500 gibi); null: olağan yanıt */
   zorla: { status: number; body?: unknown; headers?: Record<string, string> } | null;
+  /** Menü ucu süresinde yanıt vermez (zaman aşımı) */
+  sustu: boolean;
   /** İnternet yok: panel adresine giden her istek ağ hatası */
   ag: boolean;
   /** Tek yanıtta en çok bu kadar kalem (panelde 2.000) */
@@ -125,6 +127,7 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     menuAlani: true,
     menuUcu: true,
     zorla: null,
+    sustu: false,
     ag: false,
     sayfa: 2000,
     hiz: 12,
@@ -164,6 +167,7 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     while (vuruslar.length && simdi - vuruslar[0]! > 60_000) vuruslar.shift();
     if (vuruslar.length >= p.hiz) return json(429, { error: 'rate_limited' }, { 'Retry-After': '60' });
     vuruslar.push(simdi);
+    if (p.sustu) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     if (p.zorla) return p.zorla.body === undefined ? new Response(null, { status: p.zorla.status, headers: p.zorla.headers }) : json(p.zorla.status, p.zorla.body, p.zorla.headers);
     const uygulanan = url.searchParams.get('uygulanan');
     const kip = url.searchParams.get('kip');

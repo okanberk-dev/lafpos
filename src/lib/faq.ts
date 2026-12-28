@@ -391,7 +391,7 @@ const ENTRIES: Entry[] = [
     show: any('rapor.gor', 'senkron.yonet'),
     question: 'Asil yönetim paneline ne gider?',
     answer: (c) =>
-      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider.${siteVar(c) ? ' Sitede ödenmiş online siparişler satış listesine girmez.' : ''} İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
+      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider.${siteVar(c) ? ' Sitede ödenmiş online siparişler satış listesine girmez.' : ''} İnternet yoksa ya da panel yanıt vermiyorsa kayıt kasada bekler, sonra kendiliğinden gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? 'Gönderimin durumu [[Yönetim › Site ve Asil paneli]]’nde.' : 'Satış listesi [[Raporlar › Asil paneline aktarım]]’da.'
       }`,
   },

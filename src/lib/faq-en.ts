@@ -263,7 +263,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   lafmaliyet: {
     question: 'What is sent to the Asil admin panel?',
     answer: (c) =>
-      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day.${siteVar(c) ? ' Online orders paid on the website don’t go into the sales list.' : ''} Without internet the record waits and is sent later; if the day is reopened and closed, or counted again, the same day is sent again. ${
+      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day.${siteVar(c) ? ' Online orders paid on the website don’t go into the sales list.' : ''} If there is no internet or the panel isn’t answering, the record waits on the till and is sent by itself later; if the day is reopened and closed, or counted again, the same day is sent again. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? `The status is in ${ad('nav.yonetim.ad', 'yonetim.bolum.entegrasyon.ad')}.` : `The sales list is in ${ad('nav.raporlar.ad', 'rapor.sekme.aktarim')}.`
       }`,
   },

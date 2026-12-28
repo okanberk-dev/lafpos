@@ -458,6 +458,9 @@ export const KALAN: Record<string, readonly string[]> = {
     '${day}Panelde bu güne ${known} kayıtlı (HTTP 409). Panelde günün kaydı silinince ${RESEND} ile yeniden gönderin',
     '${day}gövde kabul edilmedi (HTTP ${status}${code ? `, ${clip(code, 48)}` : \'\'}). AsilPOS\'u ve paneli güncelleyip ${RESEND} ile yeniden gönderin',
     '${day ? `${fmtDateShort(day.date)}: ` : \'\'}gün kapandı ama gövde kurulamadı (${clip(reason, 60)}). ${RESEND} ile yeniden deneyin, sürerse destekle görüşün',
+    // "Panel yanıt vermiyor" cümlelerinin ortak sonu: tamamı `sunucu.panel.` ile tanınır (tests/panel-yanit-metni.test.ts)
+    'bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider',
+    '${fmtDateShort(date)}: ${sayi > 1 ? `bu günden beri ${sayi} gün sonu` : \'gün sonu\'} kasada bekliyor. Hiçbir kayıt kaybolmadı, kasa kendiliğinden yeniden deniyor. Telefonunuzdan paneli açın: açılmıyorsa destekle görüşün, açılıyorsa ${RESEND} ile yeniden gönderin',
     'gövde',
   ],
   // Ekran cümle cümle çevirir (src/lib/menuYenile.ts)
@@ -481,6 +484,8 @@ export const KALAN: Record<string, readonly string[]> = {
   ],
   // Eşitlemenin iç değişiklik listesi ve denetim cümlesinin parçaları (`uyari.parca.menu.`)
   'server/sync/panel-menu.ts': [
+    // Menü alınamayınca cümlelerin ortak sonu: tamamı `sunucu.panelMenu.` ile tanınır (tests/panel-yanit-metni.test.ts)
+    'kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak',
     '${b.ayrinti} (listeden düştü, kod başka üründe)',
     'Siteden gelen ürün ${PANEL_ADI}ne bağlandı',
     'laffogato.net’e bağlandı: ürün artık siteden geliyor',

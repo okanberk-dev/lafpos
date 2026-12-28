@@ -9,6 +9,8 @@ import type { DilAnahtari } from '@shared/dil';
  * Sitenin kendi iletisi ("Site kabul etmedi: …") cümlenin içinde yazıldığı gibi kalır
  */
 export const PANELIN_CUMLELERI = {
+  // Önceki sürümün yazdığı satır: güncellenen kasanın denetim kaydında ve giden kutusunda durur, bu sürüm artık yazmaz
+  'sunucu.panel.yanitYok': 'HTTP 503 (maintenance): Asil yönetim paneli şu an yanıt vermiyor (bakım ya da sunucu hatası)',
   'sunucu.uzaktanSonuc.fiyatYarimNeden': 'M fiyatı yazıldı, L yazılamadı: Siteye ulaşılamadı; fiyat değişmedi. Tekrar dene.',
   'sunucu.fiyatSatiri.iptalDonus': 'Fiyat iptali: Sahil · Kikoy: 7 Aralık 05:00’ten bekleyen ana şubenin fiyatına dönüş iptal edildi',
   'sunucu.panelFiyat.degistiYuklendi': 'Bu ürün sitede bu arada değişti (sitede şimdi 135 ₺); fiyat değişmedi. Sitenin güncel değeri panele yüklendi: bakıp yeniden dene.',

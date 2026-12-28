@@ -455,6 +455,29 @@ const malGirisiFaturaUyarisi = state('/yonetim/mal-girisi', 'fatura-uyarisi', as
   }
 });
 
+/**
+ * Yönetim › Genel bakış, Asil yönetim paneli yanıt veremezken (docs/03-ENTEGRASYON.md §4.2a): bekleyen gün sonları ve mal
+ * girişleri "İnternet" satırında, panelin reddettiği mal girişi "Dikkat"te. Durum yanıtı sayfada taklit edilir
+ */
+const genelBekleyen = state('/yonetim/genel', 'bekleyen', async (page) => {
+  await page.route('**/api/sync/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const pending = { lafmaliyet: 3, mal: 2, malRed: 1, site: 0, cloud: 0, reports: 0, total: 5 };
+    await route.fulfill({ response: res, json: { ...json, internet: { ...json.internet, state: 'var', configured: true, lastOkAt: Date.now(), pending } } });
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByText('Asil paneli 3 gün · mal girişi 2', { exact: true }).first().waitFor({ timeout: 8000 });
+    const red = page.getByText('Asil yönetim panelinin kabul etmediği mal girişi: 1', { exact: true }).first();
+    await red.waitFor({ timeout: 5000 });
+    await red.scrollIntoViewIfNeeded();
+  } finally {
+    await page.unroute('**/api/sync/status');
+  }
+});
+
 const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (page) => {
   await page.route('**/api/admin/kasa-bilgisayari', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: KASA_BILGISAYARI_ORNEK }) : route.abort()));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -1017,6 +1040,7 @@ const ROUTES = {
     ].map(([name, label]) => state('/raporlar', name, (page) => page.getByRole('tab', { name: label, exact: true }).click({ timeout: 5000 }))),
     '/yonetim',
     '/yonetim/genel',
+    genelBekleyen,
     '/yonetim/menu',
     state('/yonetim/menu', 'yeni-urun', async (page) => {
       await page.getByRole('button', { name: 'Yerel ürün', exact: true }).first().click({ timeout: 5000 });

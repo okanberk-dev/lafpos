@@ -398,8 +398,8 @@ describe('Kenya profili (KES, kesir 0)', () => {
       { reply: { status: 413, body: { error: 'too_large' } }, parked: true, text: /HTTP 413 \(too_large\)\. Kendiliğinden yeniden denenmez/, mark: null },
       { reply: { status: 422, body: { error: 'x' } }, parked: true, text: /HTTP 422 \(x\)\. Kendiliğinden yeniden denenmez/, mark: null },
       { reply: { status: 409, body: { error: 'wrong_branch', sube: 'marina', expected: 'tuzla' } }, parked: true, daily: true, text: /günde bir kendiliğinden yeniden denenir/, mark: { parked: 'wrong_branch' } },
-      { reply: { status: 503, body: { error: 'maintenance' }, headers: { 'retry-after': '3600' } }, parked: false, text: /^HTTP 503 \(maintenance\): Asil yönetim paneli şu an yanıt vermiyor \(bakım ya da sunucu hatası\)$/, mark: undefined },
-      { reply: { status: 500, body: { error: 'server_error' } }, parked: false, text: /^HTTP 500 \(server_error\)$/, mark: undefined },
+      { reply: { status: 503, body: { error: 'maintenance' }, headers: { 'retry-after': '3600' } }, parked: false, text: /^HTTP 503 \(maintenance\): Asil yönetim paneli şu an yanıt vermiyor; bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider$/, mark: undefined },
+      { reply: { status: 500, body: { error: 'server_error' } }, parked: false, text: /^HTTP 500 \(server_error\): Asil yönetim paneli şu an yanıt vermiyor; bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider$/, mark: undefined },
       { reply: { status: 502, body: null }, parked: false, text: /^HTTP 502: Asil yönetim paneli şu an yanıt vermiyor/, mark: undefined },
     ];
     for (const c of cases) {

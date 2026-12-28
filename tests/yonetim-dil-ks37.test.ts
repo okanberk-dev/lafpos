@@ -109,6 +109,8 @@ describe('sunucunun bilinen metinleri', () => {
       SITE_NOT_LINKED: 'Site bağlantısı kurulmadı',
       NOT_LISTED_TEXT: 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir',
       PANEL_ANAHTAR_METNI,
+      PANEL_BEKLER: 'bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider',
+      MENU_BEKLER: 'kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak',
       SITE_PANELI,
       ASIL_PANELI,
     };

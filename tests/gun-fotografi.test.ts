@@ -283,7 +283,8 @@ describe('panelin hata kodları Türkçe metne', () => {
     [413, { error: 'too_large' }, 'buyuk', FOTO_METIN.buyuk, false],
     [400, { error: 'invalid', field: 'gorsel' }, 'buyuk', FOTO_METIN.buyuk, false],
     [503, { error: 'no_storage' }, 'depo', FOTO_METIN.depo, false],
-    [503, { error: 'not_configured' }, 'depo', FOTO_METIN.depo, false],
+    // Bu dosyanın paneli kasayı tanıyor: aynı kod artık geçici (hiç tanımadıysa `depo`: tests/panel-yanit-metni.test.ts)
+    [503, { error: 'not_configured' }, 'gecici', FOTO_METIN.gecici, true],
     [500, { error: 'server_error' }, 'gecici', FOTO_METIN.gecici, true],
     [404, null, 'eski_panel', FOTO_METIN.eskiPanel, false],
     [200, { ok: true, date: '2026-12-01', yeni: false, durum: 'kaldirildi', var: 0 }, 'kaldirildi', FOTO_METIN.kaldirildi, false],
