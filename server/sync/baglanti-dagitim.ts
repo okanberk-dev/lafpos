@@ -325,8 +325,9 @@ export async function paneldenSimdiAl(opts: SoruSecenekleri = {}): Promise<void>
   let res: Awaited<ReturnType<typeof sor>>;
   try {
     res = await sor(opts);
-  } catch {
-    // Hata nesnesi iletiye girmez (adres ya da yanıt parçası taşıyabilir)
+  } catch (e) {
+    // Hata nesnesi iletiye girmez (adres ya da yanıt parçası taşıyabilir). Süre dolduysa sorun internet değil panelin yanıtıdır
+    if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new HttpError(502, `${PANEL_ADI} yanıt vermedi; biraz sonra yeniden deneyin`, 'panel_yanit');
     throw new HttpError(502, `${PANEL_ADI}ne ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin`, 'panel_ulasilamadi');
   }
   if (!res || res.status !== 200) throw new HttpError(502, `${PANEL_ADI} yanıt vermedi${res ? ` (durum ${res.status})` : ''}; biraz sonra yeniden deneyin`, 'panel_yanit');

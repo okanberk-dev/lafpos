@@ -6,7 +6,7 @@ import { compReasonText } from '@shared/comp';
 import { allocate, paraKesri, splitKdv } from '@shared/money';
 import { calcOrder, offDeviceTotals } from '@shared/order-calc';
 import { PLATFORM_FEE_POS_NAME, posNameKey, posNamesOf, posSlotOf, soldPosName } from '@shared/pos-name';
-import { addDays, businessDate, fmtDateShort, isCalendarDate } from '@shared/time';
+import { addDays, businessDate, fmtDateShort, isCalendarDate, istanbulParts } from '@shared/time';
 import { isCompanyCardMove, type SelectedOption } from '@shared/types';
 import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
@@ -15,8 +15,9 @@ import { Effects } from '../lib/effects';
 import { bus } from '../lib/events';
 import { conflict, HttpError, notFound } from '../lib/http';
 import { getSettings, getSyncState, setSyncState, trainingDayNow, trainingMode } from '../lib/settings';
-import { isNetworkError } from '../lib/internet';
+import { internetState, isNetworkError } from '../lib/internet';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { GUN_SONU_YOLU, panelAyakta, panelIyiGoruldu } from '../lib/panel-durumu';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { basketByRate } from '../okc/basket';
 import { batchesOf, cardBasis } from '../okc/card-basis';
@@ -26,7 +27,7 @@ import { cesitKodlari, katalogUrunleri, ozetDuz } from '../services/cesit-adi';
 import { closedToday, computeSummary, deviceReceipts, lafmaliyetZ, openingCorrectionText, shiftCountsOf, workedUserIdsOf } from '../services/days';
 import { dayPushPending, type DevirState, kurusOf, lastClosedRealDay } from '../services/devir';
 import { getOpenDay, REFUND_REWRITE, REFUND_VOID } from '../services/orders';
-import { notify } from './bildirim';
+import { anlikBildirim, notify, notifyReady } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
 import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
@@ -1176,8 +1177,9 @@ const notConfigured = () => conflict('Asil yönetim paneli bağlantısı tanıml
 /**
  * Günün paketini giden kutusuna koyar (aynı günün bekleyen paketi varsa yerine geçer). Bağlantı yoksa, kurulum
  * modundaysa ya da gün eğitim günüyse hiçbir şey yapmaz ve `null` döner; koyunca günün anahtarını (`gun:<tarih>`).
+ * `elle`: kişi gönderdi, kaydın ilk denemesi sıra beklemez
  */
-export function enqueueDay(dayId: string, opts: { eodAtClose?: boolean; holdMs?: number } = {}): string | null {
+export function enqueueDay(dayId: string, opts: { eodAtClose?: boolean; holdMs?: number; elle?: boolean } = {}): string | null {
   if (!configured() || trainingDayNow()) return null;
   const day = db.select({ trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (day && !realDay(day)) return null;
@@ -1197,7 +1199,7 @@ export function enqueueDay(dayId: string, opts: { eodAtClose?: boolean; holdMs?:
     // Yoldaki (yanıtı beklenen) kayıt silinmez: 200 alırsa gönderilmiş sayılır, sıra ve düzeltme ona göre (sendDue).
     // Tutulan ilk gövde (Pavo bekleniyor) de böyle değişir: gün sonu bitince gelen yeni gövde onun yerine hemen gider
     dropPending(t, 'lafmaliyet', key);
-    t.insert(schema.outbox).values({ target: 'lafmaliyet', kind: 'pos.gun', dedupeKey: key, payload, createdAt: now, nextAttemptAt: now + (opts.holdMs ?? 0) }).run();
+    t.insert(schema.outbox).values({ target: 'lafmaliyet', kind: 'pos.gun', dedupeKey: key, payload, createdAt: now, nextAttemptAt: now + (opts.holdMs ?? 0), ...(opts.elle ? { response: { elle: true } satisfies GunIzi } : {}) }).run();
   });
   return key;
 }
@@ -1357,6 +1359,56 @@ function mismatchMark(json: unknown, prev: unknown): MismatchMark {
 export const RETRY_MAX_MS = 6 * 3600_000;
 /** Geçici hatanın beklemesi: deneme sayısıyla üstel artar (2 dk, 4 dk, … en çok 6 saat) */
 const retryWait = (attempts: number) => Math.min(RETRY_MAX_MS, 60_000 * 2 ** Math.min(attempts, 8));
+/** Bir kaydın öne alındığı dönüş sayısı; sonrakilerde ancak panel kaydın en uzun beklemesi kadar sustuysa (`gunlerePanelIyi`) */
+const DONUS_HAKKI = 3;
+
+// ─── Gün sırası (docs/03-ENTEGRASYON.md §4.2 "Gün sırası") ────────────────────────────────────────────────────────
+//
+// 1. Panel, beklemenin başından beri iyi yanıt vermediyse turda yalnız bekleyen en eski gün sorulur; o düşerse öbürleri
+//    onun sonraki denemesini bekler.
+// 2. Panel yanıt verince günler en eskiden başlayarak aynı turda art arda gider; kuyruğa girdikten sonraki ilk iyi
+//    yanıttan yarım saat sonra, panel ayaktayken hâlâ düşen gün geçilir ve bir daha kimseyi tutmaz.
+// 3. Elle gönderilen gün hemen ve tek başına gider, ne beklerse beklesin.
+//
+// Günün izi kendi kaydındadır (gönderilmemiş kaydın `response` alanı): kasa kapanıp açılınca da durur, aynı günün yeni
+// kaydına geçmez. Kalıcı ret, başka şube, para birimi ve 429 panelin kendi cevabıdır: sıraya girmez, kimseyi tutmaz
+
+/** İlk iyi yanıttan sonra önceki günün beklendiği süre: bir yayını, yeniden başlayan sunucuyu ve soğuk veritabanını geçirir */
+export const SIRA_BEKLEME_MS = 30 * 60_000;
+/** Sırasını bekleyen kaydın işareti: önündeki gün düştü, bu gün sorulmadı (`attempts` ve `lastError` değişmez) */
+const SIRA_MARK = 'sira';
+/** Panel yanıt verirken yarım saatten uzun düşen gün: kendi nedeni var, kimseyi tutmaz; kendi beklemesiyle denenir */
+const GECILDI_MARK = 'gecildi';
+
+type GunIzi = {
+  parked?: string;
+  /** Elle gönderildi ("Gönder", "Geçmiş günleri gönder"); ilk denemesinden sonra kalkar */
+  elle?: true;
+  /** Son başarısız denemenin anı */
+  denendi?: number;
+  /** Kaç dönüşte öne alındı */
+  donus?: number;
+  /** Beklemeye başladıktan sonra panelden gelen ilk iyi yanıt: yarım saat bundan, bir kez sayılır */
+  iyi?: number;
+};
+const izi = (response: unknown): GunIzi => (response as GunIzi | null) ?? {};
+
+/** Hız sınırı (429) panelin kendi cevabıdır: kaydın beklemesi kısalmaz, sırayı da tutmaz */
+const HIZ_HATASI = /^HTTP 429\b/;
+type BekleyenKayit = { lastError: string | null; nextAttemptAt: number; response: unknown };
+
+/** Gün geçici bir hatayla mı bekliyor (yanıt gelmedi, 401, 404, 5xx); kalıcı ret, şube, para birimi ve 429 değil */
+function gunDonusuBekler(r: BekleyenKayit, now: number): boolean {
+  if (!r.lastError || HIZ_HATASI.test(r.lastError) || r.nextAttemptAt > now + RETRY_MAX_MS + 60_000) return false;
+  return parkMarkOf(r.response) !== WRONG_BRANCH_MARK && !currencyWaiting(r.response);
+}
+
+/** Panele gidemediği için bekleyen gün: kendisi düştü ya da önündeki gün düştüğü için sırasını bekliyor */
+const gunBekliyor = (r: BekleyenKayit, now: number) => parkMarkOf(r.response) === SIRA_MARK || gunDonusuBekler(r, now);
+
+/** Bekleme nedeni panelin yanıt verememesi mi (mal girişi ve stok bildirimlerinin `lastError`'u; metinler aşağıda) */
+export const panelYanitsizMetni = (m: string | null): boolean =>
+  !!m && /^(?:HTTP (?:40[123]|5\d\d)\b|Asil yönetim paneline ulaşılamadı|Asil yönetim paneli zamanında yanıt vermedi|Adresten Asil yönetim paneli yanıtı gelmedi|Adres yönlendiriyor)/.test(m);
 
 /** `Retry-After` başlığı (saniye ya da HTTP tarihi) milisaniye; yoksa ya da okunamazsa 0 */
 export function retryAfterMs(headers: Pick<Headers, 'get'> | undefined, now = Date.now()): number {
@@ -1385,14 +1437,31 @@ export function currencyMismatchText(json: unknown, payload: unknown): string {
   return `Kasanın para birimi${c ? ` (${c})` : ''} şubeninkiyle${e ? ` (${e})` : ''} uyuşmuyor; şube profili gelince gün yeniden gönderilecek`;
 }
 
-/** HTTP hatasının kısa açıklaması (gün sonu ve maliyet ortak): 401 ve 503'te neden ve ne yapılacağı */
-export function httpErrorText(status: number, json: unknown): string {
+/** Panelin yanıt veremediği metinlerin sonu: gönderimde bekleyen kayıtların akıbeti, okumada (bekleyen kayıt yok) ne yapılacağı */
+const PANEL_BEKLER = 'bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider';
+export const PANEL_DENEYIN = 'birkaç dakika sonra yeniden deneyin';
+
+/**
+ * Panel bu kasanın anahtarını daha önce kabul etti mi: bu süreçte iyi yanıt geldi ya da bir gün 200 aldı. Öyleyse
+ * `not_configured` büyük olasılıkla panelin kendi arızasıdır (27 Ara 2026: veritabanı kapalıyken de bu kodu verdi); kimse
+ * anahtar değiştirmeye yollanmaz
+ */
+export const panelKasayiTanidi = () => panelIyiGoruldu() || branchLocked();
+
+/** Panelin yanıtı "anahtar tanımlı değil" mi: kasa daha önce kabul edildiyse kesin bilinemez, değilse kurulum eksiktir */
+export const anahtarTanimsiz = (status: number, json: unknown) => status === 503 && errorCodeOf(json) === 'not_configured' && !panelKasayiTanidi();
+
+/**
+ * HTTP hatasının kısa açıklaması (gün sonu ve maliyet ortak): 401, 503 ve öbür sunucu hatalarında neden ve ne olacağı.
+ * Okumalar `sonu` için `PANEL_DENEYIN` verir
+ */
+export function httpErrorText(status: number, json: unknown, sonu = PANEL_BEKLER): string {
   const detail = errorDetail(json);
-  const code = (json as { error?: unknown } | null)?.error;
   if (status === 401) return `HTTP 401${detail}: imza kabul edilmedi. AsilPOS'taki LAFMALIYET_SYNC_SECRET paneldeki ${PANEL_ANAHTAR_METNI} ile aynı mı, kasa bilgisayarının saati doğru mu (±5 dk)`;
-  // 503 yalnız gövdesi not_configured ise "anahtar yok"; başkası (bakım, barındırma hatası) geçici sayılır
-  if (status === 503 && code === 'not_configured') return `HTTP 503${detail}: Asil yönetim panelinde ${PANEL_ANAHTAR_METNI} tanımlı değil, bağlantı panelde kapalı`;
-  if (status === 503 || status === 502 || status === 504) return `HTTP ${status}${detail}: Asil yönetim paneli şu an yanıt vermiyor (bakım ya da sunucu hatası)`;
+  // 503 yalnız gövdesi not_configured ise "anahtar yok" olabilir; başkası (bakım, barındırma hatası) geçici sayılır
+  if (anahtarTanimsiz(status, json)) return `HTTP 503${detail}: Asil yönetim panelinde ${PANEL_ANAHTAR_METNI} tanımlı değil, bağlantı panelde kapalı`;
+  if (status === 503 && errorCodeOf(json) === 'not_configured') return `HTTP 503${detail}: Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; ${sonu}`;
+  if (status >= 500) return `HTTP ${status}${detail}: Asil yönetim paneli şu an yanıt vermiyor; ${sonu}`;
   if (status === 404 || status === 405) return `HTTP ${status}${detail}: adreste Asil yönetim paneli yok. Yönetim › Bağlantı bilgileri’nde Asil yönetim panelinin adresini kontrol edin`;
   return `HTTP ${status}${detail}`;
 }
@@ -1404,8 +1473,8 @@ export function yanlisSubeMetni(json: unknown): string {
 }
 
 /** Yanıt hiç gelmediyse (internet yok, ad çözülemedi, zaman aşımı) Türkçe neden; değilse hatanın kendi metni */
-export function networkErrorText(e: unknown): string {
-  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'Asil yönetim paneli zamanında yanıt vermedi';
+export function networkErrorText(e: unknown, sonu = PANEL_BEKLER): string {
+  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return `Asil yönetim paneli zamanında yanıt vermedi; ${sonu}`;
   if (isNetworkError(e)) {
     const code = String((e as { cause?: { code?: unknown } }).cause?.code ?? (e as { code?: unknown }).code ?? '');
     const why = code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'adres bulunamadı (internet ya da adres yazımı)' : 'bağlantı kurulamadı (internet)';
@@ -1557,6 +1626,109 @@ function dayPrepFailed(dayId: string, err: unknown) {
   }
 }
 
+/**
+ * Uzun süre gidemeyen gün sonu (27 Ara 2026: panel yaklaşık bir gün yanıt vermedi, patron yalnız Genel bakış'a bakarsa
+ * görürdü). Denetim kaydına alarm yazılmaz (kayıp yok, kasa denemeyi sürdürür), patronun telefonuna haber gider. Haber
+ * kesintinindir, günün değil: 12 saat gidemeyince bir, üç gün sürerse bir kez daha, kesinti boyunca o kadar; aradan bir gün
+ * gitse, başka gün kapansa da yenilenmez. Süre yalnız kasa açıkken ve internet varken işler: kapalı kasa hiçbir şey denemedi.
+ * Yalnız 10:00 ile 21:00 arasında gider (gece kimse uyandırılmaz). Bekleyen kalmayınca izi silinir
+ */
+export const GUN_BEKLIYOR_MS = 12 * 3600_000;
+export const GUN_BEKLIYOR_TEKRAR_MS = 72 * 3600_000;
+const HABER_SAATLERI = [10, 21] as const;
+/** Site yanıt vermediyse haber en sık bu arayla yeniden denenir */
+const HABER_TEKRAR_MS = 5 * 60_000;
+/** İki bakış arası bundan uzunsa kasa o arada kapalıydı (bakış dakikada birdir) */
+const KASA_KAPALIYDI_MS = 15 * 60_000;
+/** İnternet bundan uzun süredir yoksa o süre sayılmaz (panelin zaman aşımı da interneti en çok bir dakika "yok" gösterir) */
+const INTERNET_YOK_MS = 2 * 60_000;
+
+/** Bekleyen gün sonu bildiriminin metni: ne bekliyor, kayıp olmadığı ve ne yapılacağı (240 karakteri aşmaz) */
+export function bekleyenGunMetni(date: string, sayi: number, gun: number | null): { title: string; body: string } {
+  return {
+    title: gun ? `Gün sonu ${gun} gündür Asil yönetim paneline gidemiyor` : 'Gün sonu Asil yönetim paneline gidemiyor',
+    body: `${fmtDateShort(date)}: ${sayi > 1 ? `bu günden beri ${sayi} gün sonu` : 'gün sonu'} kasada bekliyor. Hiçbir kayıt kaybolmadı, kasa kendiliğinden yeniden deniyor. Telefonunuzdan paneli açın: açılmıyorsa destekle görüşün, açılıyorsa ${RESEND} ile yeniden gönderin`,
+  };
+}
+
+/** Panel yanıt vermediği için bekleyenler; panel yanıt verirken kendi nedeniyle dönenler (`GECILDI_MARK`) */
+type Bekleyenler = 'kesinti' | 'kendi';
+/** Kesinti: ne zaman başladı (kimliği de budur), kasa açıkken ne kadar sürdü, kaç haber gitti */
+interface Kesinti {
+  beri: number;
+  sure: number;
+  haber: 0 | 1 | 2;
+}
+type BekleyisKaydi = { at: number } & Partial<Record<Bekleyenler, Kesinti>>;
+const BEKLEYIS = 'lafmaliyet.bekleyis';
+
+/** Bekleyişin süresini işletir; bekleyen gün yoksa izini siler ve null döner */
+function bekleyisiSay(now: number) {
+  const once = getSyncState<BekleyisKaydi>(BEKLEYIS);
+  const O = schema.outbox;
+  const gunler = db
+    .select({ key: O.dedupeKey, nextAttemptAt: O.nextAttemptAt, lastError: O.lastError, response: O.response })
+    .from(O)
+    .where(and(eq(O.target, 'lafmaliyet'), isNull(O.sentAt)))
+    .all()
+    .filter((r) => gunBekliyor(r, now))
+    .map((r) => ({ date: r.key?.slice(4) ?? '', vakti: r.nextAttemptAt <= now, neden: (parkMarkOf(r.response) === GECILDI_MARK ? 'kendi' : 'kesinti') as Bekleyenler }));
+  if (!gunler.length) {
+    if (once) db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYIS)).run();
+    return null;
+  }
+  const net = internetState();
+  const gecen = once ? now - once.at : 0;
+  const isledi = gecen > 0 && gecen <= KASA_KAPALIYDI_MS && !(net.state === 'yok' && now - (net.since ?? now) >= INTERNET_YOK_MS) ? gecen : 0;
+  const sonGiden = getSyncState<PushState>('lafmaliyet.push')?.lastSuccessAt ?? 0;
+  const kayit: BekleyisKaydi = { at: now };
+  for (const neden of ['kesinti', 'kendi'] as const) {
+    if (!gunler.some((g) => g.neden === neden)) continue;
+    // Gün geçilince ya da geçilmiş gün beklerken yenisi takılınca kesinti aynıdır; aradan bir gün gittiyse yenidir
+    const oteki = once?.[neden === 'kendi' ? 'kesinti' : 'kendi'];
+    const kesinti = once?.[neden] ?? (oteki && (neden === 'kendi' || sonGiden <= oteki.beri) ? oteki : { beri: now, sure: 0, haber: 0 as const });
+    kayit[neden] = { ...kesinti, sure: kesinti.sure + isledi };
+  }
+  setSyncState(BEKLEYIS, kayit);
+  return { kayit, gunler };
+}
+
+let haberSuruyor = false;
+let haberSonra = 0;
+
+/** Dakikada bir (server/jobs.ts): uzun süredir bekleyen gün varsa patrona haber. Kuyruğa girmez, metni gittiği an yazılır */
+export async function bekleyenGunHaberi(now = Date.now()): Promise<boolean> {
+  if (!configured() || !notifyReady()) return false;
+  const bekleyis = bekleyisiSay(now);
+  const saat = istanbulParts(now).hour;
+  if (!bekleyis || saat < HABER_SAATLERI[0] || saat >= HABER_SAATLERI[1] || haberSuruyor || now < haberSonra) return false;
+  // Yoldaki ya da vakti gelen deneme varsa önce onun sonucu: gün bu dakika gidebilir
+  if (running || yoldakiler || internetState().state === 'yok' || bekleyis.gunler.some((g) => g.vakti)) return false;
+  for (const kesinti of [bekleyis.kayit.kesinti, bekleyis.kayit.kendi]) {
+    if (!kesinti) continue;
+    const haber = kesinti.sure >= GUN_BEKLIYOR_TEKRAR_MS ? 2 : kesinti.sure >= GUN_BEKLIYOR_MS ? 1 : 0;
+    if (!haber || haber <= kesinti.haber) continue;
+    const gunler = bekleyis.gunler.filter((g) => bekleyis.kayit[g.neden]?.beri === kesinti.beri).map((g) => g.date).sort();
+    haberSuruyor = true;
+    try {
+      const gitti = await anlikBildirim({ kind: 'lafmaliyet', ...bekleyenGunMetni(gunler[0]!, gunler.length, haber === 2 ? Math.floor((now - kesinti.beri) / 86400_000) : null) });
+      haberSonra = gitti ? 0 : now + HABER_TEKRAR_MS;
+      if (gitti) haberVerildi(kesinti.beri, haber);
+      return gitti;
+    } finally {
+      haberSuruyor = false;
+    }
+  }
+  return false;
+}
+
+/** Haber giderken gün panele ulaşmış ya da geçilmiş olabilir: iz yeniden okunur, yalnız o kesinti işaretlenir */
+function haberVerildi(beri: number, haber: 1 | 2) {
+  const kayit = getSyncState<BekleyisKaydi>(BEKLEYIS);
+  for (const k of [kayit?.kesinti, kayit?.kendi]) if (k?.beri === beri) k.haber = haber;
+  if (kayit) setSyncState(BEKLEYIS, kayit);
+}
+
 interface PushState {
   lastRunAt?: number;
   /** En son başarılı gönderim (Genel bakış › Sistem sağlığı) */
@@ -1620,121 +1792,261 @@ function dropIfStale(row: typeof schema.outbox.$inferSelect): boolean {
   return !!(newer || reopened);
 }
 
-async function sendDue(): Promise<{ sent: number; failed: number }> {
-  let sent = 0;
-  let failed = 0;
-  let lastAnswer: DayAnswer | null = null;
-  let acceptedBranch: string | null = null;
-  const due = db
+/** Bir gönderim turunun sonucu */
+interface Tur {
+  sent: number;
+  failed: number;
+  lastAnswer: DayAnswer | null;
+  acceptedBranch: string | null;
+}
+const yeniTur = (): Tur => ({ sent: 0, failed: 0, lastAnswer: null, acceptedBranch: null });
+
+let sonIstek: Promise<unknown> = Promise.resolve();
+let yoldakiler = 0;
+/** Gün sonu istekleri tek tek gider. Elle gönderilen gün süren turun bitmesini değil, yalnız yoldaki isteği bekler */
+function tekTek<T>(is: () => Promise<T>): Promise<T> {
+  // Yolda istek yoksa hemen başlar, bir an bile ertelenmez: gün sonunun isteği aynı anda çıkan öbür isteklerin önündedir
+  const yolBos = yoldakiler++ === 0;
+  const p = (yolBos ? is() : sonIstek.then(is)).finally(() => yoldakiler--);
+  sonIstek = p.catch(() => undefined);
+  return p;
+}
+
+/**
+ * Kaydı panele gönderir; true: panel kabul etti. `deneme`: listenin alındığı andaki deneme sayısı; kayıt bu arada
+ * gittiyse, yenisiyle değiştiyse ya da denendiyse (elle gönderilen gün turun arasına girer) hiçbir şey yapmaz
+ */
+const gonder = (id: number, deneme: number, tur: Tur): Promise<boolean> => tekTek(() => kaydiGonder(id, deneme, tur));
+
+async function kaydiGonder(id: number, deneme: number, tur: Tur): Promise<boolean> {
+  const row = db
     .select()
     .from(schema.outbox)
-    // Giden kutusunu site de kullanır (Tükendi yazımları, target 'laffogato'): lafmaliyet'e yalnız kendi kayıtları
-    .where(and(eq(schema.outbox.target, 'lafmaliyet'), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, Date.now())))
-    .orderBy(asc(schema.outbox.id))
-    .limit(20)
-    .all();
-  for (const listed of due) {
-    // Liste turun başında alındı: önceki isteğin yanıtı beklenirken kayıt yenisiyle değiştiyse silineni göndermez
-    const row = db
-      .select()
-      .from(schema.outbox)
-      .where(and(eq(schema.outbox.id, listed.id), isNull(schema.outbox.sentAt)))
-      .get();
-    if (!row) continue;
-    const body = finalBody(row);
-    takeOff(row.id);
-    try {
-      const { status, json, headers } = await signedFetch(env.lafmaliyetToken, 'POST', new URL('/api/pos/gun', env.lafmaliyetUrl), body, 15_000);
-      // 400/413/422 kalıcıdır (veri hatalı ya da büyük), 409 aynı tarihte başka Z (z_conflict): tekrar denenmez,
-      // elle düzeltilip yeniden gönderilir (Kasa › Geçmiş günler › Z › Gönder)
-      if (PERMANENT.has(status)) {
-        const text = pushErrorText(status, json, row.payload);
-        // Şube reti ve para birimi uyuşmazlığı günde bir yeniden denenir (işaretle; şube değişince ya da panel şubenin para
-        // birimini düzeltince hemen),
-        // öbür kalıcı retler park edilir
-        const wrongBranch = isWrongBranch(status, json);
-        const mismatch = isCurrencyMismatch(status, json);
-        const mark = wrongBranch ? WRONG_BRANCH_MARK : mismatch ? CURRENCY_MISMATCH_MARK : null;
-        db.update(schema.outbox)
-          .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (mark ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: mismatch ? mismatchMark(json, row.response) : mark ? { parked: mark } : null })
-          .where(eq(schema.outbox.id, row.id))
-          .run();
-        // Park edilen kayıt patrona bildirilir (bir kez); yerine yenisi girdiyse ya da gün yeniden açıldıysa bayattır.
-        // Para birimi uyuşmazlığı park değildir, alarm yok (gün bekler; Entegrasyon nedenini söyler)
-        if (!dropIfStale(row) && !mismatch) parkedAlarm(row.payload, status, json, text);
-        failed++;
-        continue;
-      }
-      // Panel bu para birimini henüz kabul etmiyor (KP-8): geçici; gün kuyrukta bekler (park ve alarm yok), sıradaki
-      // günler tıkanmaz. Bekleme bugünkü üstel düzen, `Retry-After` ona taban (üst sınır aynı)
-      if (isCurrencyNotReady(status, json)) {
-        const attempts = row.attempts + 1;
-        const wait = Math.min(RETRY_MAX_MS, Math.max(retryWait(attempts), retryAfterMs(headers)));
-        db.update(schema.outbox)
-          .set({ attempts, lastError: pushErrorText(status, json, row.payload), nextAttemptAt: Date.now() + wait, response: { parked: CURRENCY_NOT_READY_MARK } })
-          .where(eq(schema.outbox.id, row.id))
-          .run();
-        console.warn(`[lafmaliyet] ${dateOf(row.payload)} bekliyor: panel para birimini henüz kabul etmiyor (503 currency_not_ready)`);
-        dropIfStale(row);
-        failed++;
-        continue;
-      }
-      if (status !== 200) throw new Error(pushErrorText(status, json, row.payload));
-      const date = dateOf(row.payload);
-      // 200 yalnız lafmaliyet'in kendi yanıtıysa gönderildi sayılır (`ok` ve aynı gün): araya giren bir sayfa (giriş,
-      // bakım, başka site) günü "gitti" diye işaretletmez
-      const reply = (json && typeof json === 'object' ? json : {}) as { ok?: unknown; date?: unknown };
-      if (reply.ok !== true || reply.date !== date) throw new Error("Adresten Asil yönetim paneli yanıtı gelmedi (HTTP 200, beklenen gövde yok). Yönetim › Bağlantı bilgileri’nde Asil yönetim panelinin adresini kontrol edin");
-      const answer = readDayAnswer(json, date);
-      const now = Date.now();
-      tx((t) => {
-        // Kayıt gönderilen hâlini saklar (sıra, düzeltme, şube): sonraki sıra ve düzeltme buna göre. Yerel ürün listesi
-        // saklanmaz (her gönderimde yeniden çıkar; giden kutusu büyümesin)
-        const { localProducts: _yerel, ...saklanan } = body;
-        t.update(schema.outbox).set({ sentAt: now, lastError: null, attempts: row.attempts + 1, response: { ...answer }, payload: saklanan }).where(eq(schema.outbox.id, row.id)).run();
-        // Şirket kartı alanı bu gün için panele gitti: liste sonra boşalırsa `[]` gider (kartAlaniGitti)
-        kartIziniYaz(t, date, body);
-        // Gün gönderildi: paket günün son kapanışından sonra hazırlandıysa (arada yeniden açılmadıysa) işaretlenir.
-        // "Geçmiş günleri gönder" bu işareti olmayan kapanmış günleri sayar
-        t.update(schema.businessDays)
-          .set({ exportedAt: now })
-          .where(and(eq(schema.businessDays.date, date), isNotNull(schema.businessDays.closedAt), lte(schema.businessDays.closedAt, row.createdAt)))
-          .run();
-      });
-      forgetAlarms(`ret:${date}:`);
-      lastAnswer = answer;
-      acceptedBranch = String(body.sube);
-      sent++;
-    } catch (e) {
-      const attempts = row.attempts + 1;
-      const wait = retryWait(attempts);
+    .where(and(eq(schema.outbox.id, id), isNull(schema.outbox.sentAt)))
+    .get();
+  if (!row || row.attempts !== deneme) return false;
+  const body = finalBody(row);
+  takeOff(row.id);
+  try {
+    const { status, json, headers } = await signedFetch(env.lafmaliyetToken, 'POST', new URL(GUN_SONU_YOLU, env.lafmaliyetUrl), body, 15_000);
+    // 400/413/422 kalıcıdır (veri hatalı ya da büyük), 409 aynı tarihte başka Z (z_conflict): tekrar denenmez,
+    // elle düzeltilip yeniden gönderilir (Kasa › Geçmiş günler › Z › Gönder)
+    if (PERMANENT.has(status)) {
+      const text = pushErrorText(status, json, row.payload);
+      // Şube reti ve para birimi uyuşmazlığı günde bir yeniden denenir (işaretle; şube değişince ya da panel şubenin para
+      // birimini düzeltince hemen),
+      // öbür kalıcı retler park edilir
+      const wrongBranch = isWrongBranch(status, json);
+      const mismatch = isCurrencyMismatch(status, json);
+      const mark = wrongBranch ? WRONG_BRANCH_MARK : mismatch ? CURRENCY_MISMATCH_MARK : null;
       db.update(schema.outbox)
-        // Para birimi beklemesinin işareti başka bir hatada düşer (artık o nedenle beklemiyor); öbür işaretler aynen kalır
-        .set({ attempts, lastError: networkErrorText(e), nextAttemptAt: Date.now() + wait, ...(parkMarkOf(row.response) === CURRENCY_NOT_READY_MARK ? { response: null } : {}) })
+        .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (mark ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: mismatch ? mismatchMark(json, row.response) : mark ? { parked: mark } : null })
         .where(eq(schema.outbox.id, row.id))
         .run();
+      // Park edilen kayıt patrona bildirilir (bir kez); yerine yenisi girdiyse ya da gün yeniden açıldıysa bayattır.
+      // Para birimi uyuşmazlığı park değildir, alarm yok (gün bekler; Entegrasyon nedenini söyler)
+      if (!dropIfStale(row) && !mismatch) parkedAlarm(row.payload, status, json, text);
+      tur.failed++;
+      return false;
+    }
+    // Panel bu para birimini henüz kabul etmiyor (KP-8): geçici; gün kuyrukta bekler (park ve alarm yok), sıradaki
+    // günler tıkanmaz. Bekleme bugünkü üstel düzen, `Retry-After` ona taban (üst sınır aynı)
+    if (isCurrencyNotReady(status, json)) {
+      const attempts = row.attempts + 1;
+      const wait = Math.min(RETRY_MAX_MS, Math.max(retryWait(attempts), retryAfterMs(headers)));
+      db.update(schema.outbox)
+        .set({ attempts, lastError: pushErrorText(status, json, row.payload), nextAttemptAt: Date.now() + wait, response: { parked: CURRENCY_NOT_READY_MARK } })
+        .where(eq(schema.outbox.id, row.id))
+        .run();
+      console.warn(`[lafmaliyet] ${dateOf(row.payload)} bekliyor: panel para birimini henüz kabul etmiyor (503 currency_not_ready)`);
       dropIfStale(row);
-      failed++;
-    } finally {
-      land(row.id);
+      tur.failed++;
+      return false;
+    }
+    if (status !== 200) throw new Error(pushErrorText(status, json, row.payload));
+    const date = dateOf(row.payload);
+    // 200 yalnız lafmaliyet'in kendi yanıtıysa gönderildi sayılır (`ok` ve aynı gün): araya giren bir sayfa (giriş,
+    // bakım, başka site) günü "gitti" diye işaretletmez
+    const reply = (json && typeof json === 'object' ? json : {}) as { ok?: unknown; date?: unknown };
+    if (reply.ok !== true || reply.date !== date) throw new Error("Adresten Asil yönetim paneli yanıtı gelmedi (HTTP 200, beklenen gövde yok). Yönetim › Bağlantı bilgileri’nde Asil yönetim panelinin adresini kontrol edin");
+    const answer = readDayAnswer(json, date);
+    const now = Date.now();
+    tx((t) => {
+      // Kayıt gönderilen hâlini saklar (sıra, düzeltme, şube): sonraki sıra ve düzeltme buna göre. Yerel ürün listesi
+      // saklanmaz (her gönderimde yeniden çıkar; giden kutusu büyümesin)
+      const { localProducts: _yerel, ...saklanan } = body;
+      t.update(schema.outbox).set({ sentAt: now, lastError: null, attempts: row.attempts + 1, response: { ...answer }, payload: saklanan }).where(eq(schema.outbox.id, row.id)).run();
+      // Şirket kartı alanı bu gün için panele gitti: liste sonra boşalırsa `[]` gider (kartAlaniGitti)
+      kartIziniYaz(t, date, body);
+      // Gün gönderildi: paket günün son kapanışından sonra hazırlandıysa (arada yeniden açılmadıysa) işaretlenir.
+      // "Geçmiş günleri gönder" bu işareti olmayan kapanmış günleri sayar
+      t.update(schema.businessDays)
+        .set({ exportedAt: now })
+        .where(and(eq(schema.businessDays.date, date), isNotNull(schema.businessDays.closedAt), lte(schema.businessDays.closedAt, row.createdAt)))
+        .run();
+    });
+    forgetAlarms(`ret:${date}:`);
+    tur.lastAnswer = answer;
+    tur.acceptedBranch = String(body.sube);
+    tur.sent++;
+    return true;
+  } catch (e) {
+    denemeDustu(row, networkErrorText(e));
+    tur.failed++;
+    return false;
+  } finally {
+    land(row.id);
+  }
+}
+
+/** Deneme geçici hatayla düştü: sonraki deneme anı ve günün izi */
+function denemeDustu(row: typeof schema.outbox.$inferSelect, lastError: string) {
+  const O = schema.outbox;
+  const now = Date.now();
+  const attempts = row.attempts + 1;
+  // İstek yoldayken gelen iyi yanıt kayda işlenmiş olabilir (`gunlerePanelIyi`)
+  const simdi = db.select({ nextAttemptAt: O.nextAttemptAt, response: O.response }).from(O).where(eq(O.id, row.id)).get();
+  const { iyi, donus, parked } = izi(simdi?.response);
+  const pay = iyi === undefined ? null : iyi + SIRA_BEKLEME_MS;
+  // Yarım saat dolmadan bekleme de yarım saati geçmez: dönüşte tek hata, uzun kesintinin saatlik beklemesine geri atmaz
+  let sonraki = now + (pay !== null && now < pay ? Math.min(retryWait(attempts), SIRA_BEKLEME_MS) : retryWait(attempts));
+  // Panel bu istek yoldayken döndüyse düşen deneme kesintinindir: dönüşün denemesi durur
+  if (simdi && donus !== izi(row.response).donus) sonraki = Math.min(sonraki, Math.max(simdi.nextAttemptAt, now + 60_000));
+  const gecildi = parked === GECILDI_MARK || (pay !== null && now >= pay && panelAyakta());
+  // Şube ve para birimi uyuşmazlığının işareti kalır (düzelince öne alınır); 429'un izi yoktur
+  const kendiIsareti = parked === WRONG_BRANCH_MARK || parked === CURRENCY_MISMATCH_MARK;
+  const iz: GunIzi | null = HIZ_HATASI.test(lastError) ? null : { ...(gecildi ? { parked: GECILDI_MARK } : {}), denendi: now, ...(iyi !== undefined ? { iyi } : {}), ...(donus ? { donus } : {}) };
+  db.update(O)
+    .set({ attempts, lastError, nextAttemptAt: sonraki, ...(kendiIsareti ? {} : { response: iz }) })
+    .where(eq(O.id, row.id))
+    .run();
+  dropIfStale(row);
+}
+
+/**
+ * Turda sorulan gün düştüyse arkasındaki günler onun sonraki denemesini bekler (yarım saati işliyorsa en çok onun sonunu).
+ * false: gün kimseyi tutmuyor (geçildi, panel kendi cevabını verdi ya da kaydı artık yok), sıradaki sorulur
+ */
+function arkadakileriBeklet(bastaki: number, arkadakiler: number[]): boolean {
+  const O = schema.outbox;
+  const now = Date.now();
+  const bas = db.select().from(O).where(and(eq(O.id, bastaki), isNull(O.sentAt))).get();
+  if (!bas || !gunDonusuBekler(bas, now) || parkMarkOf(bas.response) === GECILDI_MARK) return false;
+  const pay = (izi(bas.response).iyi ?? 0) + SIRA_BEKLEME_MS;
+  const nextAttemptAt = pay > now ? Math.min(bas.nextAttemptAt, pay) : bas.nextAttemptAt;
+  for (const id of arkadakiler) {
+    const r = db.select({ response: O.response }).from(O).where(and(eq(O.id, id), isNull(O.sentAt))).get();
+    if (r) db.update(O).set({ nextAttemptAt, response: { ...izi(r.response), parked: SIRA_MARK } satisfies GunIzi }).where(eq(O.id, id)).run();
+  }
+  return true;
+}
+
+/** Sıra dışındaki kayıtlardan bir turda en çok bu kadarı: "Geçmiş günleri gönder" yüzlerce gün koyabilir, kalanı sonraki dakika */
+const TURDA_SIRA_DISI = 20;
+
+/** Vakti gelen kayıtları gönderir: giden kutusunun sırasıyla; ilk teslimler (panele hiç gitmemiş günler) iş günü sırasıyla */
+async function sendDue(): Promise<{ sent: number; failed: number }> {
+  const tur = yeniTur();
+  const now = Date.now();
+  const O = schema.outbox;
+  // Giden kutusunu site de kullanır (Tükendi yazımları, target 'laffogato'): lafmaliyet'e yalnız kendi kayıtları
+  const bekleyen = db
+    .select({ id: O.id, key: O.dedupeKey, attempts: O.attempts, nextAttemptAt: O.nextAttemptAt, lastError: O.lastError, response: O.response })
+    .from(O)
+    .where(and(eq(O.target, 'lafmaliyet'), isNull(O.sentAt)))
+    .orderBy(asc(O.id))
+    .all();
+  const vakti = (r: { nextAttemptAt: number }) => r.nextAttemptAt <= now;
+  if (!bekleyen.some(vakti)) return { sent: 0, failed: 0 };
+  const gitmis = new Set(
+    db
+      .select({ key: O.dedupeKey })
+      .from(O)
+      .where(and(eq(O.target, 'lafmaliyet'), isNotNull(O.sentAt), inArray(O.dedupeKey, bekleyen.flatMap((r) => r.key ?? []))))
+      .all()
+      .map((r) => r.key),
+  );
+  // Gün sırası: elle gönderilen, geçilen, düzeltmesi giden ve panelin kendi cevabıyla bekleyen gün dışındaki ilk teslimler.
+  // Pavo'yu bekleyen gün de vakti gelene dek dışarıda
+  const sirada = bekleyen
+    .filter((r) => r.key?.startsWith('gun:') && !gitmis.has(r.key) && !izi(r.response).elle && izi(r.response).parked !== GECILDI_MARK && (gunBekliyor(r, now) || (!r.lastError && vakti(r))))
+    .sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : a.id - b.id));
+  const siradakiler = new Set(sirada.map((r) => r.id));
+  const denenen = new Set<number>();
+  let siraDisi = 0;
+  let kabul = false;
+  const dene = async (r: (typeof bekleyen)[number]) => {
+    denenen.add(r.id);
+    if ((await gonder(r.id, r.attempts, tur)) && !izi(r.response).elle) kabul = true;
+  };
+  for (const r of bekleyen) {
+    if (!vakti(r) || denenen.has(r.id)) continue;
+    if (!siradakiler.has(r.id)) {
+      if (siraDisi++ < TURDA_SIRA_DISI) await dene(r);
+      continue;
+    }
+    for (const [i, g] of sirada.entries()) {
+      await dene(g);
+      const arkadakiler = sirada.slice(i + 1).map((x) => x.id);
+      if (!arkadakileriBeklet(g.id, arkadakiler)) continue;
+      for (const id of arkadakiler) denenen.add(id);
+      break;
     }
   }
-  if (sent || failed) {
-    const prev = getSyncState<PushState>('lafmaliyet.push') ?? {};
-    // Yanıtta gelmeyen geçiş günü bilinen eskisini silmez (eski ya da kısa yanıt "bilinmiyor" demek, "seçilmedi" değil)
-    const kept = lastAnswer && !('switchDay' in lastAnswer) && prev.lastAnswer && 'switchDay' in prev.lastAnswer ? { ...lastAnswer, switchDay: prev.lastAnswer.switchDay } : lastAnswer;
-    setSyncState('lafmaliyet.push', {
-      ...prev,
-      lastRunAt: Date.now(),
-      sent,
-      failed,
-      ...(sent ? { lastSuccessAt: Date.now() } : {}),
-      ...(kept ? { lastAnswer: kept } : {}),
-      ...(acceptedBranch ? { acceptedBranch } : {}),
-    } satisfies PushState);
-    bus.publish({ topic: 'sync', kind: 'lafmaliyet.push' });
+  // Panel bir günü kabul etti: geçilmiş ve düzeltmesi bekleyen günler de aynı turda bir kez sorulur (az önce düşenler değil)
+  if (kabul) for (const r of bekleyen) if (!denenen.has(r.id) && gunDonusuBekler(r, now) && now - (izi(r.response).denendi ?? 0) >= SIRA_BEKLEME_MS) await dene(r);
+  turBitti(tur);
+  return { sent: tur.sent, failed: tur.failed };
+}
+
+function turBitti({ sent, failed, lastAnswer, acceptedBranch }: Tur) {
+  if (!sent && !failed) return;
+  const prev = getSyncState<PushState>('lafmaliyet.push') ?? {};
+  // Yanıtta gelmeyen geçiş günü bilinen eskisini silmez (eski ya da kısa yanıt "bilinmiyor" demek, "seçilmedi" değil)
+  const kept = lastAnswer && !('switchDay' in lastAnswer) && prev.lastAnswer && 'switchDay' in prev.lastAnswer ? { ...lastAnswer, switchDay: prev.lastAnswer.switchDay } : lastAnswer;
+  setSyncState('lafmaliyet.push', {
+    ...prev,
+    lastRunAt: Date.now(),
+    sent,
+    failed,
+    ...(sent ? { lastSuccessAt: Date.now() } : {}),
+    ...(kept ? { lastAnswer: kept } : {}),
+    ...(acceptedBranch ? { acceptedBranch } : {}),
+  } satisfies PushState);
+  bus.publish({ topic: 'sync', kind: 'lafmaliyet.push' });
+}
+
+/**
+ * Panelden iyi yanıt geldi (server/sync/catch-up.ts): bekleyen günlere yarım saatlik payın başlangıcı bir kez yazılır,
+ * baştaki günün payı dolduysa arkasındakiler artık onu beklemez (sıradaki turda sorulur, yine düşerse geçilir).
+ * `an` doluysa panel `sessiz` süredir yanıt vermezken dönmüştür: bekleyen günler o anda, geçilmişler de içinde, yeniden en
+ * eskiden başlayarak gider. Bir düşüp bir kalkan panele durmadan sorulmasın diye her gün ilk üç dönüşte, sonrakilerde
+ * yalnız panel bir günün en uzun beklemesi kadar sustuysa öne alınır. Dönen: öne alınan gün var mı
+ */
+export function gunlerePanelIyi(now: number, an: number | null, sessiz: number): boolean {
+  const O = schema.outbox;
+  const rows = db
+    .select({ id: O.id, nextAttemptAt: O.nextAttemptAt, lastError: O.lastError, response: O.response })
+    .from(O)
+    .where(and(eq(O.target, 'lafmaliyet'), isNull(O.sentAt)))
+    .all()
+    .filter((r) => gunBekliyor(r, now));
+  const payDoldu = rows.some((r) => !parkMarkOf(r.response) && now >= (izi(r.response).iyi ?? now) + SIRA_BEKLEME_MS);
+  let oneAlinan = false;
+  for (const r of rows) {
+    const { parked, ...iz } = izi(r.response);
+    const donus = iz.donus ?? 0;
+    const one = an !== null && (donus < DONUS_HAKKI || sessiz >= retryWait(8));
+    const serbest = payDoldu && parked === SIRA_MARK && r.nextAttemptAt > now;
+    if (iz.iyi !== undefined && !one && !serbest) continue;
+    const response: GunIzi = { ...iz, ...(parked && !(one && parked === GECILDI_MARK) ? { parked } : {}), iyi: iz.iyi ?? now, ...(one ? { donus: Math.min(donus + 1, DONUS_HAKKI) } : {}) };
+    db.update(O)
+      .set({ response, nextAttemptAt: Math.min(r.nextAttemptAt, one ? an : serbest ? now : Infinity) })
+      .where(eq(O.id, r.id))
+      .run();
+    oneAlinan ||= one;
   }
-  return { sent, failed };
+  return oneAlinan;
 }
 
 /** Günün giden kutusundaki en yeni kaydı */
@@ -1748,9 +2060,8 @@ function dayRow(key: string) {
 }
 
 /**
- * Kasa › Geçmiş günler › Z › "Gönder": günü kuyruğa koyup gönderir. Sonuç bu günün kendi kaydından okunur: o
- * gönderilmediyse 502 (aynı turda başka bir günün gitmesi başarı sayılmaz). Kuyrukta önünde bekleyen günler varsa
- * (geçmiş günler, turda en çok 20) sırası gelene kadar gönderim sürer.
+ * Kasa › Geçmiş günler › Z › "Gönder": günü kuyruğa koyup hemen ve tek başına gönderir (bekleyen öbür günlere dokunmaz).
+ * Sonuç bu günün kendi kaydından okunur: o gönderilmediyse 502
  */
 export async function pushDayNow(dayId: string) {
   if (!configured()) throw notConfigured();
@@ -1759,25 +2070,24 @@ export async function pushDayNow(dayId: string) {
   const day = db.select({ trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (!day) throw notFound('Gün');
   if (!realDay(day)) throw conflict(trainingDayMessage(day), 'training_day');
-  const key = enqueueDay(dayId);
+  const key = enqueueDay(dayId, { elle: true });
   if (!key) throw notConfigured();
-  const total = { sent: 0, failed: 0 };
+  const tur = yeniTur();
   let row = dayRow(key);
-  for (let round = 0; round < 20 && row && !row.sentAt && row.attempts === 0; round++) {
-    const r = await flushOutbox();
-    total.sent += r.sent;
-    total.failed += r.failed;
+  // Aynı güne ikinci kez basıldıysa bu basışın kaydı yenisiyle değişmiştir: günün en yeni kaydı denenene kadar
+  for (let i = 0; i < 5 && row && !row.sentAt && row.attempts === 0; i++) {
+    await gonder(row.id, 0, tur);
     row = dayRow(key);
-    if (!r.sent && !r.failed) break;
   }
+  turBitti(tur);
   if (!row?.sentAt) {
     // Para birimi yüzünden bekleyen gün (KP-8): metni zaten bekleyişi ve ne zaman gideceğini söyler
     if (row && currencyWaiting(row.response)) throw new HttpError(502, `Gün gönderilmedi: ${row.lastError ?? 'para birimi bekleniyor'}`, 'lafmaliyet_push');
     // Kalıcı ret (400/409/413/422) yeniden denenmez: metni zaten ne yapılacağını söyler
     const parked = !!row && row.nextAttemptAt - Date.now() > 86400_000;
-    throw new HttpError(502, `Asil yönetim paneline gönderilemedi: ${row?.lastError ?? 'sırası gelmedi'}${parked ? '' : '. Giden kutusunda bekliyor, sonra tekrar denenecek'}`, 'lafmaliyet_push');
+    throw new HttpError(502, `Asil yönetim paneline gönderilemedi: ${row?.lastError ?? 'sırası gelmedi'}${parked || row?.lastError?.endsWith(PANEL_BEKLER) ? '' : '. Giden kutusunda bekliyor, sonra tekrar denenecek'}`, 'lafmaliyet_push');
   }
-  return { ...total, answer: (row.response as DayAnswer | null) ?? null };
+  return { sent: tur.sent, failed: tur.failed, answer: (row.response as DayAnswer | null) ?? null };
 }
 
 /**
@@ -1970,7 +2280,7 @@ export function backfillDays(input: { from: string; to: string }, actor: { id: s
       // Gövdesi kurulamayan gün (kesri olmayan birimde tam ana birim olmayan tutar, KP-8) atlanır, öbürleri kuyruğa girer.
       // Hata burada yakalanır: işlem geri alınmaz, nedenin denetim kaydı (`dayPrepFailed`) ve tek bildirim işareti kalır
       try {
-        enqueueDay(d.id);
+        enqueueDay(d.id, { elle: true });
         ok.push(d.date);
       } catch (e) {
         if (!(e instanceof GunParaHatasi)) throw e;
@@ -2040,9 +2350,9 @@ export async function pullCosts() {
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', url);
   } catch (e) {
-    costsFailed(`Maliyetler alınamadı: ${networkErrorText(e)}`);
+    costsFailed(`Maliyetler alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`);
   }
-  if (res.status !== 200) costsFailed(`Maliyetler alınamadı (${httpErrorText(res.status, res.json)})`);
+  if (res.status !== 200) costsFailed(`Maliyetler alınamadı (${httpErrorText(res.status, res.json, PANEL_DENEYIN)})`);
   const parsed = costsBody.safeParse(res.json);
   const satirlar = parsed.success ? parsed.data.items.map(maliyetSatiri).filter((s) => s !== null) : [];
   if (!parsed.success || (parsed.data.items.length && !satirlar.length)) {
@@ -2127,9 +2437,9 @@ export function costsAt(): number | null {
  */
 export const LADMIN_LAZY_MIN_MS = 5 * 60_000;
 
-/** Eski lafmaliyet (uç yok) 404 döner: adres yanlış değildir, bu uç henüz yok */
+/** Okumanın hatası. Eski lafmaliyet (uç yok) 404 döner: adres yanlış değildir, bu uç henüz yok */
 export function lazyErrorText(status: number, json: unknown): string {
-  return status === 404 ? "HTTP 404: Asil yönetim paneli bu ucu henüz sunmuyor (eski sürüm)" : httpErrorText(status, json);
+  return status === 404 ? "HTTP 404: Asil yönetim paneli bu ucu henüz sunmuyor (eski sürüm)" : httpErrorText(status, json, PANEL_DENEYIN);
 }
 
 /**
@@ -2189,7 +2499,7 @@ async function pullDevir(date: string, sube: string) {
     url.searchParams.set('sube', sube);
     res = await signedFetch(env.lafmaliyetToken, 'GET', url);
   } catch (e) {
-    return fail(`Devir alınamadı: ${networkErrorText(e)}`);
+    return fail(`Devir alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`);
   }
   if (isWrongBranch(res.status, res.json)) return fail(`Devir alınamadı: ${wrongBranchText(res.json, sube)}`);
   if (res.status !== 200) return fail(`Devir alınamadı (${lazyErrorText(res.status, res.json)})`);
@@ -2263,7 +2573,7 @@ async function pullExpenseCategories() {
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', subeli('/api/panel/pos/gider-kategorileri'));
   } catch (e) {
-    return fail(`Gider kategorileri alınamadı: ${networkErrorText(e)}`);
+    return fail(`Gider kategorileri alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`);
   }
   if (res.status !== 200) return fail(`Gider kategorileri alınamadı (${lazyErrorText(res.status, res.json)})`);
   const parsed = categoriesBody.safeParse(res.json);

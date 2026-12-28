@@ -10,7 +10,7 @@ import { getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
 import { kasadaAcik } from '../lib/profil-kapisi';
-import { httpErrorText, networkErrorText } from './lafmaliyet';
+import { httpErrorText, networkErrorText, PANEL_DENEYIN } from './lafmaliyet';
 
 /**
  * ModPOS dönemi lafmaliyet'ten (ladmin): AsilPOS'tan önceki kasa programının günleri (ciro, ödeme türleri, indirim, ciro
@@ -248,12 +248,12 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', new URL(`${MODPOS_PATH}?sube=${encodeURIComponent(sube)}`, env.lafmaliyetUrl));
   } catch (e) {
-    saveFailure(now, `AsilPOS öncesi günler alınamadı: ${networkErrorText(e)}`);
+    saveFailure(now, `AsilPOS öncesi günler alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`);
   }
   if (res.status === 400 && (res.json as { field?: unknown } | null)?.field === 'sube') saveFailure(now, `AsilPOS öncesi günler alınamadı: bu kasanın şube kimliği ("${sube}") Asil yönetim panelinin beklediği biçimde değil (küçük harf, rakam ve tire; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
   if (res.status === 409) saveFailure(now, `AsilPOS öncesi günler alınamadı: Asil yönetim paneli bu kasayı başka bir şubeye bağlı görüyor (şube kimliği "${sube}"; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
   if (res.status === 404) saveFailure(now, `AsilPOS öncesi günler alınamadı (HTTP 404): Asil yönetim paneli bu ucu henüz sunmuyor ya da adres yanlış; Asil yönetim paneli güncellenince yeniden çekin`);
-  if (res.status !== 200) saveFailure(now, `AsilPOS öncesi günler alınamadı (${httpErrorText(res.status, res.json)})`);
+  if (res.status !== 200) saveFailure(now, `AsilPOS öncesi günler alınamadı (${httpErrorText(res.status, res.json, PANEL_DENEYIN)})`);
   const parsed = modposBody.safeParse(res.json);
   if (!parsed.success) {
     const where = parsed.error.issues[0]?.path.join('.') || 'gövde';

@@ -4,14 +4,17 @@ import { db, schema } from '../db/client';
 import { env } from '../env';
 import { bus } from '../lib/events';
 import { internetState, noteReachable, onInternetBack } from '../lib/internet';
+import { panelIyiYanitinda } from '../lib/panel-durumu';
+import { STOK_BELGE_HEDEF } from '../services/stok-belgesi';
+import { STOK_DEVIR_HEDEF } from '../services/stok-devir';
 import { cloudEnabled, cloudState, pushSnapshot } from './cloud';
 import { pendingReportDays, reportTick } from './cloud-reports';
-import { awaitsPanelCurrency, flushOutbox } from './lafmaliyet';
+import { awaitsPanelCurrency, flushOutbox, gunlerePanelIyi, panelYanitsizMetni } from './lafmaliyet';
 import { siteSigned } from './laffogato-link';
 import { onlineOrdersTick } from './laffogato-orders';
 import { flushSiteOutbox } from './site-outbox';
 import { stokBelgeKuyrugunuGonder } from './stok-belgesi';
-import { stokKuyrugunuGonder } from './stok-girisi';
+import { STOK_HEDEF, stokKuyrugunuGonder, yeniRetler } from './stok-girisi';
 
 /**
  * İnternet dönüşü (docs/05-KASA-BILGISAYARI.md "İnternet yokken"). İnternetsiz geçen sürede biriken iş kaybolmaz:
@@ -25,6 +28,11 @@ import { stokKuyrugunuGonder } from './stok-girisi';
  * - Tam bir kez: kayıtlar giden kutusunun kendi sırasıyla gider (lafmaliyet ve site gönderimi aynı anda iki kez
  *   çalışmaz, gönderilen satır `sentAt` alır); kalıcı reddedilen kayıt (park) yeniden denenmez.
  * Durum alanı: "İnternet yok · N kayıt bekliyor", sonra "Bekleyenler gönderildi" (`internetStatus`).
+ *
+ * Asil yönetim panelinin dönüşü de böyledir (server/lib/panel-durumu.ts): internet varken panel yanıt veremediyse yalnız
+ * panele giden kayıtlar (gün sonu, mal girişi, stok bildirimleri) beklemeyi beklemeden bir kez gönderilir. Aynı 5 dakikalık
+ * pay; bekleyen yoksa hiçbir şey yapılmaz ve pay harcanmaz. Dönüş bellekte tutulmaz, bekleyen kayıtların sonraki deneme
+ * anına yazılır: süren bir eşitlemenin içinde gelse de, kasa o anda kapansa da unutulmaz.
  */
 export const CATCH_UP_MIN_GAP_MS = 5 * 60_000;
 /** İnternet yokken TCP denemesinin aralığı */
@@ -37,6 +45,10 @@ const BACKOFF_MAX_MS = 6 * 3600_000;
 let lastCatchUpAt = 0;
 let catching: Promise<CatchUpResult> | null = null;
 let pendingTimer: NodeJS.Timeout | null = null;
+/** Eşitlemenin kapsamı: internet dönünce bütün giden işler, yalnız Asil yönetim paneli dönünce panele gidenler */
+type Kapsam = 'hepsi' | 'panel';
+let suren: Kapsam = 'hepsi';
+let siradaki: Kapsam = 'hepsi';
 let lastSent: { at: number; count: number } | null = null;
 
 export interface CatchUpResult {
@@ -46,11 +58,12 @@ export interface CatchUpResult {
 
 /**
  * Dışarı gidecek, bekleyen kayıtlar (kalıcı reddedilenler sayılmaz; panelin para birimi kapısını bekleyen gün de sayılmaz:
- * internet değil panel bekleniyor, Entegrasyon onu ayrıca "bekliyor" gösterir)
+ * internet değil panel bekleniyor, Entegrasyon onu ayrıca "bekliyor" gösterir). `mal` bekleyen mal girişleri, `malRed`
+ * panelin reddettiği ve henüz görülmemiş olanlar: onlar kendiliğinden gitmez, toplama girmez
  */
 export function pendingCounts(now = Date.now()) {
   const limit = now + BACKOFF_MAX_MS + 60_000;
-  const count = (target: 'lafmaliyet' | 'laffogato') =>
+  const count = (target: 'lafmaliyet' | 'laffogato' | typeof STOK_HEDEF) =>
     db
       .select({ id: schema.outbox.id, response: schema.outbox.response })
       .from(schema.outbox)
@@ -58,11 +71,13 @@ export function pendingCounts(now = Date.now()) {
       .all()
       .filter((r) => target !== 'lafmaliyet' || !awaitsPanelCurrency(r.response)).length;
   const lafmaliyet = env.lafmaliyetUrl ? count('lafmaliyet') : 0;
+  const mal = env.lafmaliyetUrl ? count(STOK_HEDEF) : 0;
+  const malRed = env.lafmaliyetUrl ? yeniRetler(now).length : 0;
   const site = siteSigned() ? count('laffogato') : 0;
   const cloud = cloudEnabled() && cloudState().lastError ? 1 : 0;
   // Uzaktan'a gidemeyen günlük rapor özetleri (gün sayısı)
   const reports = pendingReportDays();
-  return { lafmaliyet, site, cloud, reports, total: lafmaliyet + site + cloud + reports };
+  return { lafmaliyet, mal, malRed, site, cloud, reports, total: lafmaliyet + mal + site + cloud + reports };
 }
 
 /**
@@ -82,17 +97,59 @@ function releaseBackoff(now: number) {
   if (ids.length) db.update(schema.outbox).set({ nextAttemptAt: now }).where(inArray(schema.outbox.id, ids)).run();
 }
 
+/** Gün sonu dışında panele giden kuyruklar (mal girişi, stok bildirimleri, stok devri) */
+const PANELIN_OBUR_HEDEFLERI = [STOK_HEDEF, STOK_BELGE_HEDEF, STOK_DEVIR_HEDEF] as const;
+/** Bu kayıtların en uzun beklemesi: panel bu kadar sustuysa dönüşünde bekleyen her kayıt yeniden sorulur */
+const EN_UZUN_BEKLEME_MS = 3600_000;
+/** Bir dönüşte öne alınmış kayıtlar: bir düşüp bir kalkan panele her kalkışında yeniden sorulmaz, kendi beklemeleri sürer */
+const oneAlinanlar = new Set<number>();
+
+/**
+ * Panel döndü: onun yanıt verememesi yüzünden bekleyen kayıtların sonraki denemesi `an`a çekilir. Panelin kendi cevabıyla
+ * bekleyenler (kalıcı ret, başka şube, para birimi, hız sınırının `Retry-After`'ı, eski panelin tanımadığı uç) bunlardan
+ * değildir. Dönen: öne alınan kayıt var mı
+ */
+function panelBekleyenleriniOneAl(an: number, sessiz: number): boolean {
+  const O = schema.outbox;
+  const rows = db
+    .select({ id: O.id, nextAttemptAt: O.nextAttemptAt, lastError: O.lastError })
+    .from(O)
+    .where(and(inArray(O.target, [...PANELIN_OBUR_HEDEFLERI]), isNull(O.sentAt), isNotNull(O.lastError), isNull(O.response)))
+    .all()
+    .filter((r) => panelYanitsizMetni(r.lastError) && (sessiz >= EN_UZUN_BEKLEME_MS || !oneAlinanlar.has(r.id)));
+  for (const r of rows) {
+    oneAlinanlar.add(r.id);
+    db.update(O).set({ nextAttemptAt: Math.min(r.nextAttemptAt, an) }).where(eq(O.id, r.id)).run();
+  }
+  return rows.length > 0;
+}
+
+/** Panele gidecek, vakti gelmiş kayıt var mı */
+const panelIsiVar = () =>
+  !!db
+    .select({ id: schema.outbox.id })
+    .from(schema.outbox)
+    .where(and(inArray(schema.outbox.target, ['lafmaliyet', ...PANELIN_OBUR_HEDEFLERI]), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, Date.now())))
+    .limit(1)
+    .get();
+
 /** Bekleyenleri bir kez gönderir (bütçe: en sık 5 dakikada bir; sürmekte olan eşitleme varsa onu bekler) */
-export function catchUp(now = Date.now()): Promise<CatchUpResult> {
-  if (catching) return catching;
+export function catchUp(now = Date.now(), kapsam: Kapsam = 'hepsi'): Promise<CatchUpResult> {
+  // Süren eşitleme yalnız panelinse internetin işleri ondan sonra (site, Uzaktan ve raporlar onda yok)
+  if (catching) return suren === 'panel' && kapsam === 'hepsi' ? catching.then(() => catchUp(Date.now())) : catching;
   lastCatchUpAt = now;
+  suren = kapsam;
   catching = (async () => {
     const before = pendingCounts(now).total;
-    releaseBackoff(now);
-    await Promise.allSettled([flushOutbox(), stokKuyrugunuGonder(), stokBelgeKuyrugunuGonder(), flushSiteOutbox(), cloudEnabled() ? pushSnapshot({ heartbeat: true }) : Promise.resolve(), cloudEnabled() ? reportTick() : Promise.resolve(), onlineOrdersTick()]);
+    const panele = () => [flushOutbox(), stokKuyrugunuGonder(), stokBelgeKuyrugunuGonder()];
+    if (kapsam === 'panel') await Promise.allSettled(panele());
+    else {
+      releaseBackoff(now);
+      await Promise.allSettled([...panele(), flushSiteOutbox(), cloudEnabled() ? pushSnapshot({ heartbeat: true }) : Promise.resolve(), cloudEnabled() ? reportTick() : Promise.resolve(), onlineOrdersTick()]);
+    }
     const after = pendingCounts().total;
     if (before > 0 && after === 0) lastSent = { at: Date.now(), count: before };
-    if (before || after) console.log(`[internet] bekleyenler gönderildi: ${before - after}/${before}${after ? ` · ${after} hâlâ bekliyor` : ''}`);
+    if (before || after) console.log(`[${kapsam === 'panel' ? 'panel' : 'internet'}] bekleyenler gönderildi: ${before - after}/${before}${after ? ` · ${after} hâlâ bekliyor` : ''}`);
     bus.publish({ topic: 'sync', kind: 'internet' });
     return { before, after };
   })().finally(() => {
@@ -101,15 +158,39 @@ export function catchUp(now = Date.now()): Promise<CatchUpResult> {
   return catching;
 }
 
-/** İnternet döndü: eşitleme hemen, son eşitlemenin üstünden 5 dakika geçmediyse o dolunca */
-function onBack() {
-  bus.publish({ topic: 'sync', kind: 'internet' });
-  if (pendingTimer) return;
+/** Eşitlemeyi kurar: hemen, son eşitlemenin üstünden 5 dakika geçmediyse o dolunca */
+function kur(kapsam: Kapsam) {
+  if (pendingTimer) {
+    if (kapsam === 'hepsi') siradaki = 'hepsi';
+    return;
+  }
+  siradaki = kapsam;
   const wait = Math.max(0, lastCatchUpAt + CATCH_UP_MIN_GAP_MS - Date.now());
   pendingTimer = setTimeout(() => {
     pendingTimer = null;
-    void catchUp();
+    // Öne alınan kayıtlar bu arada dakikalık işle gittiyse pay harcanmaz
+    if (siradaki === 'panel' && !panelIsiVar()) return;
+    void catchUp(Date.now(), siradaki);
   }, wait);
+}
+
+/** İnternet döndü */
+function onBack() {
+  bus.publish({ topic: 'sync', kind: 'internet' });
+  kur('hepsi');
+}
+
+/**
+ * Asil yönetim panelinden iyi yanıt geldi; `sessiz`: bu bir dönüşse panelin ne kadardır yanıt veremediği, değilse null.
+ * Her iyi yanıt günlerin sırasına işlenir (`gunlerePanelIyi`), dönüş bekleyenleri bir kez gönderir
+ */
+function onPanelIyi(sessiz: number | null) {
+  const now = Date.now();
+  const an = sessiz === null ? null : Math.max(now, lastCatchUpAt + CATCH_UP_MIN_GAP_MS);
+  const gunler = gunlerePanelIyi(now, an, sessiz ?? 0);
+  if (an === null) return;
+  const oburleri = panelBekleyenleriniOneAl(an, sessiz ?? 0);
+  if (gunler || oburleri) kur('panel');
 }
 
 /**
@@ -163,6 +244,7 @@ export async function probeTick(reach: (host: string, port: number) => Promise<b
 /** Zamanlayıcı (server/jobs.ts) */
 export function startCatchUp(): NodeJS.Timeout[] {
   onInternetBack(onBack);
+  panelIyiYanitinda(onPanelIyi);
   return [setInterval(() => void probeTick(), PROBE_MS)];
 }
 
@@ -186,6 +268,7 @@ export function internetStatus(now = Date.now()) {
 export function resetCatchUp() {
   lastCatchUpAt = 0;
   lastSent = null;
+  oneAlinanlar.clear();
   if (pendingTimer) clearTimeout(pendingTimer);
   pendingTimer = null;
 }
