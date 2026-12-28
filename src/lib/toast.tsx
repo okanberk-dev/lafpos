@@ -1,10 +1,13 @@
 import { Check, Copy, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 import { KopyaKutusu, useKopyala } from '@/components/ui/Kopyala';
 import { kodEki, type UyariKod } from '@shared/uyari-kodlari';
 import { cn } from './cn';
 import { useDilDegeri, useT } from './dil';
-import { type Toast, type ToastOptions, type Tone, useToasts } from './toastStore';
+import { useMediaQuery } from './hooks';
+import { musteriEkrani } from './ortam';
+import { gorunenBildirimler, type Toast, type ToastOptions, type Tone, useToasts } from './toastStore';
 
 export type { ToastAction, ToastOptions } from './toastStore';
 
@@ -77,7 +80,8 @@ function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
   const govde = t.text.endsWith(ek) ? t.text.slice(0, -ek.length).trimEnd() : t.text;
   return (
     <span className="min-w-0 flex-1 pt-1.5">
-      <span className="block leading-snug">
+      {/* Yinelenince yeniden kurulur: ekran okuyucu bir daha söyler, düğme ve kutu yerinde kalır */}
+      <span key={t.yineleme ?? 0} className="block leading-snug">
         {govde} <span className="whitespace-nowrap opacity-75">{ek}</span>
       </span>
       <button
@@ -95,19 +99,23 @@ function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
   );
 }
 
-/** Bildirim kartı (dışa açık: testler sunucuda çizer) */
-export function ToastItem({ t }: { t: Toast }) {
+/**
+ * Bildirim kartı (dışa açık: testler sunucuda çizer). `gizli`: yer açılana dek çizilmez ama kurulu durur (açık kopya kutusu
+ * kaybolmaz). Kodlu uyarının süresi gizliyken de işler (Son uyarılar'da duruyor); kodsuz uyarı ve "Geri al" görünmeden bitmez
+ */
+export function ToastItem({ t, gizli = false }: { t: Toast; gizli?: boolean }) {
   const tt = useT();
   const leave = useToasts((s) => s.leave);
   const act = useToasts((s) => s.act);
+  const tut = useToasts((s) => s.tut);
   // Sayaç üzerine gelince ve odaktayken durur, ayrılınca kalan süreyle sürer
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remaining = useRef(t.duration);
   const startedAt = useRef(0);
   // `touch`: kodlu uyarıya dokunuldu, kişi okuyor ya da kopyalıyor; kapatana dek durur
-  const holds = useRef({ hover: false, focus: false, touch: false });
+  const holds = useRef({ hover: false, focus: false, touch: false, sira: false });
   const run = () => {
-    if (timer.current || holds.current.hover || holds.current.focus || holds.current.touch) return;
+    if (timer.current || Object.values(holds.current).some(Boolean)) return;
     startedAt.current = Date.now();
     timer.current = setTimeout(() => leave(t.id), Math.max(800, remaining.current));
   };
@@ -117,7 +125,7 @@ export function ToastItem({ t }: { t: Toast }) {
     timer.current = null;
     remaining.current -= Date.now() - startedAt.current;
   };
-  const hold = (k: 'hover' | 'focus' | 'touch', on: boolean) => {
+  const hold = (k: 'hover' | 'focus' | 'touch' | 'sira', on: boolean) => {
     holds.current[k] = on;
     if (on) pause();
     else run();
@@ -131,12 +139,33 @@ export function ToastItem({ t }: { t: Toast }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Aynı uyarı yinelendi: süre baştan (dokunulmuş kart yine durur)
+  useEffect(() => {
+    if (!t.yineleme) return;
+    pause();
+    remaining.current = t.duration;
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.yineleme]);
+  const siradaBekler = gizli && !t.kod && (t.tone === 'err' || t.tone === 'warn' || !!t.action);
+  useEffect(() => {
+    hold('sira', siradaBekler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siradaBekler]);
 
   return (
     <div
+      hidden={gizli}
       onPointerEnter={() => hold('hover', true)}
       onPointerLeave={() => hold('hover', false)}
-      onPointerDown={t.kod ? () => hold('touch', true) : undefined}
+      onPointerDown={
+        t.kod
+          ? () => {
+              hold('touch', true);
+              tut(t.id);
+            }
+          : undefined
+      }
       onFocus={() => hold('focus', true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hold('focus', false);
@@ -146,10 +175,10 @@ export function ToastItem({ t }: { t: Toast }) {
       // pencerenin arka planına geçirirdi
       // Kart köşesi = karonun köşesi (10) + iç pay (8): köşeler eş merkezli (rare-ui kartının oranı, Keel'in 18'i)
       data-tone={t.tone}
-      className={cn('pointer-events-auto flex max-w-md items-start gap-3 rounded-[var(--r-card)] p-2 text-sm font-medium shadow-[var(--shadow-pop)] md:max-w-sm', tones[t.tone], t.leaving ? 'toast-out' : 'toast-in')}
+      className={cn('pointer-events-auto max-w-md items-start gap-3 rounded-[var(--r-card)] p-2 text-sm font-medium shadow-[var(--shadow-pop)] md:max-w-sm', gizli ? 'hidden' : 'flex', tones[t.tone], t.leaving ? 'toast-out' : 'toast-in')}
     >
-      {/* İkon karosu: durum rengi yalnız burada; işaret çizilerek gelir */}
-      <span aria-hidden="true" className="toast-ic toast-tile grid size-8 shrink-0 place-items-center rounded-[10px]">
+      {/* İkon karosu: durum rengi yalnız burada; işaret çizilerek gelir, uyarı yinelenince yeniden çizilir */}
+      <span key={`im-${t.yineleme ?? 0}`} aria-hidden="true" className="toast-ic toast-tile grid size-8 shrink-0 place-items-center rounded-[10px]">
         <Glyph tone={t.tone} />
       </span>
       {t.kod ? <KodluMetin t={t} kod={t.kod} /> : <span className="flex min-h-8 flex-1 items-center py-1 leading-snug">{t.text}</span>}
@@ -177,10 +206,24 @@ export function ToastItem({ t }: { t: Toast }) {
   );
 }
 
+/** Yan yana iki uyarının sığdığı ekran; telefonda (yatay telefon dahil) bir uyarı ve kalanın sayısı */
+const GENIS = '(min-width: 768px) and (min-height: 500px)';
+
 export function Toaster() {
   const list = useToasts((s) => s.list);
+  const sinir = useMediaQuery(GENIS) ? 2 : 1;
+  const { pathname } = useLocation();
+  // Müşterinin gördüğü ekranda personelin bildirimi çizilmez (çağrı, müşteri ekranı)
+  return musteriEkrani(pathname) ? null : <Bildirimler list={list} sinir={sinir} />;
+}
+
+/** Bildirimlerin yeri ve sırası (dışa açık: testler sunucuda çizer) */
+export function Bildirimler({ list, sinir }: { list: Toast[]; sinir: number }) {
+  const tt = useT();
   const calm = list.filter((t) => t.tone === 'ok' || t.tone === 'info');
   const urgent = list.filter((t) => t.tone === 'err' || t.tone === 'warn');
+  const sakin = gorunenBildirimler(calm, sinir);
+  const acil = gorunenBildirimler(urgent, sinir);
   return (
     // Telefonda alt sekmenin üstü (başparmak): sekme çubuğu 57 px artı ev çubuğu payı, bildirim 72 px artı aynı pay
     // (ev çubuklu iPhone'da da sekme ikonlarının hapına binmez). Ekranın altında `data-action-bar` işaretli eylem
@@ -193,12 +236,17 @@ export function Toaster() {
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+var(--closing-card-h,0px)+env(safe-area-inset-bottom))] max-md:[html:has([data-action-bar])_&]:bottom-[calc(4.5rem+var(--closing-card-h,0px)+var(--action-bar-h,6rem)+env(safe-area-inset-bottom))] max-md:[html:has([data-toast-ust])_&]:!bottom-auto max-md:[html:has([data-toast-ust])_&]:top-[max(0.75rem,env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-auto md:top-3">
       <div role="alert" aria-live="assertive" className="flex w-full flex-col items-center gap-2">
         {urgent.map((t) => (
-          <ToastItem key={t.id} t={t} />
+          <ToastItem key={t.id} t={t} gizli={!acil.gorunen.has(t.id)} />
         ))}
       </div>
+      {acil.kalan > 0 && (
+        <p data-uyari-daha className="rounded-full bg-night px-3 py-1 text-[13px] font-semibold text-white shadow-[var(--shadow-pop)] dark:border dark:border-[var(--admin-border-strong)] dark:bg-[var(--surface-raised)] dark:text-ink">
+          {tt(acil.kalan === 1 ? 'uyariKod.dahaBir' : 'uyariKod.daha', { n: acil.kalan })}
+        </p>
+      )}
       <div role="status" aria-live="polite" className="flex w-full flex-col items-center gap-2">
         {calm.map((t) => (
-          <ToastItem key={t.id} t={t} />
+          <ToastItem key={t.id} t={t} gizli={!sakin.gorunen.has(t.id)} />
         ))}
       </div>
     </div>

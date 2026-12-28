@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { uyariAnahtari, uyariKoduMu } from '@shared/uyari-kodlari';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { tarihSaat } from '@/lib/rapor-bicim';
-import { useSonUyarilar } from '@/lib/son-uyarilar';
+import { type SonUyari, useSonUyarilar } from '@/lib/son-uyarilar';
 import { Button } from './ui/Button';
 import { KodSatiri } from './ui/Kopyala';
 import { Card } from './ui/misc';
@@ -15,14 +15,28 @@ import { Card } from './ui/misc';
  */
 export function SonUyarilarKarti({ className }: { className?: string }) {
   const t = useMagazaT();
-  const dil = useDilDegeri();
   const { liste, yenile, temizle } = useSonUyarilar();
   useEffect(yenile, [yenile]);
   if (!liste.length) return null;
   return (
     <Card title={t('sonUyari.baslik')} subtitle={t('sonUyari.alt')} actions={<Button size="sm" variant="ghost" onClick={temizle}>{t('sonUyari.temizle')}</Button>} className={className}>
+      <SonUyarilarListesi liste={liste} />
+    </Card>
+  );
+}
+
+/** İlk bakışta görünen satır: sorular listenin altında kaybolmasın */
+const ILK = 3;
+
+/** Listenin satırları (dışa açık: testler sunucuda çizer) */
+export function SonUyarilarListesi({ liste }: { liste: SonUyari[] }) {
+  const t = useMagazaT();
+  const dil = useDilDegeri();
+  const [hepsi, setHepsi] = useState(false);
+  return (
+    <>
       <ul data-son-uyarilar className="divide-y divide-line px-4 pb-2 sm:px-5">
-        {liste.map((u) => (
+        {(hepsi ? liste : liste.slice(0, ILK)).map((u) => (
           <li key={`${u.kod}-${u.at}-${u.kayit ?? ''}`} className="flex flex-col gap-x-4 py-2 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-ink">{t(uyariAnahtari(u.kod, 'baslik'))}</p>
@@ -32,7 +46,14 @@ export function SonUyarilarKarti({ className }: { className?: string }) {
           </li>
         ))}
       </ul>
-    </Card>
+      {!hepsi && liste.length > ILK && (
+        <div className="px-3 pb-3 sm:px-4">
+          <Button size="sm" variant="ghost" onClick={() => setHepsi(true)}>
+            {t('sonUyari.tumu', { sayi: liste.length })}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 

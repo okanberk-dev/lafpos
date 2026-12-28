@@ -14,7 +14,7 @@ import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor, faqGrupAdi, 
 import { useBarEnabled } from '@/lib/serviceMode';
 import { fold } from '@/lib/shell';
 import { terimlerBolumlu } from '@shared/terimler';
-import { kodOf } from '@shared/uyari-kodlari';
+import { aramadakiKodlar } from '@shared/uyari-kodlari';
 
 /**
  * Sık sorulan sorular (`/yardim`; Araçlar çekmecesi ve komut paleti açar). Sorular sohbet gibi (rare-ui FAQ'sundan
@@ -122,7 +122,7 @@ export default function HelpPage() {
 
   const profil = useProfil();
   const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar, profil, dil }), [perms, tips, bar, profil, dil]);
-  const kod = kodOf(q);
+  const kodlar = aramadakiKodlar(q);
   const needle = fold(q.trim());
   const shown = needle ? items.filter((i) => fold(`${i.question} ${answerText(i.answer)}`).includes(needle)) : items;
   // Terimler: ekranda kesik alt çizgiyle yazılan sözcüklerin açıklaması (shared/terimler.ts); aynı arama süzer
@@ -147,17 +147,20 @@ export default function HelpPage() {
     <Stage name={t('yardim.baslik')} sub={t('yardim.alt')} leafLabel={t('yardim.baslik')} float>
       <div className="lp-leaf-pad">
         <div className="mx-auto max-w-[1180px]">
-          <SonUyarilarKarti className="mb-4" />
           <div className="mb-3 max-w-md">
-            <SearchInput value={q} onChange={setQ} label={t('yardim.ara')} placeholder={t('yardim.ara')} />
+            <SearchInput value={q} onChange={setQ} label={t('yardim.ara')} placeholder={t('yardim.araYer')} />
           </div>
           {/* Arama sonucu ekran okuyucuya söylenir */}
           <p className="sr-only" role="status" aria-live="polite">
-            {kod ? '' : needle ? (shown.length + terimSayisi ? t('yardim.bulundu', { soru: shown.length, terim: terimSayisi }) : t('yardim.bulunamadi')) : ''}
+            {kodlar.length ? '' : needle ? (shown.length + terimSayisi ? t('yardim.bulundu', { soru: shown.length, terim: terimSayisi }) : t('yardim.bulunamadi')) : ''}
           </p>
-          {/* Uyarıdaki kod yazılınca açıklaması: "K-301", "k301" */}
-          {kod && <KodKarti kod={kod} className="mb-3" />}
-          {kod ? null : groups.length === 0 && terimSayisi === 0 ? (
+          {/* Uyarıdaki kod yazılınca açıklaması: "K-301", "301", bildirimin kopyalanan metni */}
+          {kodlar.map((kod) => (
+            <KodKarti key={kod} kod={kod} className="mb-3" />
+          ))}
+          {/* Arama en üstte kalır: uzun liste onu telefonda ekranın dışına iterdi */}
+          {!needle && <SonUyarilarKarti className="mb-4" />}
+          {kodlar.length ? null : groups.length === 0 && terimSayisi === 0 ? (
             <EmptyState art="arama" title={t('yardim.yok')} className="rounded-[var(--r-card)] bg-surface">
               {t('yardim.yokMetin')}
             </EmptyState>

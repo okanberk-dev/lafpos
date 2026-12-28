@@ -6,7 +6,8 @@ import { useAuth } from '../src/lib/auth';
 import { ekranHatasi } from '../src/lib/ekran-hatasi';
 import { odemeSonucu } from '../src/lib/requestId';
 import { SON_UYARI_SURE_MS, sonUyariEkle, sonUyarilariOku, useSonUyarilar } from '../src/lib/son-uyarilar';
-import { useToasts } from '../src/lib/toastStore';
+import { UYARI_KODLARI, type UyariKod, uyariKodu } from '@shared/uyari-kodlari';
+import { gorunenBildirimler, useToasts } from '../src/lib/toastStore';
 import { uyariBaglaminiKur } from '../src/lib/uyari-baglami';
 import { KullaniciHatasi, kopuklukKur, uyariSinifi } from '../src/lib/uyari-sinifi';
 
@@ -204,6 +205,18 @@ describe('kodlu bildirim', () => {
     expect(tek().kod).toBeUndefined();
   });
 
+  it('süreyi kodun düzeyi belirler: hata ve "dur" hangi tonda çıkarsa çıksın 20 sn, uyarı tonunun süresi', () => {
+    const { push } = useToasts.getState();
+    for (const kod of Object.keys(UYARI_KODLARI) as UyariKod[])
+      for (const [tone, sade] of [['err', 10_000], ['warn', 6000]] as const) {
+        push({ tone, text: `${tone} (${kod})` });
+        const agir = ['hata', 'dur'].includes(uyariKodu(kod).duzey);
+        expect(tek(), `${kod} ${tone}`).toMatchObject({ kod, duration: agir ? 20_000 : sade });
+      }
+    // Kapatılana dek duran kırmızı kutunun kodları "dur"dur, başkası değil
+    expect((Object.keys(UYARI_KODLARI) as UyariKod[]).filter((k) => uyariKodu(k).duzey === 'dur')).toEqual(['K-301', 'K-302', 'K-303', 'K-306']);
+  });
+
   it('aynı kodlu uyarı üst üste dizilmez, yenisi yerine geçer; başka kayıt numarası ayrı durur', () => {
     const { push } = useToasts.getState();
     push({ tone: 'err', text: 'Ulaşılamıyor (K-201)' });
@@ -211,6 +224,51 @@ describe('kodlu bildirim', () => {
     push({ tone: 'err', text: 'Sorun (K-900, kayıt 4)' });
     push({ tone: 'err', text: 'Sorun (K-900, kayıt 5)' });
     expect(useToasts.getState().list.map((x) => x.text)).toEqual(['Ulaşılamıyor (K-201)', 'Sorun (K-900, kayıt 4)', 'Sorun (K-900, kayıt 5)']);
+  });
+
+  /** Yeni kimlik kartı yeniden kurar: açık kopya kutusu kapanır, odak sayfaya düşerdi */
+  it('yinelenen kodlu uyarı kimliğini ve yerini korur; saati ve sayacı yenilenir', () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { push } = useToasts.getState();
+    const ilk = push({ tone: 'err', text: 'Ulaşılamıyor (K-201)' });
+    push({ tone: 'err', text: 'Sorun (K-900, kayıt 4)' });
+    useToasts.getState().tut(ilk);
+    vi.setSystemTime(1_800_000_005_000);
+    expect(push({ tone: 'err', text: 'Ulaşılamıyor (K-201)' })).toBe(ilk);
+    expect(useToasts.getState().list).toMatchObject([{ id: ilk, at: 1_800_000_005_000, yineleme: 1, tutulan: true }, { kod: 'K-900' }]);
+    // Kapanmakta olanın yerine geçilmez: yenisi yeni kart
+    useToasts.getState().leave(ilk);
+    expect(push({ tone: 'err', text: 'Ulaşılamıyor (K-201)' })).not.toBe(ilk);
+  });
+
+  it('ekranda en çok `sınır` kadar uyarı: en yenisi, ama okunan (dokunulan) yerinde kalır; kalanı sayılır', () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { push, tut, leave } = useToasts.getState();
+    const id = [1, 2, 3, 4].map((n) => {
+      vi.setSystemTime(1_800_000_000_000 + n);
+      return push({ tone: 'err', text: `Sorun (K-900, kayıt ${n})` });
+    });
+    const gor = (sinir: number) => {
+      const { gorunen, kalan } = gorunenBildirimler(useToasts.getState().list, sinir);
+      return [[...gorunen].map((x) => id.indexOf(x) + 1).sort(), kalan];
+    };
+    expect(gor(2)).toEqual([[3, 4], 2]);
+    expect(gor(1)).toEqual([[4], 3]);
+    tut(id[0]!);
+    expect(gor(2)).toEqual([[1, 4], 2]);
+    expect(gor(1)).toEqual([[1], 3]);
+    // Kapanan yerini hemen bırakır, sıradaki görünür
+    leave(id[0]!);
+    expect(gor(1)).toEqual([[1, 4], 2]);
+    leave(id[3]!);
+    expect(gor(1)).toEqual([[1, 3, 4], 1]);
+    vi.runAllTimers();
+    expect(gor(1)).toEqual([[3], 1]);
+    // Dizilen çok olsa da okunan düşmez
+    tut(id[1]!);
+    for (let n = 5; n < 20; n++) push({ tone: 'err', text: `Sorun (K-900, kayıt ${n})` });
+    expect(useToasts.getState().list.some((x) => x.id === id[1])).toBe(true);
+    expect(useToasts.getState().list.length).toBeLessThanOrEqual(8);
   });
 });
 

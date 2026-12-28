@@ -66,6 +66,17 @@ export function kodOf(yazilan: string): string | null {
   return m ? `${m[1]!.toUpperCase()}-${m[2]}` : null;
 }
 
+/**
+ * Yardım'daki aramada yazılan kodlar: metnin neresinde olursa olsun ("K-301 nedir", bildirimin kopyalanan sonu
+ * "(K-900, kayıt 12)"). Yalnız üç rakam yazıldıysa listedeki o numaralı kodlar (K-105 ve U-105); listede yoksa sıradan arama
+ */
+export function aramadakiKodlar(aranan: string): string[] {
+  const kodlar = [...aranan.matchAll(/(?<![\p{L}\p{N}])([pku])[\s-]*(\d{3})(?!\d)/giu)].map((m) => `${m[1]!.toUpperCase()}-${m[2]}`);
+  if (kodlar.length) return [...new Set(kodlar)];
+  const no = /^[\s(]*(\d{3})[\s).]*$/.exec(aranan)?.[1];
+  return no ? (['K', 'U'] as const).map((x) => `${x}-${no}`).filter(uyariKoduMu) : [];
+}
+
 export type UyariAlani = 'baslik' | 'neden' | 'yap' | 'metin';
 
 /** Kodun sözlük anahtarı: `K-301`, `baslik` → `uyariKod.K301.baslik` */

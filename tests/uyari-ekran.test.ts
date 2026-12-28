@@ -10,6 +10,7 @@ import type { ParaUyarisiDTO } from '@shared/types';
 import { ApiError } from '../src/lib/api';
 import { useDil } from '../src/lib/dil';
 import { baglantiSatirlari, hataKaydiMetni, type HataSatiri, satirKodu, surumSatiri } from '../src/lib/hata-kaydi-metin';
+import { useSonUyarilar } from '../src/lib/son-uyarilar';
 import { storeCopyQueue } from '../src/lib/store-copies';
 import { useToasts } from '../src/lib/toastStore';
 import { cevir } from '../shared/dil';
@@ -54,7 +55,45 @@ describe('bildirim ve sayfa hatası', () => {
     expect(yalin).not.toContain('Kopyala');
     expect(metinOf(yalin)).toBe('Adisyon kapalı');
     // Dokunulunca duran sayaç yalnız kodluda; "Geri al" gibi eylemin yanında da Kopyala durur
-    expect(oku('src/lib/toast.tsx')).toContain("onPointerDown={t.kod ? () => hold('touch', true) : undefined}");
+    expect(oku('src/lib/toast.tsx')).toMatch(/onPointerDown=\{\s*t\.kod\s*\?/);
+  });
+
+  it('Kopyala dokunmatikte 44 px; kopyalanamazsa metin aynı yerde kutuda çıkar (düğmeyi çizen her yerde)', async () => {
+    const { ToastItem } = (await load('src/lib/toast.tsx')) as { ToastItem: FC<Record<string, unknown>> };
+    const { ParaUyarisiKutusu } = (await load('src/components/ParaUyarisi.tsx')) as { ParaUyarisiKutusu: FC<Record<string, unknown>> };
+    const { KodSatiri } = (await load('src/components/ui/Kopyala.tsx')) as { KodSatiri: FC<Record<string, unknown>> };
+    const cizimler = [
+      createElement(ToastItem, { t: { id: 1, tone: 'err', text: 'x (K-900)', duration: 1, kod: 'K-900' } }),
+      createElement(KodSatiri, { uyari: { kod: 'K-900' } }),
+      createElement(ParaUyarisiKutusu, { uyari: { id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1, tutar: 25_000, kapali: false, kayit: 9 } }),
+    ];
+    for (const x of cizimler) {
+      const dugme = [...ciz(x).matchAll(/<button[^>]*>(?:(?!<\/button>).)*Kopyala(?:(?!<\/button>).)*<\/button>/gs)].at(-1)?.[0] ?? '';
+      expect(dugme).toMatch(/pointer-coarse:min-h-11|min-h-11|h-11/);
+    }
+    expect(oku('src/components/ui/Kopyala.tsx')).toMatch(/setDurum\(oldu \? 'alindi' : 'kutu'\)/);
+    for (const p of ['src/components/ui/Kopyala.tsx', 'src/lib/toast.tsx', 'src/components/ParaUyarisi.tsx', 'src/pages/order/PaymentModal.tsx'])
+      if (/useKopyala\(/.test(oku(p))) expect(oku(p), p).toMatch(/durum === 'kutu' && <KopyaKutusu/);
+  });
+
+  it('birden çok uyarıda telefonda bir, geniş ekranda iki kart ve kalanın sayısı; gizli kart kurulu durur', async () => {
+    const { Bildirimler } = (await load('src/lib/toast.tsx')) as { Bildirimler: FC<{ list: unknown; sinir: number }> };
+    const cizim = (genis: boolean) => ciz(createElement(Bildirimler, { list: useToasts.getState().list, sinir: genis ? 2 : 1 }));
+    const acik = (m: string) => [...m.matchAll(/<div (hidden="" )?data-tone="err"/g)].filter((x) => !x[1]).length;
+    const hepsi = (m: string) => [...m.matchAll(/data-tone="err"/g)].length;
+    for (const n of [1, 2, 3, 4]) useToasts.getState().push({ tone: 'err', text: `Kasada sorun (K-900, kayıt ${n})` });
+    expect([acik(cizim(true)), hepsi(cizim(true))]).toEqual([2, 4]);
+    expect(metinOf(cizim(true))).toContain('2 uyarı daha');
+    expect([acik(cizim(false)), hepsi(cizim(false))]).toEqual([1, 4]);
+    expect(metinOf(cizim(false))).toContain('3 uyarı daha');
+    dil('en');
+    expect(metinOf(cizim(false))).toContain('3 more warnings');
+  });
+
+  it('müşterinin gördüğü ekranda (çağrı, müşteri ekranı) hiçbir bildirim çizilmez', async () => {
+    const { Toaster } = (await load('src/lib/toast.tsx')) as { Toaster: FC };
+    for (const yol of ['/musteri-ekrani', '/musteri-ekrani/kasa', '/cagri']) expect(ciz(createElement(Toaster), yol)).toBe('');
+    expect(ciz(createElement(Toaster), '/masalar')).toContain('role="alert"');
   });
 
   it('ErrorState kodu ve kayıt numarasını küçük satırda yazar; sunucunun açıkladığı hatada kod yoktur', async () => {
@@ -156,8 +195,25 @@ describe('Yardım: Son uyarılar ve kod araması', () => {
     expect(metinOf(ciz(createElement(KodKarti, { kod: 'K-301' })))).toMatch(/Ödeme cihazda alındı, adisyona yazılamadı/);
     const panel = metinOf(ciz(createElement(KodKarti, { kod: 'P-101' })));
     expect(panel).toMatch(/Asil yönetim paneli/);
+    // Panelin kodu panelde Hata kaydı'nda aranır (panelin Yardım'ı yalnız kodun biçimini anlatır)
+    expect(panel).toMatch(/Ayarlar › Hata kaydı/);
+    expect(panel).not.toMatch(/Yardım/);
     expect(metinOf(ciz(createElement(KodKarti, { kod: 'K-999' })))).not.toBe(panel);
-    expect(oku('src/pages/HelpPage.tsx')).toMatch(/kodOf\(q\)/);
+  });
+  it('Yardım’da önce arama; Son uyarılar altında üç satır ve "Tümünü göster", arama yazılınca yerini sonuca bırakır', async () => {
+    const { default: HelpPage } = (await load('src/pages/HelpPage.tsx')) as { default: FC };
+    const simdi = Date.now();
+    useSonUyarilar.setState({ liste: Array.from({ length: 12 }, (_, i) => ({ kod: 'K-201' as const, at: simdi - i * 120_000, yol: '/masalar', kayit: null, surum: null })) });
+    expect(ciz(createElement(HelpPage), '/yardim')).toMatch(/placeholder="[^"]*uyarı kodu/);
+    const kaynak = oku('src/pages/HelpPage.tsx');
+    expect(kaynak.indexOf('<SearchInput')).toBeGreaterThan(0);
+    expect(kaynak.indexOf('<SearchInput')).toBeLessThan(kaynak.indexOf('<SonUyarilarKarti'));
+    const { SonUyarilarListesi } = (await load('src/components/SonUyarilar.tsx')) as { SonUyarilarListesi: FC<{ liste: unknown[] }> };
+    const satir = (n: number) => [...ciz(createElement(SonUyarilarListesi, { liste: useSonUyarilar.getState().liste.slice(0, n) })).matchAll(/data-kod=/g)].length;
+    expect([satir(12), satir(3), satir(2)]).toEqual([3, 3, 2]);
+    expect(metinOf(ciz(createElement(SonUyarilarListesi, { liste: useSonUyarilar.getState().liste })))).toMatch(/Tümünü göster \(12\)/);
+    expect(metinOf(ciz(createElement(SonUyarilarListesi, { liste: useSonUyarilar.getState().liste.slice(0, 3) })))).not.toMatch(/Tümünü göster/);
+    expect(kaynak).toMatch(/\{!needle && <SonUyarilarKarti/);
   });
 });
 

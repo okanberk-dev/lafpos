@@ -57,7 +57,8 @@ Bu dosyayı \`npm run uyari:belge\` üretir; elle düzenlenmez. Kod listesi \`sh
 
 Bir uyarının sonundaki kod nedenini, yanındaki kayıt numarası o olayı gösterir: "(K-900, kayıt 12)". Kayıt, Yönetim › Hata
 kaydı'ndaki satırdır. \`K\` kasa, \`U\` AsilPOS Uzaktan; \`P\` ile başlayan kodlar Asil yönetim panelinindir ve panelin kendi
-belgesinde anlatılır. Kod Yardım ekranındaki aramaya yazılınca açıklaması çıkar ("k301" de olur).
+belgesinde anlatılır. Kasada Yardım ekranındaki aramaya kod yazılınca açıklaması çıkar ("k301", "301" de olur); AsilPOS
+Uzaktan'da Yardım yoktur, \`U\` kodlarının açıklaması bu belgededir.
 
 - **Düzey:** bilgi ve uyarı kendiliğinden kalkar; hata 20 saniye durur ve Yardım › Son uyarılar'a düşer; dur, para ya da
   kaydın sonucu belirsiz demektir ve kapatılana ya da sonuç belli olana dek ekranda kalır.
