@@ -458,8 +458,13 @@ export const KALAN: Record<string, readonly string[]> = {
     '${day}Panelde bu güne ${known} kayıtlı (HTTP 409). Panelde günün kaydı silinince ${RESEND} ile yeniden gönderin',
     '${day}gövde kabul edilmedi (HTTP ${status}${code ? `, ${clip(code, 48)}` : \'\'}). AsilPOS\'u ve paneli güncelleyip ${RESEND} ile yeniden gönderin',
     '${day ? `${fmtDateShort(day.date)}: ` : \'\'}gün kapandı ama gövde kurulamadı (${clip(reason, 60)}). ${RESEND} ile yeniden deneyin, sürerse destekle görüşün',
-    // "Panel yanıt vermiyor" cümlelerinin ortak sonu: tamamı `sunucu.panel.` ile tanınır (tests/panel-yanit-metni.test.ts)
+    // "Panel yanıt vermiyor" cümleleri ve iki sonu (`${sonu}`: gönderimde bekleyiş, okumada yeniden deneme): bütün hâlleri
+    // `sunucu.panel.` ile tanınır (tests/panel-yanit-metni.test.ts)
     'bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider',
+    'birkaç dakika sonra yeniden deneyin',
+    'HTTP 503${detail}: Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; ${sonu}',
+    'HTTP ${status}${detail}: Asil yönetim paneli şu an yanıt vermiyor; ${sonu}',
+    'Asil yönetim paneli zamanında yanıt vermedi; ${sonu}',
     '${fmtDateShort(date)}: ${sayi > 1 ? `bu günden beri ${sayi} gün sonu` : \'gün sonu\'} kasada bekliyor. Hiçbir kayıt kaybolmadı, kasa kendiliğinden yeniden deniyor. Telefonunuzdan paneli açın: açılmıyorsa destekle görüşün, açılıyorsa ${RESEND} ile yeniden gönderin',
     'gövde',
   ],

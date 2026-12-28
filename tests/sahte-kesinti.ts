@@ -1,6 +1,9 @@
 import { vi } from 'vitest';
 import { type Harness, PINS, startApp } from './harness';
 
+// Beş günlük kesinti dakika dakika yürür: yüklü bilgisayarda 20 saniyeye sığmayabilir
+vi.setConfig({ testTimeout: 90_000 });
+
 /**
  * Kesinti yaşayan Asil yönetim paneli (panel saatlerce ya da günlerce yanıt veremez, sonra döner): sahte `fetch`, sahte saat
  * ve kasanın gerçek zamanlayıcıları (server/jobs.ts `startJobs`). Panelin hâli her an değişir; her istek anıyla ve sonucuyla
@@ -132,6 +135,20 @@ export async function magazaYap() {
   setSyncState(PROFIL_KEY, { uygulanan: p.profil, bekleyen: null, at: 1 });
 }
 
+/**
+ * "sqljs" projesinde drizzle her `all()`'da hazırladığı iki sorgunun birini bırakmaz; demo onları her kaydedişte kapatır.
+ * Günler süren testte de kesit başında kapanır, yoksa veritabanının belleği dolar
+ */
+async function sorgulariBirak() {
+  const { currentDb, exportDatabase } = await import('../demo/sqljs');
+  try {
+    currentDb();
+  } catch {
+    return; // better-sqlite3
+  }
+  exportDatabase();
+}
+
 export const SORU = '/api/panel/pos/baglanti';
 export const GUN_UCU = '/api/pos/gun';
 export const GIRIS_UCU = '/api/panel/pos/stok/giris';
@@ -145,7 +162,8 @@ export async function kesintiKasasi(basla: number, opts: { uzaktan?: boolean; ti
   const panel = new KesintiPaneli();
   const h: Harness = await startApp();
   const { env } = await import('../server/env');
-  Object.assign(env, { lafmaliyetUrl: PANEL, lafmaliyetToken: 'l'.repeat(40), ...(opts.uzaktan === false ? {} : { cloudUrl: UZAKTAN, cloudSecret: 'u'.repeat(40) }) });
+  // Merkez kapalı: adresi ortamda tanımlı bilgisayarda da istekler ve bildirimler aynı sayılır
+  Object.assign(env, { merkezUrl: '', lafmaliyetUrl: PANEL, lafmaliyetToken: 'l'.repeat(40), ...(opts.uzaktan === false ? {} : { cloudUrl: UZAKTAN, cloudSecret: 'u'.repeat(40) }) });
   const gercek = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -247,6 +265,7 @@ export async function kesintiKasasi(basla: number, opts: { uzaktan?: boolean; ti
       tik = o.tamami ? undefined : opts.tik;
       durdur();
       vi.setSystemTime(an);
+      await sorgulariBirak();
       db.delete(schema.outbox).run();
       db.delete(schema.businessDays).run();
       const { eq, or, like } = await import('drizzle-orm');

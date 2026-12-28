@@ -16,8 +16,8 @@ const sirali = () => expect(k.panel.kabul).toEqual([...k.panel.kabul].sort());
 
 beforeAll(async () => {
   k = await kesintiKasasi(t - GUN, { tik: DK });
-});
-afterAll(() => k.kapat());
+}, 60_000);
+afterAll(() => k?.kapat());
 async function basla() {
   t += 40 * GUN;
   await k.kesit(t);

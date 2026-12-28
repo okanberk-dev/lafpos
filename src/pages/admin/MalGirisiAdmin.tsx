@@ -322,7 +322,8 @@ function MalGirisiFormu() {
         flush
         actions={
           bekleyen || yeniRet.length ? (
-            <div className="flex flex-wrap gap-2">
+            // Telefonda alt alta: iki düğme yan yana dar ekranda kartın kenarından taşar
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
               {bekleyen && (
                 <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy && busy !== 'dene'} onClick={() => void simdiDene()}>
                   {t('malGirisi.simdiDene')}
