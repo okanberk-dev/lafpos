@@ -9,7 +9,7 @@ import { isNetworkError } from '../lib/internet';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
-import { flushOutbox, httpErrorText, lafmaliyetConfigured, realDay, yanlisSubeMetni } from './lafmaliyet';
+import { anahtarTanimsiz, flushOutbox, httpErrorText, lafmaliyetConfigured, realDay, yanlisSubeMetni } from './lafmaliyet';
 
 /**
  * Gün sonundan sonra yazarkasa fişinin fotoğrafı (GF1, 1 Aralık 2026; sahibin isteği 30 Kasım 23:00). Gün kapanınca
@@ -121,7 +121,8 @@ export function fotoYaniti(status: number, json: unknown, date: string): FotoSon
     if (code === 'gunluk_sinir') return hata('sinir', FOTO_METIN.gunlukSinir, false);
     return hata('hiz', FOTO_METIN.hiz, true);
   }
-  if (status === 503 && (code === 'not_configured' || code === 'no_storage')) return hata('depo', FOTO_METIN.depo, false);
+  // Panel bu kasayı daha önce tanıdıysa `not_configured` geçicidir (panel yanıt veremiyor): fotoğraf aynı gün yeniden denenir
+  if (status === 503 && (code === 'no_storage' || anahtarTanimsiz(status, json))) return hata('depo', FOTO_METIN.depo, false);
   if (status >= 500) return hata('gecici', FOTO_METIN.gecici, true);
   return hata('reddedildi', `${FOTO_METIN.reddedildi} (${httpErrorText(status, json)})`, false);
 }
@@ -156,7 +157,8 @@ export function durumYaniti(status: number, json: unknown, date: string, gonderi
   const bos: FotoDurumu = { durum: 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: null };
   const code = hataKodu(json);
   if (status === 404 || status === 405) return { ...bos, durum: 'eski_panel', mesaj: FOTO_METIN.eskiPanel };
-  if (status === 503 && (code === 'not_configured' || code === 'no_storage')) return { ...bos, durum: 'kapali' };
+  // Kart yalnız panelde fotoğraf gerçekten kapalıysa gizlenir; panel yanıt veremiyorsa durur ve yeniden sorulur
+  if (status === 503 && (code === 'no_storage' || anahtarTanimsiz(status, json))) return { ...bos, durum: 'kapali' };
   if (status === 200) {
     const p = durumGovdesi.safeParse(json);
     if (!p.success || p.data.date !== date) return { ...bos, mesaj: FOTO_METIN.gecici };
@@ -213,12 +215,11 @@ export async function fotoDurumu(dayId: string, now = Date.now()): Promise<FotoD
     const res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, fotoZamanlama.durumSuresiMs);
     value = durumYaniti(res.status, res.json, day.date, gonderildi);
   } catch (e) {
-    // Durum sorusunun yan etkisi yok: zaman aşımı da "internet yok" sayılır (dış hat kopukken DNS ya da bağlantı 8 sn'de
-    // düşmeyebilir). Gönderimde zaman aşımı "yeniden deneyin" kalır: panel kaydetmiş olabilir
+    // Zaman aşımı panelin yanıt vermemesidir, "internet yok" denmez. Sorunun yan etkisi yok: gönderimin "iki kez
+    // kaydedilmez" sözü burada gerekmez
     const r = fotoAgHatasi(e);
-    const zamanAsimi = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    const yok = zamanAsimi || (!r.ok && r.kod === 'internet_yok');
-    value = { durum: yok ? 'internet_yok' : 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: yok ? FOTO_METIN.internetYok : r.ok ? null : r.mesaj };
+    const yok = !r.ok && r.kod === 'internet_yok';
+    value = { durum: yok ? 'internet_yok' : 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: r.ok ? null : r.mesaj === FOTO_METIN.zamanAsimi ? FOTO_METIN.gecici : r.mesaj };
   }
   durumlar.set(dayId, { at: now, value });
   return value;

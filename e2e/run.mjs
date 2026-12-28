@@ -527,6 +527,77 @@ const malGirisiFaturaUyarisi = state('/yonetim/mal-girisi', 'fatura-uyarisi', as
   }
 });
 
+/** Taklit edilen yanıtlar ekran ölçülürken de sürsün (canlı bağlantı kurulunca sorgular yenilenir); sonraki ekrana geçince bırakılır */
+const gecinceBirak = (page) => page.once('framenavigated', () => void page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+/**
+ * Yönetim › Mal girişi, bekleyen ve panelin reddettiği giriş Son girişler'deyken (docs/03-ENTEGRASYON.md §4.14): nedeni
+ * satırında, "Şimdi dene" ile "Reddedilenleri gördüm" kartın başlığında yan yana (telefonda alt alta). Yanıtlar sayfada taklit
+ * edilir (kasada panel bağlantısı yok)
+ */
+const malGirisiRetli = (name, sonra) =>
+  state('/yonetim/mal-girisi', name, async (page) => {
+    const satir = (anahtar, ek) => ({ anahtar, at: Date.now() - 3600_000, gun: '2026-12-27', kisi: 'Örnek Kişi', tedarikci: 'Örnek Tedarik', not: null, kalemler: [{ ad: 'Süt 1 LT', miktar: 12, birim: 'LT' }], hata: null, sonraki: null, yeniRet: false, ...ek });
+    const bekleyen = satir('ornek-giris-anahtari-1', { durum: 'bekliyor', hata: 'Asil yönetim paneli zamanında yanıt vermedi; bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider' });
+    let red = satir('ornek-giris-anahtari-2', { durum: 'reddedildi', yeniRet: true, hata: 'Giriş günü sayımla kapatılan stok dönemine düşüyor: sayımdan önce gelen mal o sayımda zaten sayıldı, yeniden girmeyin. Mal sayımdan sonra geldiyse Asil yönetim panelinde Stok sayımı › Mal girişi’nden bugünün tarihiyle girin' });
+    await page.route('**/api/bootstrap', async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.integrations = { ...json.integrations, lafmaliyetPush: true, deneme: false };
+      await route.fulfill({ response: res, json });
+    });
+    await page.route('**/api/sync/lafmaliyet/stok/malzemeler', (route) => route.fulfill({ json: MALZEME_ORNEK }));
+    await page.route('**/api/sync/lafmaliyet/stok/girisler', (route) => route.fulfill({ json: { girisler: [bekleyen, red] } }));
+    await page.route('**/api/sync/lafmaliyet/stok/girisler/goruldu', (route) => {
+      const { anahtarlar } = route.request().postDataJSON();
+      if (anahtarlar.join() !== red.anahtar) return route.abort();
+      red = { ...red, yeniRet: false };
+      return route.fulfill({ json: { girisler: [bekleyen, red] } });
+    });
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('button', { name: 'Şimdi dene', exact: true }).waitFor({ timeout: 8000 });
+      const gordum = page.getByRole('button', { name: 'Reddedilenleri gördüm', exact: true });
+      await gordum.waitFor({ timeout: 5000 });
+      await sonra(page, gordum);
+    } finally {
+      gecinceBirak(page);
+    }
+  });
+const malGirisiReddedilen = malGirisiRetli('reddedilen', (page, gordum) => gordum.scrollIntoViewIfNeeded());
+/** "Reddedilenleri gördüm" denince düğme kalkar (Genel bakış'taki uyarı kapanır); giriş ve nedeni listede kalır */
+const malGirisiGoruldu = malGirisiRetli('reddedilen-goruldu', async (page, gordum) => {
+  await gordum.click({ timeout: 5000 });
+  await gordum.waitFor({ state: 'detached', timeout: 5000 });
+  const neden = page.getByText('yeniden girmeyin', { exact: false }).first();
+  await neden.waitFor({ timeout: 5000 });
+  await neden.scrollIntoViewIfNeeded();
+});
+
+/**
+ * Yönetim › Genel bakış, Asil yönetim paneli yanıt veremezken (docs/03-ENTEGRASYON.md §4.2a): bekleyen gün sonları ve mal
+ * girişleri "İnternet" satırında, panelin reddettiği mal girişi "Dikkat"te. Durum yanıtı sayfada taklit edilir
+ */
+const genelBekleyen = state('/yonetim/genel', 'bekleyen', async (page) => {
+  await page.route('**/api/sync/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const pending = { lafmaliyet: 3, mal: 2, malRed: 1, site: 0, cloud: 0, reports: 0, total: 5 };
+    await route.fulfill({ response: res, json: { ...json, internet: { ...json.internet, state: 'var', configured: true, lastOkAt: Date.now(), pending } } });
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByText('Asil paneli 3 gün · mal girişi 2', { exact: true }).first().waitFor({ timeout: 8000 });
+    const red = page.getByText('Asil yönetim panelinin kabul etmediği mal girişi: 1', { exact: true }).first();
+    await red.waitFor({ timeout: 5000 });
+    await red.scrollIntoViewIfNeeded();
+  } finally {
+    gecinceBirak(page);
+  }
+});
+
 const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (page) => {
   await page.route('**/api/admin/kasa-bilgisayari', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: KASA_BILGISAYARI_ORNEK }) : route.abort()));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -1090,6 +1161,7 @@ const ROUTES = {
     ].map(([name, label]) => state('/raporlar', name, (page) => page.getByRole('tab', { name: label, exact: true }).click({ timeout: 5000 }))),
     '/yonetim',
     '/yonetim/genel',
+    genelBekleyen,
     '/yonetim/menu',
     state('/yonetim/menu', 'yeni-urun', async (page) => {
       await page.getByRole('button', { name: 'Yerel ürün', exact: true }).first().click({ timeout: 5000 });
@@ -1152,6 +1224,8 @@ const ROUTES = {
     // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
     '/yonetim/mal-girisi',
     malGirisiFaturaUyarisi,
+    malGirisiReddedilen,
+    malGirisiGoruldu,
     // Stok (KP-16a) yalnız mağaza kasasında: kafe kasasında menüde yok, adresle açılmaz, ana ekrana döner (LANDS). Mağazada
     // liste, okuyucuyla arama ve hareket geçmişi e2e/perakende.mjs'te gezilir
     '/yonetim/stok',

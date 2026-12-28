@@ -4,6 +4,18 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.136.0 (28 Aralık 2026)
+
+- Asil yönetim paneli bir süre yanıt vermeyip geri gelince bekleyen gün sonları, mal girişleri ve stok bildirimleri saatlerce
+  beklemez: çoğu birkaç dakikada, gün sonları gün sırasıyla gider.
+- Gün sonu, kasa açıkken 12 saat boyunca Asil yönetim paneline gidemezse patronun telefonuna gündüz tek bir bildirim gelir; üç
+  günü geçerse bir kez daha. Neyin beklediğini, hiçbir kaydın kaybolmadığını ve ne yapılacağını yazar.
+- Asil yönetim paneli yanıt vermediğinde kasa hemen anahtarın eksik olduğunu söylemez; kayıtların bekleyip kendiliğinden
+  gideceğini yazar. Gün sonu fotoğrafının kartı da kaybolmaz.
+- Genel bakış bekleyen mal girişlerini de sayar, panelin kabul etmediklerini ayrıca gösterir. Mal girişi ekranındaki
+  "Reddedilenleri gördüm" uyarıyı kapatır.
+- "Gönder", seçilen günü başka günler beklese de hemen ve tek başına gönderir.
+
 ## 0.135.1 (28 Aralık 2026)
 
 - Güncelleme ya da kurulum sırasında Windows kasa kısayolunu o an meşgul tutuyorsa kısayol kısa süre yeniden denenir;

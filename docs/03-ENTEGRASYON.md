@@ -835,7 +835,7 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   - `503 {"error":"currency_not_ready","currency":"KES"}` (`Retry-After: 3600`): panel bu para birimini henüz kabul
     etmiyor. Geçicidir: park yok, alarm yok; var olan üstel beklemeyle (2 dk'dan 6 saate) yeniden denenir, `Retry-After`
     beklemeye taban olur (üst sınır aynı). Kayıt `response: { parked: "currency_not_ready" }` ile işaretlenir; sıradaki
-    günler tıkanmaz. İnternet dönüşü (`server/sync/catch-up.ts`) bu kaydın beklemesini kısaltmaz ve onu internet bekleyen
+    günler tıkanmaz. İnternetin ve panelin dönüşü (`server/sync/catch-up.ts`, §4.2a) bu kaydın beklemesini kısaltmaz ve onu internet bekleyen
     kayıt saymaz: kapı panelin ayarıdır, internetle açılmaz. Metin: "Asil yönetim paneli bu şubenin para birimini (KES) henüz kabul etmiyor; gün bekliyor, panel
     hazır olunca kendiliğinden gidecek".
   - `409 {"error":"currency_mismatch","currency","expected"}`: `wrong_branch` gibi: 365 gün park yok, alarm yok, günde
@@ -1297,15 +1297,15 @@ geçiş gününden önceki (ya da geçiş günü seçilmemişken gelen) gün **d
 | --- | --- | --- |
 | 200 | `{ ok, date, lines, matched, unmatched[], counted, switchDay, nextOpening, staff }` | Gönderildi, ancak gövde `ok: true` ve gönderilen `date` ise (değilse adres lafmaliyet değil: yeniden denenir, gün işaretlenmez). `counted`, `switchDay`, `matched`, `unmatched` (en çok 50 ad), `lines`, `nextOpening`, `staff` giden kutusu satırında (`outbox.response`) ve `lafmaliyet.push` durumunda (`lastAnswer`) saklanır; gün `business_days.exportedAt` ile işaretlenir (paket günün son kapanışından sonra hazırlandıysa) |
 | 400 | `{ error: "invalid", field }` | Kalıcı: tekrar denenmez, alan `lastError`'da ("Kendiliğinden yeniden denenmez; AsilPOS'u ve lafmaliyet'i güncelleyip Kasa › Geçmiş günler › Z › Gönder ile yeniden gönderin") |
-| 401 | `{ error: "unauthorized" }` | Yeniden denenir; ipucu: "LAFMALIYET_SYNC_SECRET paneldeki ASILPOS_SYNC_SECRET (eski adıyla LAFPOS_SYNC_SECRET) ile aynı mı, kasa bilgisayarının saati doğru mu (±5 dk)" |
+| 401 | `{ error: "unauthorized" }` | Yeniden denenir (sonraki günler sıra bekler, aşağıda "Gün sırası"); ipucu: "LAFMALIYET_SYNC_SECRET paneldeki ASILPOS_SYNC_SECRET (eski adıyla LAFPOS_SYNC_SECRET) ile aynı mı, kasa bilgisayarının saati doğru mu (±5 dk)" |
 | 409 | `{ error: "wrong_branch", sube, expected }` | Kasanın şubesi (`sube`) lafmaliyet'in bu anahtarla beklediği şube (`expected`, bugün marina) değil; Yönetim › Ayarlar ve yedek › Şube kimliği ya da ladmin'deki şube anahtarı düzeltilir. Park edilmez: günde bir kendiliğinden, kasanın şubesi ya da lafmaliyet anahtarı değişince hemen yeniden denenir (§4c). Şube gönderirken güncel ayardan yazılır |
 | 409 | `{ error: "z_conflict", date, zNo }` | Kalıcı; `lastError` "lafmaliyet'te bu güne Z 127 kayıtlı, gönderilen Z 128. Kendiliğinden yeniden denenmez: lafmaliyet Ayarlar › AsilPOS (kasa)'da günün kaydı silinince Kasa › Geçmiş günler › Z › Gönder ile yeniden gönderin" der |
 | 413 | `{ error: "too_large" }` | Kalıcı (gövde 256 KB'tan büyük) |
 | 422 | (lafmaliyet bugün göndermez) | Kalıcı |
-| 503 | `{ error: "not_configured" }` | Yeniden denenir; "lafmaliyet'te ASILPOS_SYNC_SECRET (eski adıyla LAFPOS_SYNC_SECRET) tanımlı değil". Gövdesi başka olan 503 (bakım, barındırma) geçici hata yazar |
+| 503 | `{ error: "not_configured" }` | Yeniden denenir. Panel bu kasayı daha önce hiç kabul etmediyse "lafmaliyet'te ASILPOS_SYNC_SECRET (eski adıyla LAFPOS_SYNC_SECRET) tanımlı değil"; daha önce kabul ettiyse iki olasılık birlikte: "Asil yönetim paneli şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; …" (§4.2a "Söylenenler"). Gövdesi başka olan 503 (bakım, barındırma), 502 ve 504: "şu an yanıt vermiyor; bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider" |
 | 404, 405 | — | Yeniden denenir; adres yanlış ("adreste lafmaliyet yok") |
 | 3xx | — | İzlenmez, yeniden denenir; adres yönlendiriyor (http, www ya da sonda yol): adres yönlendirmesiz yazılır |
-| 500 | `{ error: "server_error" }` | Yeniden denenir |
+| 500 | `{ error: "server_error" }` | Yeniden denenir; metin öbür 5xx'inki |
 
 - `nextOpening` (23 Kasım 2026): `{ amount, source }` ya da `null`, ertesi günün beklenen açılışı (TL; kasa zinciri
   §4.6). `source: "kasa_raporu"`: lafmaliyet'te bu günün (tarih, şube) Kasa raporu var, `amount` = sayılan − teslim;
@@ -1332,9 +1332,72 @@ geçiş gününden önceki (ya da geçiş günü seçilmemişken gelen) gün **d
   giren gün hata değildir, "N gün sırada" görünür (dakikada 20 gün gider).
 - **"Gönder"** (Kasa › Geçmiş günler › Z, `POST /api/sync/lafmaliyet/gun/:dayId/push`, `kasa.gun` ya da
   `senkron.yonet`): sonuç günün kendi giden kutusu kaydından (`dedupeKey = gun:<tarih>`) okunur; o gün gitmediyse
-  502 `lafmaliyet_push` (aynı turda başka bir günün gitmesi başarı sayılmaz). Kuyrukta önünde bekleyen günler varsa
-  sırası gelene kadar gönderim sürer. Yanıtta `answer` (yukarıdaki alanlar) döner. Hata yeniden denenecekse metin
+  502 `lafmaliyet_push` (başka bir günün gitmesi başarı sayılmaz). Kuyrukta bekleyen öbür günleri ne bekler ne dener;
+  süren bir gönderim varsa yalnız yoldaki isteğin bitmesini bekler. Yanıtta `answer` (yukarıdaki alanlar) döner. Hata yeniden denenecekse metin
   "Giden kutusunda bekliyor, sonra tekrar denenecek" der; kalıcı retteyse demez (ne yapılacağını `lastError` söyler).
+  Panelin yanıt veremediği metinlerde de demez: kaydın bekleyip kendiliğinden gideceği cümlenin içindedir.
+- **Gün sırası (28 Aralık 2026, `sendDue`):** panel açılışı önceki günün sayımıyla karşılaştırır (§4.6), bu yüzden panele hiç
+  gitmemiş günler iş günü sırasıyla gider. Kural üç cümledir:
+  1. **Panel, beklemenin başından beri iyi yanıt vermediyse** turda yalnız bekleyen en eski gün sorulur; o düşerse öbürleri
+     onun sonraki denemesini bekler (panele istek gitmez, `attempts` ve `lastError` değişmez, Genel bakış'ta hata değil
+     "sırada"). Bekleyen gün sayısı kesintideki isteği artırmaz.
+  2. **Panel yanıt verince** günler en eskiden başlayarak aynı turda art arda gider. Gün kuyruğa girdikten sonra gelen ilk iyi
+     yanıttan **yarım saat** sonra (`SIRA_BEKLEME_MS`), panel ayaktayken hâlâ düşen gün geçilir ve bir daha kimseyi tutmaz.
+  3. **Elle gönderilen gün** ("Gönder", "Geçmiş günleri gönder") hemen ve tek başına gider, ne beklerse beklesin. İşaret
+     kaydındır, günün değil: ilk denemesi düşerse o kayıt da sıraya girer.
+  - Yarım saat her günde bir kez sayılır, yeni bir dönüş onu baştan başlatmaz. Bir yayını, yeniden başlayan sunucuyu ve soğuk
+    veritabanını geçirir; panel yalnız eski günde düşüyorsa bugünün gün sonu (ve e-postası) en çok bu kadar gecikir. Bu sürede
+    düşen günün beklemesi de yarım saati geçmez.
+  - Panelin iyi yanıtı hiç görünmüyorsa (bağlantı sorusu da düşüyor) en eski gün altı saat bekledikten sonra, onun düşmesinden
+    15 dakika sonra bir kez daha o, yine düşerse arkadaki bir gün de sorulur (`YOKLAMA_MS`; günde en çok bir). Bu arada panel yanıt verirse yoklama
+    düşer, sıra bozulmaz. Yoklanan gün kabul edilirse eski gün geçilir, kalanlar aynı turda gider (`yokla` izi).
+  - Panel yeniden dönünce (§4.2a) geçilmiş günler de o turda gün sırasında sorulur ama kimseyi tutmaz. Kabul edilen gün,
+    geçilmişlere ve bekleyen düzeltmelere aynı turda bir deneme daha verir (son denemesinin üstünden yarım saat geçmişse).
+  - **Sıraya girmeyenler ve kimseyi tutmayanlar:** kalıcı ret (400, 409 `z_conflict`, 413, 422), `wrong_branch`, para birimi
+    beklemesi, 429 (`Retry-After` panelin kendi cevabıdır), Pavo'nun gün sonunu bekleyen ilk gövde. Panele bir kez gitmiş
+    günün yeni gövdesi (düzeltme, yeniden açılan gün, yeniden sayım) de öyle: kendi kuralları aynen.
+  - **İz kaydın kendisindedir** (gönderilmemiş kaydın `response` alanı): `parked` (`sira` sırasını bekliyor, `gecildi`), `elle`,
+    `denendi` (son deneme), `iyi` (ilk iyi yanıt), `donus` (kaç dönüşte öne alındı). Kasa kapanıp açılınca da durur. Şema
+    değişmez; önceki sürüme dönen kasa bu alanları tanımaz, günleri kendi eski düzeniyle gönderir.
+  - Kesinti yaşamamış kasada istekler, sayıları ve sıraları aynıdır (`tests/panel-normal-gun.test.ts`: değişiklikten önce
+    yazılan döküm). Uzun kesintide istek sayısı önceki sürümünkini geçmez (`tests/panel-gun-sirasi.test.ts`); sık düşüp kalkan
+    panelde dönüşlerin denemesi yüzünden bir gün birkaç kez fazla sorulabilir (gün en çok üç dönüşte öne alınır). Rastgele 200
+    kesintide gün sonu istekleri toplamda yaklaşık %12 azaldı, 37'sinde biraz arttı (arkadaki günün yoklamasından önceki ölçüm).
+
+### 4.2a Panel yanıt veremeyince (28 Aralık 2026)
+
+27 Aralık'ta panelin veritabanı yaklaşık bir gün bağlantı kabul etmedi. Kasa hiçbir kaydı kaybetmedi ama panel açılınca gün
+sonları kendi artan beklemelerinin dolmasını (4 saat 16 dakikaya kadar), mal girişleri ve stok bildirimleri bir saati bekledi.
+
+- **Dönüş yeni istek atmadan anlaşılır** (`server/lib/panel-durumu.ts`): panele giden her imzalı isteğin sonucu izlenir
+  (bağlantı sorusu, menü, stok belgeleri, …). Bir dakikadan uzun süredir düşen bir uç 200 ya da 304 verince panel dönmüştür;
+  kasa açıldıktan sonraki ilk iyi yanıt da dönüştür (kasa kesinti sırasında kapanıp açılmış olabilir). Gün sonu ucunun kendi
+  yanıtı dönüş değildir: günlerin sırasını kendi turu yürütür (§4.2). 400, 409, 413, 422, 429, `currency_not_ready` ve `no_storage` panelin kendi cevabıdır: ne kesinti ne dönüş.
+- **Dönünce** panelin yanıt verememesi yüzünden bekleyen kayıtlar (gün sonu, mal girişi §4.14, stok bildirimleri ve denemenin
+  devri §4l) beklemelerinin dolmasını beklemeden **bir kez** gönderilir: internet dönüşünün yolu (`catch-up.ts` `catchUp`,
+  kapsam `panel`; siteye ve Uzaktan'a istek yok), iki eşitleme arası en az 5 dakika. Bekleyen kayıt yoksa istek de yok.
+  Dönüş bellekte tutulmaz, kaydın sonraki deneme anına yazılır: süren bir gönderimin içinde gelse de unutulmaz.
+  10 dakikalık bağlantı sorusu aynı kalır: kesinti bitince bekleyenler en geç bir sonraki sorunun yanıtıyla gider (az önce bir
+  eşitleme olduysa en çok 5 dakika sonra).
+- **Kendi beklemesi sürenler:** kalıcı ret, `wrong_branch`, para birimi, 429 (`Retry-After`), eski panelin tanımadığı uç (404).
+- **Döngü yok:** dönüş uç uç sayılır. Bağlantı sorusu yanıt alırken teslim ucu düşüyorsa soru hiç düşmemiştir, dönüş yoktur;
+  kayıtlar kendi artan beklemesiyle denenir. Bir düşüp bir kalkan panelde kayıt her kalkışta öne alınmaz: gün ilk üç
+  dönüşte, mal girişi ve stok bildirimi ilk dönüşte; sonrakilerde yalnız panel, kaydın en uzun beklemesi kadar sustuysa (gün
+  sonunda 4 saat 16 dakika, ötekilerde bir saat).
+- **Belge listesinin saatlik beklemesi değişmedi** (§4l, §5): 401, 404, 409 ve 503'ten sonra liste yine saatte bir çekilir.
+- **Söylenenler:** 5xx ve zaman aşımı "Asil yönetim paneli şu an yanıt vermiyor" / "zamanında yanıt vermedi" der ve kaydın
+  kasada durup kendiliğinden gideceğini söyler (gün sonu, mal girişi, stok bildirimleri). Okumalarda (maliyetler, devir, gider
+  kategorileri, malzeme listesi, personel, AsilPOS öncesi günler, stok belgesi listesi) bekleyen kayıt yoktur: "birkaç dakika
+  sonra yeniden deneyin". Menüde "kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak". Bir panel sürümü veritabanı kapalıyken de `503 not_configured` diyordu: kasa bu koda "anahtar
+  tanımlı değil" demeden önce panelin onu daha önce kabul edip etmediğine bakar (`panelKasayiTanidi`: bu süreçte iyi yanıt
+  ya da 200 almış bir gün). Ettiyse iki olasılık tek cümlede: "şu an yanıt veremiyor ya da bu kasanın anahtarı panelden
+  kaldırıldı". Etmediyse metin aynı kalır (kurulum eksik).
+- **Genel bakış** bekleyen mal girişlerini "İnternet" satırının sayısında gösterir (`pendingCounts` `mal`); panelin
+  reddettikleri (`malRed`) kendiliğinden gitmediği için toplama girmez, "Dikkat"te Yönetim › Mal girişi'ne bağlanır (§4.14).
+- **Patronun telefonu:** §4.11 "Uzun süre gidemeyen gün".
+- **Testler:** `tests/panel-kesintisi.test.ts`, `tests/panel-gun-sirasi.test.ts` (sıra ve istek sayıları),
+  `tests/panel-bekleyen-haberi.test.ts`, `tests/panel-yanit-metni.test.ts`
+  (sahte panel `tests/sahte-kesinti.ts`: 503 iki biçimi, 500, 502, 401, zaman aşımı, bağlantı reddi; saat testte ilerletilir).
 
 ### 4.3 Deneme (kurulum) modu: eğitim günleri gitmez
 
@@ -1910,6 +1973,19 @@ bilmiyordu. İkisi de artık denetim kaydına alarm yazar ve patronun telefonuna
   başka nedenle reddedilirse bildirir. Gün lafmaliyet'e ulaşınca (200) o günün anahtarları silinir. Yanıtı beklenirken
   yerine yenisi giren ya da gün yeniden açıldığı için atılan kayıt bildirilmez. Anahtarlar `sync_state`
   `lafmaliyet.alarms`'ta (en yeni 50).
+- **Uzun süre gidemeyen gün** (28 Aralık 2026; `bekleyenGunHaberi`, dakikalık iş; yeni istek yalnız haber varken): gün geçici
+  hatayla ya da sırada **12 saattir** gidemiyorsa patronun telefonuna "Gün sonu Asil yönetim paneline gidemiyor" bildirimi:
+  hangi günden beri kaç gün sonunun beklediği, hiçbir kaydın kaybolmadığı ve ne yapılacağı. Yalnız **10:00 ile 21:00** arasında
+  (İstanbul saati): 22:00'de kapanan günün haberi ertesi sabah 10:00'da gelir, gece kimse uyandırılmaz. Haber
+  **kesintinindir**, günün değil: 12 saat dolunca bir, **3 gün** dolunca bir kez daha ("… 3 gündür …"), sonra hiç; aradan bir gün gitse ya da
+  yeni gün kapansa da yenilenmez. Süre yalnız kasa açıkken ve internet varken işler: kapalı kasa (gece, tatil) hiçbir şey
+  denememiştir. Kapanış hatırlatması gibi kuyruğa
+  girmez (kuyruk gece boşalabilir, bekleyen haber bayatlar): site yanıt vermezse en sık 5 dakikada bir, o anki durumla yeniden
+  denenir. Kesintinin izi (`sync_state` `lafmaliyet.bekleyis`: başlangıcı, işleyen süresi, giden haber) bekleyen gün kalmayınca
+  silinir. Kendi nedeniyle bekleyen gün (`gecildi`, §4.2) ayrı
+  sayılır, yeni bir kesintinin haberini susturmaz. Denetim kaydına alarm yazılmaz: kayıp yoktur, kasa denemeyi sürdürür.
+  Panel bağlantısı, AsilPOS Uzaktan'ı ya da telefon bildirimi olmayan kasada ve internet yokken haber yok. Kalıcı ret, başka
+  şube ve para birimi bekleyen günler buraya girmez (onların kendi haberi ve metni var).
 
 ### 4.12 Gün sonundan sonra yazarkasa fişinin fotoğrafı (GF1, 1 Aralık 2026)
 
@@ -1956,16 +2032,17 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
   `hata`), `istenir`, `var`, `etiket`, `beko`, `kalan`, `gonderildi`, `mesaj`.
 - **Eski panel:** uç yoksa (404) kart düğmesiz bir not gösterir: "Asil yönetim paneli henüz güncel değil; fotoğrafı
   telefondan Asil yönetim panelinden ekleyin". Hata sayılmaz. **İnternet yok:** "İnternet yok; fotoğrafı sonra telefondan
-  ekleyebilirsiniz". Durum sorusunda zaman aşımı da internet yok sayılır (dış hat kopukken DNS ya da bağlantı 8 sn'de
-  düşmeyebilir; sorunun yan etkisi yok); gönderimde zaman aşımı "yeniden deneyin" kalır, çünkü panel kaydetmiş olabilir.
+  ekleyebilirsiniz". Zaman aşımı internet yok sayılmaz: kart durur ve panelin şu an yanıt vermediğini söyler (`hata`);
+  gönderimde "yeniden deneyin (aynı fotoğraf iki kez kaydedilmez)" der, çünkü panel kaydetmiş olabilir.
 - **Panelin kodları** (`fotoYaniti`): 200 yalnız `ok: true` ve gönderilen günle başarı; 409 `mesgul` → `Retry-After` kadar
   (en çok 10 sn) beklenip aynı kimlikle en çok iki kez yeniden denenir, sürerse "birkaç saniye sonra yeniden deneyin";
   409 `gun_yok` → gün sonu panele ulaşmadıysa giden kutusu dürtülür (vakti gelmemiş kayda, ör. Pavo'yu bekleyen ilk
   gövdeye dokunmaz) ve "birkaç dakika sonra"; ulaştıysa "panel bu günü AsilPOS günü saymıyor"; 409 `gun_disi`,
   `rapor_elle`, `rejected` → panelin kuralı; 429 `bolum_dolu` / `gunluk_sinir` → "Bu gün için fotoğraf sınırı doldu",
   `rate_limited` → "10 dakika sonra"; 413 ve 400 → "Fotoğraf çok büyük ya da okunamadı"; 401 anahtar, 403 `wrong_branch`
-  şube metni; 503 `not_configured` / `no_storage` → telefondan ekleyin (durumda kart gizlenir); 500 ve öteki 5xx →
-  "yanıt vermiyor", aynı fotoğraf yeniden denenir. Sonuç kasiyere `{ ok: false, kod, mesaj, yeniden }` olarak döner;
+  şube metni; 503 `no_storage` ve kasayı hiç kabul etmemiş panelin `not_configured`'ı → telefondan ekleyin (durumda kart
+  gizlenir); kasayı daha önce kabul etmiş panelin `not_configured`'ı, 500 ve öteki 5xx → "yanıt vermiyor": kart durur,
+  dakikada bir yeniden sorar, aynı fotoğraf aynı gün yeniden denenir (§4.2a). Sonuç kasiyere `{ ok: false, kod, mesaj, yeniden }` olarak döner;
   `yeniden` ise düğme "Yeniden dene" olur.
 - **Sürüm uyumu:** yeni kasa ile eski panel 404'ü sade notla karşılar; eski kasa yeni panele hiç istek atmaz. Geri alma:
   kod geri alınır (göç yok); panele gitmiş fotoğraflar panelde kalır.
@@ -2075,8 +2152,8 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
   **Tutar yok.** Kalemler kasada saklanan listeyle denetlenir (422). `gun`: açık gün bugünün ya da dünün iş günüyse onun
   tarihi, değilse şu anın iş günü (05:00 kuralı). Şube girişin yapıldığı anınkidir, kayıtta durur.
 - **Kuyruk ve tekrar:** giriş önce giden kutusuna (`outbox`, hedef `lafmaliyet-stok`) yazılır, sonra hemen gönderilir.
-  Ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk) kendiliğinden yeniden denenir (dakikalık iş ve internet
-  dönüşü); 429 `Retry-After` kadar; 401, 404, 409 `wrong_branch` ve 503 `not_configured` saatte bir. 400 ve 413
+  Ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk) kendiliğinden yeniden denenir (dakikalık iş, internetin ve
+  panelin dönüşü, §4.2a); 429 `Retry-After` kadar; 401, 404, 409 `wrong_branch` ve 503 `not_configured` saatte bir. 400 ve 413
   kalıcıdır (ekranda "Gönderilemedi" ve nedeni; `gun` reddi: girişi panelden yapın; `donem` reddi (panel, mühürlü stok
   dönemi): giriş günü sayımla kapatılmış dönemde, sayımdan önce gelen mal sayımda zaten var, yeniden girilmez; mal
   sayımdan sonra geldiyse panelde bugünün tarihiyle girilir, kasa tarih seçtirmediği için; `malzeme`/`kalemler…` ve
@@ -2084,6 +2161,12 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
   panel tekrarı her denetimden önce yanıtlar (`tekrar: true`), yanıtı yolda kalan giriş ikinci kez yazılmaz. Anahtarı
   arayüz form açılınca üretir (`crypto.getRandomValues`; yerel ağdaki http sayfasında da çalışır): aynı formun ikinci
   basışı kasada da yeni kayıt açmaz. "Şimdi dene" bekleyenleri hemen gönderir.
+- **Reddedilen giriş görülene kadar uyarır:** kalıcı ret kayda `response: { reddedildi: true, uyar: true }` yazar. Genel bakış ›
+  "Dikkat" bunları sayar (`malRed`): kendiliğinden gitmeyeceğini ve nedenin yerini (Mal girişi › Son girişler) söyler; "yeniden
+  girin" demez, çünkü bazı retlerde (`donem`) mal zaten sayılmıştır. Son girişler son 20 kayda ek olarak sayılan her reddi
+  gösterir (`yeniRet`). "Reddedilenleri gördüm" (`POST /api/sync/lafmaliyet/stok/girisler/goruldu`, `{ anahtarlar }`, yalnız
+  `stok.yonet`) yalnız ekrandaki girişleri kapatır: o arada gelen ret uyarmayı sürdürür, giriş ve nedeni listede kalır. Kimse
+  basmazsa uyarı 14 gün sonra kendiliğinden kalkar. Önceki sürümün reddi (`uyar` yok) uyarmaz.
 - **Eski sürüm uyumu:** gün sonu ve site gönderenleri kayıtları hedefe göre seçer; eski sürüm (GERİ1 dönüşü) bu hedefi
   okumaz, kayıt dokunulmadan bekler. Göç yok. Eski panel bu uçları bilmez: liste 404, giriş saatte bir yeniden denenir.
   `v`'yi bilmeyen panel onu okumaz: liste bugünkü gibi, uyarı yok. Eski kasa saklanan `faturaKalemleri`'ni okumaz, ilk
@@ -2094,7 +2177,8 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
 - **Kişisel veri ve günlük:** panele kişi olarak yalnız girenin görünen adı gider. Sunucu günlüğüne yalnız gün, kalem
   sayısı ve sonuç; denetim kaydına kişi, gün ve kalem sayısı (`stok.giris`). Gönderilmiş girişler 60 gün listede kalır.
 - **Testler:** `tests/stok-girisi.test.ts` (sahte panel: imza, gövdenin alanları ve tutarsızlığı, aynı anahtar, ağ
-  kesikken kuyruk ve tekrar, kalıcı ret, yetki, gün sonu kutusundan ayrılık, kurulum modu); `tests/stok-girisi-fatura-uyarisi.test.ts`
+  kesikken kuyruk ve tekrar, kalıcı ret, yetki, gün sonu kutusundan ayrılık, kurulum modu); `tests/panel-kesintisi.test.ts`
+  (bekleyen ve reddedilen sayısı, "Reddedilenleri gördüm"); `tests/stok-girisi-fatura-uyarisi.test.ts`
   (seviye ve imza, girişin günü, bozuk alan, panel kapalıyken, yetki, girişin değişmediği, önceki sürüm); tarayıcıda `e2e/run.mjs`
   taraması ve `e2e/dil.mjs` (sahte kafe paneli: iki dil, günün değişmesi, ekranın yeniden açılması).
 
@@ -2632,8 +2716,9 @@ If-None-Match: "41.1796436000"
 | 401 | Son menüyle sürer; sonraki soruda yeniden | "kasanın anahtarını kabul etmedi … panel anahtarını ve kasa bilgisayarının saatini denetleyin" |
 | 409 `wrong_branch` | Uygulamaz | "bu kasayı başka şubenin kasası olarak tanıyor (kasa: …, panel: …)" |
 | 429 | `Retry-After` kadar (yoksa 60 sn) menü ucuna gitmez | "çok sık soruldu; menü N saniye sonra yeniden istenecek" |
-| 503 | Son menüyle sürer | "bu şubenin kasa anahtarı tanımlı değil" |
-| 500 ve ötekiler, ağ hatası | Son menüyle sürer; sonraki soruda yeniden | "menüyü veremedi (HTTP …)" / "ulaşılamadı" |
+| 503 `not_configured` | Son menüyle sürer | Kasa hiç kabul edilmediyse "bu şubenin kasa anahtarı tanımlı değil"; daha önce kabul edildiyse "şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; kasa son menüyle sürüyor, …" (§4.2a) |
+| 5xx, zaman aşımı | Son menüyle sürer; sonraki soruda yeniden | "şu an yanıt vermiyor (HTTP …); kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak" (zaman aşımında kod yok) |
+| ötekiler, ağ hatası | Son menüyle sürer; sonraki soruda yeniden | "menüyü veremedi (HTTP …)" / "ulaşılamadı" |
 | 404 (uç yok) | **Kip aynı kalır**, hata sayılmaz; bir saat yeniden denenmez | Sakin not: "menü göndermiyor … kasa son menüyle sürüyor" |
 
 Hiçbiri satışı durdurmaz: hiçbir satış yolu eşitlemeyi beklemez, hata yalnız kayda ve karta düşer.
@@ -4199,8 +4284,8 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 
 | Kod | HTTP | Anlamı | Kasa ne yapar |
 | --- | --- | --- | --- |
-| `not_configured` | 503 | panelde kasa anahtarı tanımlı değil | saatte bir yeniden dener |
-| `unauthorized` | 401 | imza tutmadı ya da anahtar hiçbir şubenin değil | saatte bir yeniden dener |
+| `not_configured` | 503 | panelde kasa anahtarı tanımlı değil | saatte bir yeniden dener; kuyruktaki bildirimler panel dönünce hemen (§4.2a) |
+| `unauthorized` | 401 | imza tutmadı ya da anahtar hiçbir şubenin değil | saatte bir yeniden dener; kuyruktaki bildirimler panel dönünce hemen (§4.2a) |
 | `wrong_branch` | 409 `{ sube, expected }` | sorgudaki ya da gövdedeki şube anahtarınki değil | saatte bir; şube ya da anahtar değişince hemen |
 | `perakende_degil` | 409 | şube perakende değil ya da `stok` kapalı | saatte bir; bağlantı yanıtında `stok` yeniden gelince hemen |
 | `belge_yok` | 404 | belge bu şubede yok | kaydı düşürür |
@@ -4414,7 +4499,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   `ozet`, `olaylar`. Özette `dedupeKey` `stok-ozet` (bekleyen tek özet), durumda belge başına bir. Olaylar kaydı gövdeyi
   değil olayları saklar; `gonderim` her denemede yazılır (bugünkü mal girişi kaydı gövdeyi saklar, bu kayıt saklamaz). Tekrar kuralları §4.14'ün
   aynısı: ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk), 429 `Retry-After` kadar; 401, gövdesiz 404, 409
-  `wrong_branch` ve `perakende_degil`, 503 saatte bir; 400 ve 413 kalıcı (denetim kaydı); `belge_yok`, `belge_degisti`,
+  `wrong_branch` ve `perakende_degil`, 503 saatte bir (panel dönünce 401 ve 5xx bekleyenler hemen, §4.2a); 400 ve 413 kalıcı (denetim kaydı); `belge_yok`, `belge_degisti`,
   `baska_kasa` ve `belge_kapali` kaydı düşürür (nedeni `response`'ta). Önceki sürüme dönen kasa (§4g) bu hedefi okumaz,
   kayıt bekler; profil seviyesi mağaza kasasını zaten öyle bir sürüme indirmez.
 - **Kişisel veri ve günlük:** panele kişi olarak yalnız onaylayanın (panelden gelir) ve okutanın (KP-55) görünen adı geçer.
@@ -4564,7 +4649,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
-| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
+| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi. Panel yanıt veremediyse dönüşünde bekleyenler bir kez hemen (iki dönüş arası en az 5 dk; dönüş var olan isteklerin yanıtından anlaşılır, §4.2a); kesintide turda yalnız en eski gün sorulur, bekleyen gün sayısı isteği artırmaz (§4.2) | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle. Siteye bağlı olmayan ürünler aynı istekte (`v=2`, §4.1) | yok |
 | lafmaliyet malzeme listesi (§4.14) | yalnız Yönetim › Mal girişi açılınca (tembel), en sık 5 dakikada bir; "Listeyi yenile" en sık 15 saniyede bir; fatura kalemi uyarısı aynı istekte (`v=2`); kendiliğinden hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |

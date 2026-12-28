@@ -296,6 +296,23 @@ describe('Panele geçişi dene (kuru çalıştırma)', () => {
     expect(dokum()).toBe(porsiyonlu);
   });
 
+  it('panel yanıt vermezse (zaman aşımı, 500, tanıdığı kasaya 503) düğme bunu söyler, hiçbir şey değişmez', async () => {
+    await karmaKasa();
+    const once = dokum();
+    const dene = async () => (await h.call<{ code: string; error: string }>('patron', 'POST', '/sync/panel-menu/gecis/dene')).json;
+    panel.sustu = true;
+    expect(await dene()).toMatchObject({ code: 'panel_yanit', error: 'Asil yönetim paneli şu an yanıt vermiyor; hiçbir şey değişmedi, birkaç dakika sonra yeniden deneyin' });
+    Object.assign(panel, { sustu: 'devam', sayfa: 2 });
+    expect(await dene()).toMatchObject({ code: 'panel_yanit', error: 'Asil yönetim paneli şu an yanıt vermiyor; hiçbir şey değişmedi, birkaç dakika sonra yeniden deneyin' });
+    Object.assign(panel, { sustu: false, sayfa: 2000 });
+    for (const [status, error] of [[500, 'server_error'], [503, 'not_configured']] as const) {
+      panel.zorla = { status, body: { error } };
+      expect(await dene()).toMatchObject({ code: 'panel_yanit', error: `Asil yönetim paneli şu an yanıt vermiyor (HTTP ${status}); hiçbir şey değişmedi, birkaç dakika sonra yeniden deneyin` });
+    }
+    panel.zorla = null;
+    expect(dokum()).toBe(once);
+  });
+
   it('engelleyenleri gösterir: fiyat ve KDV farkı, panelde olmayan satıştaki ürün, aynı site kalemi iki kalemde; ad farkı uyarı', async () => {
     await karmaKasa();
     const [latte, espresso, cay, dorduncu] = ['Latte', 'Espresso', 'Çay', 'San Sebastian'].map((n) => temizKalemler.find((k) => k.name === n)!);

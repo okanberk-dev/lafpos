@@ -47,6 +47,13 @@ export function signedHeaders(secret: string, method: string, url: URL, body: st
   };
 }
 
+/** İsteğin sonucu; `status` null: yanıt gelmedi */
+export type IstekIzleyici = (secret: string, url: URL, status: number | null, json: unknown) => void;
+const izleyiciler = new Set<IstekIzleyici>();
+/** Her imzalı isteğin sonucunu izler (server/lib/panel-durumu.ts: Asil yönetim paneli yanıt veriyor mu) */
+export const istekleriIzle = (fn: IstekIzleyici) => void izleyiciler.add(fn);
+const haberVer: IstekIzleyici = (...a) => izleyiciler.forEach((fn) => fn(...a));
+
 /**
  * İmzalı istek; zaman aşımı 8 sn (lafmaliyet'in site bağlantısıyla aynı). `headers`: yanıtın başlıkları (koşullu
  * isteğin `ETag`'i, hız sınırının `Retry-After`'ı); gövdeyi okumayan çağıranlar için isteğe bağlı. `agHatasiniYazma`:
@@ -72,6 +79,7 @@ export async function signedFetch(
   } catch (e) {
     // İnternet durumu (server/lib/internet.ts): yanıt hiç gelmediyse "yok"
     if (isNetworkError(e) && !opts.agHatasiniYazma) noteUnreachable(e);
+    haberVer(secret, url, null, null);
     throw e;
   }
   noteReachable();
@@ -86,6 +94,7 @@ export async function signedFetch(
     } catch {
       where = '';
     }
+    haberVer(secret, url, res.status, null);
     throw new Error(`Adres yönlendiriyor (HTTP ${res.status}${where}): Yönetim › Bağlantı bilgileri'nde adresi yönlendirmesiz, https:// ile ve sonunda yol olmadan yazın`);
   }
   let json: unknown = null;
@@ -94,5 +103,6 @@ export async function signedFetch(
   } catch {
     json = null;
   }
+  haberVer(secret, url, res.status, json);
   return { status: res.status, json, headers: res.headers };
 }
