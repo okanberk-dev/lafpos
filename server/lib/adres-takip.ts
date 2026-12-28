@@ -6,7 +6,7 @@ import { gercekAglar, networkInfo } from './network';
 import { getSyncState, setSyncState } from './settings';
 
 /**
- * Kasa bilgisayarının ağ adresi değişti mi (docs/05-KASA-BILGISAYARI.md §3). Modem bilgisayara yeni IP verince açık
+ * Kasa bilgisayarının ağ adresi değişti mi (docs/05-KASA-BILGISAYARI.md §5). Modem bilgisayara yeni IP verince açık
  * tabletler eski adrese sormayı sürdürür, kapanıp açılan sayfa hiç yüklenmez; tabletlerin yapabileceği bir şey yoktur,
  * değişikliği yalnız kasa bilir.
  *
