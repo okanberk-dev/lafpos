@@ -40,7 +40,7 @@ export function kodunYerleri(): Map<string, string[]> {
 
 const HATA_KAYDI = { evet: 'evet', dusebilir: 'yazılamayabilir', hayir: 'hayır' } as const;
 const DUZEY = { bilgi: 'bilgi', uyari: 'uyarı', hata: 'hata', dur: 'dur' } as const;
-const hucre = (m: string) => m.replace(/\|/g, '\\|');
+const hucre = (m: string) => m.replace(/[\\|]/g, '\\$&');
 
 export function uyariBelgesi(): string {
   const yerler = kodunYerleri();

@@ -789,8 +789,10 @@ export interface ParaUyarisiDTO {
   no: number | null;
   kod: ParaUyariKodu;
   at: number;
-  /** K-302: ödemesi olmayan tutar */
+  /** K-301: cihazın fişindeki tutar; K-302: ödemesi olmayan tutar */
   tutar: number | null;
+  /** Adisyon artık açık değil (kapandı ya da iptal edildi): müşteri iki kez ödemiş olabilir */
+  kapali: boolean;
   /** Hata kaydının satırı */
   kayit: number | null;
 }

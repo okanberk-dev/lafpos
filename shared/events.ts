@@ -86,6 +86,9 @@ export interface LiveEvent {
   kod?: string;
   no?: number;
   kayit?: number;
+  /** okc.error (K-301): cihazın fişindeki tutar ve adisyonun artık açık olmadığı (ParaUyarisiDTO ile aynı) */
+  tutar?: number;
+  kapali?: boolean;
 }
 
 /**

@@ -62,6 +62,8 @@ function manualOf(t: Tx | DB, o: OrderRow, userId: string, names: Map<string, st
     .where(eq(schema.fiscalReceipts.orderId, o.id))
     .all();
   if (fiscal.some((f) => FISCAL_PENDING.has(f.status))) return { code: 'okc', reason: 'Sepeti yazarkasada bekliyor; cihazda ödeyin ya da sepeti iptal edin' };
+  // Parası cihazda alınmış (K-301): "kalanını kasadan alın" ikinci kez aldırırdı
+  if (alinmisOdemeVar(t, o.id) || elleToplami(t, o.id) > 0) return { code: 'okc', reason: 'Ödemesi yazarkasada alındı, adisyona yazılmadı; tutarı “Başka yoldan aldım” ile işleyin ya da fişi cihazdan iptal edin' };
   if (fiscal.some(fiscalCut)) return { code: 'okc', reason: 'Yazarkasadan mali fişi kesildi; kalanını kasadan alın ya da fişi cihazdan iptal edin' };
   if (orderPayments(t, o.id).some((p) => !p.refundedAt)) return { code: 'paid', reason: 'Ödemesinin bir kısmı alındı; kalanını tahsil edin ya da alınan ödemeyi iptal edin' };
   const room = t.select({ id: schema.roomSessions.id }).from(schema.roomSessions).where(and(eq(schema.roomSessions.orderId, o.id), isNull(schema.roomSessions.endedAt))).get();
