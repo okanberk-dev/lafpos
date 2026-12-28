@@ -700,10 +700,10 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
   if (result.status === 'paid') {
     // Aynı "ödendi" ikinci kez: işlenmiş (ya da işlenip hataya düşmüş) sonuç tekrarlanmaz. Fişi iptal edilmiş
     // sepete gelen "ödendi" de eski sonucun tekrarıdır (bir sepet bir kez ödenir)
-    if (r.status === 'tamamlandi' || hasDocument(r) || r.status === 'fis_iptal') return;
+    if (r.status === 'tamamlandi' || hasDocument(r) || r.status === 'fis_iptal') return bellektenKaldir(r);
     if (r.status === 'iptal' || r.status === 'silindi') {
       // Bu sepet için geç gelen "ödendi" zaten bildirildi
-      if (stored?.status === 'paid') return;
+      if (stored?.status === 'paid') return bellektenKaldir(r);
       // İptal sayılan sepete geç gelen "ödendi": adisyon kendiliğinden yeniden kapanmaz, yönetici bakar. Sonuç (Z ve
       // fiş no) sepette saklanır: tekrarı yeni alarm vermez, sonradan gelen fiş iptali belgenin kesildiğini bilir
       try {
@@ -773,11 +773,11 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
   }
 
   if (result.status === 'voided') {
-    if (r.status === 'fis_iptal') return;
-    // Belge kesilmişti: tamamlanan, cihazda kapanıp AsilPOS'a tam işlenemeyen (hata) ya da iptal sayıldıktan sonra
-    // "ödendi" bildirimi gelen sepet. AsilPOS'a işlenmiş ödemesi olan sepet her durumda belgelidir: fiş iptali o
+    if (r.status === 'fis_iptal') return bellektenKaldir(r);
+    // Belge kesilmişti: tamamlanan, cihazda kapanıp AsilPOS'a tam işlenemeyen (hata), iptal sayıldıktan sonra "ödendi"
+    // bildirimi gelen ya da "ödendi"si veritabanına yazılamayıp bellekte bekleyen sepet. AsilPOS'a işlenmiş ödemesi olan sepet her durumda belgelidir: fiş iptali o
     // ödemeleri geri alır (eski kayıtta belgeli hata sepeti "silindi" olmuş olabilir; inceleme, 27 Eki 2026)
-    const documented = r.status === 'tamamlandi' || hasDocument(r) || r.paymentIds.length > 0 || stored?.status === 'paid';
+    const documented = r.status === 'tamamlandi' || hasDocument(r) || r.paymentIds.length > 0 || stored?.status === 'paid' || bellekteMi(r.id);
     const pending = PENDING.includes(r.status as (typeof PENDING)[number]) || (r.status === 'hata' && !stored);
     // Fiş kesilmemiş, zaten kapanmış sepete aynı iptal ikinci kez geldi: işlem ve kayıt tekrarlanmaz
     if (!documented && !pending && stored?.status === 'voided') return;
@@ -858,6 +858,8 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
         });
       });
     }
+    // Bellekte bekleyen "ödendi" yeniden işlenmez: para cihazda geri verildi
+    bellektenSil(r.id);
     fx.emit({ topic: 'okc', kind: 'okc.void', orderId: r.orderId, message: 'Yazarkasada fiş iptal edildi' });
     fx.flush();
     return;
@@ -1016,6 +1018,14 @@ function bellekteBeklet(r: ReceiptRow, result: FiscalResult, yazma: unknown, now
   zaman.unref?.();
   const fx = new Effects();
   uyariOlayi(fx, r, 'K-301', kodluMetin('tr', 'K-301', { kayit }), { kayit });
+  fx.flush();
+}
+
+/** Fişin sonucu veritabanında belli: bellekteki uyarı (varsa) kalkar, ekranlar listeyi yeniler */
+function bellektenKaldir(r: Pick<ReceiptRow, 'id' | 'orderId'>) {
+  if (!bellektenSil(r.id)) return;
+  const fx = new Effects();
+  fx.emit({ topic: 'okc', kind: 'okc.uyari_kapandi', orderId: r.orderId });
   fx.flush();
 }
 

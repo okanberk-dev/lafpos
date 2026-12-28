@@ -12,6 +12,7 @@ import { type Harness, PINS, startApp } from './harness';
 let h: Harness;
 let db: typeof import('../server/db/client');
 let servis: typeof import('../server/okc/service');
+let para: typeof import('../server/okc/para-uyarisi');
 let bus: (typeof import('../server/lib/events'))['bus'];
 const olaylar: Omit<LiveEvent, 'seq' | 'at'>[] = [];
 
@@ -22,6 +23,7 @@ beforeAll(async () => {
   h = await startApp();
   db = await import('../server/db/client');
   servis = await import('../server/okc/service');
+  para = await import('../server/okc/para-uyarisi');
   ({ bus } = await import('../server/lib/events'));
   bus.on('event', (e: LiveEvent) => void olaylar.push(e));
   await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
@@ -308,6 +310,54 @@ describe('Kayıt dosyasına yazılamıyorken', () => {
     expect((await anladim(f.id)).status).toBe(200);
     expect(await uyarisi(f.id)).toBeUndefined();
     expect((await fis(o.id, f.id)).uyari).toMatchObject({ kod: 'K-301', acik: false });
+  });
+
+  // Parası bellekte bekleyen fiş cihazda iptal edildi: para müşteriye döndü. Uyarı bellekte kalsaydı yarım dakikada bir
+  // yeniden işlenir, adisyon olmayan bir para için kilitlenirdi
+  it.each([
+    ['bekleyen sepet', async () => { const o = await adisyon(); return { o, f: await gonder(o.id) }; }],
+    ['iptal sayılan sepet', () => gecOdendi()],
+  ] as const)('%s: cihazda fişi iptal edilince uyarı bellekten de kalkar, geri dönmez, ödeme alınır', async (_ad, kur) => {
+    const { o, f } = await kur();
+    await bozuk({ payments: 'insert', fiscal_receipts: 'update' }, () => odendi(f));
+    expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
+    olaylar.length = 0;
+    servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz');
+    expect(await uyarisi(f.id)).toBeUndefined();
+    // Ekranlar listeyi bu olayla yeniler
+    expect(olaylar.filter((e) => e.topic === 'okc' && e.orderId === o.id)).not.toHaveLength(0);
+    // Zamanlayıcının ve "Anladım"ın yeniden işlemesi yanlış K-301 yazmaz
+    para.bellegiYazdir();
+    expect((await anladim(f.id)).status).toBe(200);
+    expect(await fis(o.id, f.id)).toMatchObject({ status: 'fis_iptal', uyari: null });
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
+    // Fiş kesilmişti: kayıt "fiş kesilmemişti" demez
+    const satir = db.db.all<{ message: string }>(sql`select message from audit_log where order_id = ${o.id} and action in ('okc.void', 'okc.cancelled')`).map((x) => x.message).join('\n');
+    expect(satir).toMatch(/fişi .*iptal edildi/);
+    expect(satir).not.toMatch(/kesilmemişti|vazgeçilen/);
+    expect((await ode(o.id, o.total)).status).toBe(200);
+  });
+
+  it('fişin sonucu bu arada başka yoldan yazıldıysa bellekteki uyarı kalkar; "Anladım" 409 demez', async () => {
+    const { o, f } = await gecOdendi();
+    await bozuk({ fiscal_receipts: 'update' }, () => odendi(f));
+    kos(`update fiscal_receipts set status = 'fis_iptal' where id = '${f.id}'`);
+    expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
+    expect((await anladim(f.id)).status).toBe(200);
+    expect(await uyarisi(f.id)).toBeUndefined();
+    expect((await ode(o.id, o.total)).status).toBe(200);
+  });
+
+  it('fiş iptali de yazılamıyorsa uyarı ve kilit durur (kişi bakar)', async () => {
+    const { o, f } = await gecOdendi();
+    await bozuk({ fiscal_receipts: 'update' }, async () => {
+      odendi(f);
+      expect(() => servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz')).toThrow();
+      expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301' });
+      expect(await ode(o.id, o.total)).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
+    });
+    servis.applyResult(f.id, { status: 'voided', payments: [], zNo: 7, receiptNo: 41 }, 'cihaz');
+    expect(await uyarisi(f.id)).toBeUndefined();
   });
 });
 
