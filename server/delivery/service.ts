@@ -28,6 +28,7 @@ import { loadSaleProduct } from '../services/menu';
 import * as orders from '../services/orders';
 import { assertCanSell } from '../sync/merkez';
 import { sampleOrder } from './simulator';
+import { RECONCILE_WINDOW_MS, refusedStage } from './stage';
 
 /**
  * Paket platformları (shared/platforms.ts, docs/PAKET-PLATFORMLARI.md). Gelen sipariş `platform_orders`'ta onay
@@ -345,13 +346,14 @@ export function soldOutOptionsOf(t: Tx | DB, payload: PlatformOrderPayload): str
 }
 
 function toDTO(t: Tx | DB, row: PlatformRow, now: number): PlatformOrderDTO {
-  const order = row.orderId ? t.select({ no: schema.orders.no }).from(schema.orders).where(eq(schema.orders.id, row.orderId)).get() : null;
+  const order = row.orderId ? t.select({ no: schema.orders.no, status: schema.orders.status, deliveryStatus: schema.orders.deliveryStatus }).from(schema.orders).where(eq(schema.orders.id, row.orderId)).get() : null;
   const by = row.decidedBy ? t.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, row.decidedBy)).get() : null;
   // Platform kabul etmiş ama adisyon açılamamışsa süre dolmaz: sipariş platformda yaşıyor
   const announced = row.status === 'bekliyor' && row.notifiedStatus === 'picked';
   const expired = row.status === 'bekliyor' && !announced && row.expiresAt != null && row.expiresAt <= now;
   const pending = row.status === 'bekliyor' && !expired;
   const issues = pending ? lineIssues(t, row.payload) : { unmatched: [], soldOut: [] };
+  const stage = refusedStage(row, order, now);
   return {
     id: row.id,
     platform: row.platform,
@@ -368,10 +370,15 @@ function toDTO(t: Tx | DB, row: PlatformRow, now: number): PlatformOrderDTO {
     lastError: row.lastError,
     announced,
     cancelPending: row.status === 'kabul' && row.cancelPendingAt != null,
+    ...(stage ? { stage } : {}),
   };
 }
 
-/** Onay bekleyenler ve son 12 saatte karar verilenler */
+/**
+ * Onay bekleyenler ve son 12 saatte karar verilenler (en yeni 100); platformun bir aşamasını reddettiği sipariş daha eski
+ * de olsa (ileri tarihli sipariş günler önce gelir; yoğun günde ardından 100'den çok sipariş gelir) yeniden denenebildiği
+ * sürece
+ */
 export function listPlatformOrders(t: Tx | DB, now = Date.now()): PlatformOrderDTO[] {
   const rows = t
     .select()
@@ -380,7 +387,16 @@ export function listPlatformOrders(t: Tx | DB, now = Date.now()): PlatformOrderD
     .orderBy(desc(schema.platformOrders.receivedAt))
     .limit(100)
     .all();
-  return rows.map((r) => toDTO(t, r, now));
+  const listed = new Set(rows.map((r) => r.id));
+  const refused = t
+    .select()
+    .from(schema.platformOrders)
+    .where(and(eq(schema.platformOrders.status, 'kabul'), isNotNull(schema.platformOrders.notifyParkedAt), gte(schema.platformOrders.decidedAt, now - RECONCILE_WINDOW_MS)))
+    .all()
+    .filter((r) => !listed.has(r.id))
+    .map((r) => toDTO(t, r, now))
+    .filter((o) => o.stage);
+  return [...rows.map((r) => toDTO(t, r, now)), ...refused].sort((a, b) => b.receivedAt - a.receivedAt);
 }
 
 /** Platformda (tablette) kabul edilmiş siparişin kasaya alınabileceği en uzun süre: sipariş ya da teslim saatinden */

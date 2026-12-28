@@ -156,6 +156,7 @@ const ACTION_LABEL: Record<string, string> = {
   'platform.accept': 'Platform kabulü',
   'platform.auto_accept': 'Otomatik kabul',
   'platform.auto_skip': 'Otomatik kabul edilmedi',
+  'platform.notify_retry': 'Reddedilen aşama yeniden denendi',
   'platform.poll_failed': 'Platform yoklanamadı',
   'platform.poll_recovered': 'Platform bağlantısı düzeldi',
   'platform.product_map': 'Ürün eşleme',

@@ -220,4 +220,34 @@ export interface PlatformOrderDTO {
   announced?: boolean;
   /** Platform iptal etti, adisyonda kasada alınmış ödeme var: ödeme geri alınınca kendiliğinden kapanır */
   cancelPending?: boolean;
+  /**
+   * Platformun kalıcı reddettiği aşama: kendiliğinden gitmez, kasadan "Yeniden dene" ile gider. `auto`: denendi, platforma
+   * ulaşılamadı; kasa kendiliğinden sürdürüyor. Yalnız bekletilen siparişte gelir (eski sunucu hiç göndermez)
+   */
+  stage?: { step: PlatformStage; auto: boolean };
+}
+
+/** Kasadan platforma bildirilen teslim aşamaları, platformun istediği sırayla */
+export type PlatformStage = 'hazir' | 'yolda' | 'teslim';
+
+/**
+ * "Yeniden dene"nin yanıtı (`POST /platforms/orders/:id/stage-retry`; docs/PAKET-PLATFORMLARI.md "Reddedilen aşamayı
+ * yeniden deneme"): basan kişiye olanı söyler.
+ * - `accepted`: platform kabul etti (`accepted`: hangi aşamalar)
+ * - `refused`: platform `step`i yine reddetti (`reason`); aşama bekletilir
+ * - `unreachable`: `step` gönderilemedi (`reason`); kasa kendiliğinden sürdürür
+ * - `early`: platform henüz erken dedi (Getir'in aşamalar arasındaki beklemesi); kasa kendiliğinden sürdürür
+ * - `passed`: platform bu aşamayı zaten geçmiş
+ * - `nothing`: gönderilecek aşama yok; `cancelled`: sipariş iptal; `old`: 48 saatten eski. İstek gitmez
+ */
+export interface PlatformStageRetryDTO {
+  result: 'accepted' | 'refused' | 'unreachable' | 'early' | 'passed' | 'nothing' | 'cancelled' | 'old';
+  /** Sonucun aşaması; istek gitmediyse boş */
+  step: PlatformStage | null;
+  /** Platformun bu denemede kabul ettiği aşamalar */
+  accepted: PlatformStage[];
+  /** Kendiliğinden gönderilecek sıradaki aşama */
+  next: PlatformStage | null;
+  /** Platformun ya da ağın nedeni */
+  reason: string | null;
 }
