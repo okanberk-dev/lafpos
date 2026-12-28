@@ -83,6 +83,9 @@ function sureSinyali(ms: number): AbortSignal {
   return c.signal;
 }
 
+/** Gövdeli ama yalnız okuyan istekler (arama, önizleme) ve giriş: yanıtı gelmezse "yapılmış olabilir" denmez */
+const SORGU = /\/(login|ara|preview|onizle|onizleme|sayilar)(\?|$)/;
+
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, secenek?: ApiSecenek): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   const shop = secenek?.dukkan || shopHeader;
@@ -94,8 +97,13 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   const held = cacheKey ? tagged.get(cacheKey) : undefined;
   if (held) headers['if-none-match'] = held.tag;
   let res: Response;
-  // Süre dolduysa istek kasaya ulaşmış olabilir (K-202); davranış ağ hatasıyla aynı
-  const yanitYok = (e: unknown) => new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', secenek?.sureMs && (e as { name?: string } | null)?.name === 'AbortError' ? { zamanAsimi: true } : {});
+  // Süre dolduysa istek kasaya ulaşmış olabilir (K-202); davranış ağ hatasıyla aynı. Yanıtı gelmeyen yazma da işlenmiş
+  // olabilir: cümle önce kayda baktırır (src/lib/uyari-sinifi.ts)
+  const yanitYok = (e: unknown) =>
+    new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', {
+      ...(secenek?.sureMs && (e as { name?: string } | null)?.name === 'AbortError' ? { zamanAsimi: true } : {}),
+      ...(method !== 'GET' && !SORGU.test(path) ? { yazma: true } : {}),
+    });
   try {
     const sinir = secenek?.sureMs ? { signal: sureSinyali(secenek.sureMs) } : {};
     res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...sinir });

@@ -1,4 +1,4 @@
-import { cevir, type Dil, etkinDil, magazaAnahtari } from '@shared/dil';
+import { cevir, type Dil, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
 import { KOD_BICIMI, kayitNoOf, kodEki, uyariAnahtari, uyariKoduMu, type UyariKod } from '@shared/uyari-kodlari';
 import { kasaBilgisayari, UZAKTAN } from './ortam';
 import { etkinMagaza } from './sunucu-metni';
@@ -15,6 +15,8 @@ export interface UyariSinifi {
   durum: number | null;
   /** Hata veren işlem kesin geri alındı (yanıtın `yazilmadi`sı): "Kaydedilmedi" denebilir */
   yazilmadi: boolean;
+  /** Yanıtı gelmeyen yazma: kasa işi yapmış olabilir; cümle yeniden denemeden önce kayda baktırır */
+  yapilmisOlabilir?: boolean;
 }
 
 /** Kişiye söylenecek cümlesi olan hata: metni olduğu gibi gösterilir. Başka `Error`un iletisi ekrana çıkmaz */
@@ -52,7 +54,7 @@ export function uyariSinifi(e: unknown): UyariSinifi | null {
   const yalin = (kod: UyariKod): UyariSinifi => ({ kod, kayit: null, durum: null, yazilmadi: false });
   if (e instanceof KullaniciHatasi) return null;
   if (apiMi(e)) {
-    if (e.status === 0) return e.code !== 'network' ? null : yalin(e.data.zamanAsimi === true && !UZAKTAN ? 'K-202' : agKodu());
+    if (e.status === 0) return e.code !== 'network' ? null : { ...yalin(e.data.zamanAsimi === true && !UZAKTAN ? 'K-202' : agKodu()), ...(e.data.yazma === true ? { yapilmisOlabilir: true } : {}) };
     const sinif = (kod: UyariKod): UyariSinifi => ({ kod, kayit: kayitNoOf(e.data.kayit), durum: e.status, yazilmadi: e.data.yazilmadi === true });
     if (uyariKoduMu(e.data.kod)) return sinif(e.data.kod);
     // Kodu göndermeyen sunucu (önceki sürüm, Uzaktan'ın sitesi): durum ve `code`dan
@@ -73,9 +75,12 @@ export function uyariSinifi(e: unknown): UyariSinifi | null {
 /** Asil yönetim panelinin yanıttaki kodu (`P-101`): biçimi tutuyorsa olduğu gibi, tutmuyorsa yok sayılır */
 export const panelKodu = (e: unknown): string | null => (apiMi(e) && typeof e.data.kod === 'string' && e.data.kod.startsWith('P-') && KOD_BICIMI.test(e.data.kod) ? e.data.kod : null);
 
+/** Yanıtı gelmeyen yazmanın cümlesi (K-202'ninki bunu zaten söyler) */
+const YAZMA: Partial<Record<UyariKod, DilAnahtari>> = { 'K-104': 'uyariKod.K104.yazma', 'K-201': 'uyariKod.K201.yazma', 'U-105': 'uyariKod.U105.yazma' };
+
 /** Sınıfın cümlesi ve sonunda kodu, mağaza kasasında mağazanın sözüyle */
-export function sinifMetni(s: Pick<UyariSinifi, 'kod' | 'kayit' | 'yazilmadi'>, dil: Dil = etkinDil()): string {
+export function sinifMetni(s: Pick<UyariSinifi, 'kod' | 'kayit' | 'yazilmadi' | 'yapilmisOlabilir'>, dil: Dil = etkinDil()): string {
   // Disk doldu ama hata veren iş veritabanı işlemi değildi: "Kaydedilmedi" denmez
-  const anahtar = s.kod === 'K-101' && !s.yazilmadi ? 'uyariKod.K101.belirsiz' : uyariAnahtari(s.kod, 'metin');
+  const anahtar = s.kod === 'K-101' && !s.yazilmadi ? 'uyariKod.K101.belirsiz' : ((s.yapilmisOlabilir && YAZMA[s.kod]) || uyariAnahtari(s.kod, 'metin'));
   return `${cevir(dil, magazaAnahtari(anahtar, etkinMagaza()))} ${kodEki(dil, s.kod, s.kayit)}`;
 }

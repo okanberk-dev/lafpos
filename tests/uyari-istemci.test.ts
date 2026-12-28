@@ -64,6 +64,35 @@ describe('hatanın sınıfı', () => {
     expect(uyariSinifi(e)?.kod).toBe('K-201');
   });
 
+  /** Yazma isteği kasaya ulaşmış, yalnız yanıtı düşmüş olabilir: cümle "yapılmış olabilir, önce bakın" der (P8) */
+  it('yanıtı gelmeyen yazmada işin yapılmış olabileceği söylenir; okumada, girişte, aramada ve önizlemede söylenmez', async () => {
+    cevap = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const hatasi = (yontem: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', yol: string) => api(yontem, yol, yontem === 'GET' ? undefined : {}).catch((x: unknown) => x);
+    const OLABILIR = /yapılmış olabilir.*(kontrol edin|bakın)/;
+    const MAY = /may have been done.*check/i;
+    for (const [konum, tarayici, kod] of [['10.0.0.5', undefined, 'K-201'], ['127.0.0.1', WINDOWS, 'K-104']] as const) {
+      yer(konum, '/masalar', ...(tarayici ? [tarayici] : []));
+      for (const [yontem, yol] of [['POST', '/cash/movements'], ['PATCH', '/admin/products/1'], ['PUT', '/admin/settings'], ['DELETE', '/customers/1'], ['POST', '/orders/1/items']] as const) {
+        const e = await hatasi(yontem, yol);
+        expect(uyariSinifi(e), yol).toMatchObject({ kod });
+        for (const [dil, soz] of [['tr', OLABILIR], ['en', MAY]] as const) {
+          const m = errorMessage(e, dil);
+          expect(m, yol).toMatch(soz);
+          expect(m, yol).not.toMatch(/kaydedilmedi|not saved/i);
+          expect(m.endsWith(`(${kod})`), m).toBe(true);
+          expect(m.length - kod.length - 3, m).toBeLessThanOrEqual(160);
+        }
+      }
+      for (const [yontem, yol] of [['GET', '/orders/1'], ['POST', '/auth/login'], ['POST', '/iade/ara'], ['POST', '/exchanges/preview'], ['POST', '/etiket/onizleme']] as const) {
+        const e = await hatasi(yontem, yol);
+        expect(errorMessage(e), yol).not.toMatch(/olabilir/);
+        expect(errorMessage(e, 'en'), yol).not.toMatch(/may have/);
+      }
+    }
+  });
+
   it('süresi dolan istek K-202; yanıtın gövdesi yarıda kalırsa da sonuç bilinmiyor (ağ hatası)', async () => {
     cevap = async () => {
       throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
