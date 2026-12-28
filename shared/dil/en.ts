@@ -10649,6 +10649,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uyariKod.K205.neden': 'The till didn’t accept items kept while there was no connection: the bill may be closed or an item sold out.',
   'uyariKod.K205.yap': 'The items are in the bill’s basket. Check the reason and send again.',
   'uyariKod.K205.metin': 'The waiting order wasn’t accepted: {neden}. The items are back in the bill’s basket.',
+  'uyariKod.K205.yerli': '{yer}: the waiting order wasn’t accepted. {neden}. The items are back in the basket.',
   'uyariKod.K301.baslik': 'Payment taken on the device, not written to the bill',
   'uyariKod.K301.neden': 'The device took the payment; the till program failed while writing it to the bill.',
   'uyariKod.K301.yap': 'Don’t take it again. The manager checks the device’s receipt, taps Got it, then enters the same amount with “Paid another way”.',

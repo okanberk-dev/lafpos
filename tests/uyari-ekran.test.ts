@@ -225,6 +225,38 @@ describe('bekleyen sipariş ve basılamayan nüsha', () => {
     expect(bekleyenRedMetni(new ApiError(500, 'x', 'internal', { kod: 'K-900', kayit: 8 }), 'tr')).toMatch(/\(K-205, kayıt 8\)$/);
     expect(bekleyenRedMetni(new TypeError('gizli Ayşe'), 'tr')).not.toMatch(/Ayşe/);
   });
+  it('K-205 hangi adisyonlar olduğunu yazar: aynı nedenle geri gelen birkaç masa tek cümlede, hepsinin adıyla', async () => {
+    const { bekleyenRedMetni, redGruplari } = (await load('src/lib/outbox.ts')) as typeof import('../src/lib/outbox');
+    const redMetinleri = (r: { ad?: string; hata: unknown }[], dil: 'tr' | 'en') => redGruplari(r).map((g) => bekleyenRedMetni(g.hata, dil, g.yer));
+    const tukendi = () => new ApiError(409, 'Matcha Affogato tükendi', 'out_of_stock', {});
+    const kapali = new ApiError(409, 'Adisyon kapalı.', 'closed', {});
+    const redler = [{ ad: 'S4 #12', hata: tukendi() }, { ad: 'S5 #13', hata: kapali }, { ad: 'S6 #14', hata: tukendi() }];
+    expect(redMetinleri(redler, 'tr')).toEqual([
+      'S4 #12, S6 #14: bekleyen sipariş kabul edilmedi. Matcha Affogato tükendi. Ürünler sepete geri kondu. (K-205)',
+      'S5 #13: bekleyen sipariş kabul edilmedi. Adisyon kapalı. Ürünler sepete geri kondu. (K-205)',
+    ]);
+    expect(redMetinleri(redler, 'en')[0]).toMatch(/^S4 #12, S6 #14: .*basket.*\(K-205\)$/);
+    // Adı bilinmeyen (önceki sürümün cihazda bıraktığı kayıt) kaybolmaz: adsız cümleyle, adlılardan ayrı
+    const adsiz = redMetinleri([{ ad: 'S4 #12', hata: tukendi() }, { hata: tukendi() }], 'tr');
+    expect(adsiz).toHaveLength(2);
+    expect(adsiz[1]).toMatch(/^Bekleyen sipariş kabul edilmedi: Matcha Affogato tükendi\./);
+  });
+  it('aynı turda reddedilen üç masadan üçü de söylenir, sepetine döner; ulaşılamayan bekler', async () => {
+    const { bekleyenleriGonder } = (await load('src/lib/outbox.ts')) as { bekleyenleriGonder: (yolla: (id: string) => Promise<unknown>) => Promise<{ giden: string[]; donen: { orderId: string; ad?: string }[] }> };
+    const { useCart, queueBatch } = (await load('src/lib/cart.ts')) as typeof import('../src/lib/cart');
+    useCart.setState({ byOrder: {}, batches: {} });
+    const satir = (key: string) => ({ key, productId: 'latte', size: 'TEK' as const, qty: 1, options: [], note: '' });
+    for (const [id, ad] of [['a', 'S4 #12'], ['b', 'S5 #13'], ['c', 'S6 #14'], ['d', 'S7 #15'], ['e', 'Paket #16']]) queueBatch(id, { id: `g-${id}`, ad, lines: [satir(`k-${id}`)], hold: false, at: 1 });
+    const sonuc = await bekleyenleriGonder(async (id) => {
+      if (id === 'd') throw new ApiError(0, 'yok', 'network', {});
+      if (id !== 'e') throw new ApiError(409, 'Matcha Affogato tükendi', 'out_of_stock', {});
+    });
+    expect(sonuc.giden).toEqual(['e']);
+    expect(sonuc.donen.map((x) => x.ad)).toEqual(['S4 #12', 'S5 #13', 'S6 #14']);
+    expect(Object.keys(useCart.getState().batches)).toEqual(['d']);
+    expect(Object.keys(useCart.getState().byOrder)).toEqual(['a', 'b', 'c']);
+    useCart.setState({ byOrder: {}, batches: {} });
+  });
   it('alınamayan ya da basılamayan nüsha fiş başına bir kez haber verilir, basılınca verilmez', async () => {
     const soylenen: string[] = [];
     let bozuk = true;

@@ -101,7 +101,8 @@ function KodluMetin({ t, kod }: { t: Toast; kod: UyariKod }) {
 
 /**
  * Bildirim kartı (dışa açık: testler sunucuda çizer). `gizli`: yer açılana dek çizilmez ama kurulu durur (açık kopya kutusu
- * kaybolmaz). Kodlu uyarının süresi gizliyken de işler (Son uyarılar'da duruyor); kodsuz uyarı ve "Geri al" görünmeden bitmez
+ * kaybolmaz). Hata, uyarı ve "Geri al" görünmeden bitmez: süresi gizliyken durur. Kodlu olanın da: Son uyarılar'da yalnız
+ * kodu kalır, nedeni ("Latte tükendi") yalnız kartta yazar
  */
 export function ToastItem({ t, gizli = false }: { t: Toast; gizli?: boolean }) {
   const tt = useT();
@@ -147,7 +148,7 @@ export function ToastItem({ t, gizli = false }: { t: Toast; gizli?: boolean }) {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.yineleme]);
-  const siradaBekler = gizli && !t.kod && (t.tone === 'err' || t.tone === 'warn' || !!t.action);
+  const siradaBekler = gizli && (t.tone === 'err' || t.tone === 'warn' || !!t.action);
   useEffect(() => {
     hold('sira', siradaBekler);
     // eslint-disable-next-line react-hooks/exhaustive-deps

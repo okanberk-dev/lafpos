@@ -284,7 +284,7 @@ function KafeAdisyon() {
     if (!lines.length) return false;
     // Arka plan döngüsü bu adisyonu şu an gönderiyor: ikinci istek gitmez
     if (!claimSend(order.id)) return false;
-    const batch = waiting ?? { id: newBatchId(), lines, hold, at: Date.now() };
+    const batch = waiting ?? { id: newBatchId(), ad: `${order.tableName ?? (order.numarator ? masaNoAdi(order.numarator) : turAdi(order.type))} #${orderNo}`, lines, hold, at: Date.now() };
     // Yalnız gönderilen adetler sepetten düşer: istek sürerken eklenen ya da "Geri al"la geri konan satır beklemede kalır
     const sent = new Map(lines.map((l) => [l.key, l.qty]));
     const count = lines.reduce((a, l) => a + l.qty, 0);

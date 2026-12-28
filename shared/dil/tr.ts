@@ -10850,6 +10850,7 @@ export const tr = {
   'uyariKod.K205.neden': 'Bağlantı yokken bekletilen ürünler gidince kasa kabul etmedi: adisyon kapanmış ya da ürün tükenmiş olabilir.',
   'uyariKod.K205.yap': 'Ürünler adisyonun sepetinde. Nedenine bakıp yeniden gönderin.',
   'uyariKod.K205.metin': 'Bekleyen sipariş kabul edilmedi: {neden}. Ürünler adisyonun sepetine geri kondu.',
+  'uyariKod.K205.yerli': '{yer}: bekleyen sipariş kabul edilmedi. {neden}. Ürünler sepete geri kondu.',
   'uyariKod.K301.baslik': 'Ödeme cihazda alındı, adisyona yazılamadı',
   'uyariKod.K301.neden': 'Yazarkasa ödemeyi aldı; kasa programı bu ödemeyi adisyona yazarken hata verdi.',
   'uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişine bakıp Anladım\'a dokunsun, sonra aynı tutarı "Başka yoldan aldım" ile işlesin.',

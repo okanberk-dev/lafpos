@@ -79,7 +79,8 @@ export function bellektenYaz(receiptId: string): boolean {
   try {
     b.yaz();
   } catch {
-    // Hâlâ yazılamıyor: bellekte kalır, sonra yeniden denenir
+    // Hâlâ yazılamıyor: bellekte kalır, sonra yeniden denenir; kapatmak isteyene söylenir (`uyariyiKapat`)
+    return false;
   }
   return !bellekte.has(receiptId);
 }

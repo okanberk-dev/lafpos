@@ -518,6 +518,79 @@ export async function runUyarilar(browser, yalniz = null) {
         });
     });
 
+    await step('Bekleyen siparişi reddedilen masaların hepsi adıyla söylenir; sırada bekleyen kodlu uyarı görünmeden bitmez', async () => {
+      const [u1, u2] = seed.boot.products.filter((p) => p.id !== urun.id && p.active && !p.hidden && p.priceL == null && p.optionGroupIds.length === 0 && !p.isService);
+      const satista = (p, active) => api.call('patron', 'POST', `/sync/products/${p.id}/availability`, { active });
+      await satista(u1, false);
+      await satista(u2, false);
+      const bos = seed.tables.slice(-5);
+      try {
+        for (const [viewport, dil, urunler] of [
+          ['dokunmatik-pc', 'en', [u1, u1, u1]],
+          ['telefon', 'tr', [u1, u2]],
+        ]) {
+          const adisyonlar = [];
+          for (const p of urunler) {
+            const masa = bos.shift();
+            adisyonlar.push({ ...(await api.call('garson', 'POST', '/orders', { type: 'masa', tableId: masa.id, guests: 1 })), masa: masa.name, p });
+          }
+          await sayfada(viewport, 'garson', dil, async ({ page, problems, ac }) => {
+            // Kasaya ulaşılamıyor: garson her masaya ürün ekleyip gönderir, gönderim tablette bekler
+            await page.route('**/api/health', (route) => route.abort());
+            await page.route('**/api/orders/*/items', (route) => route.abort());
+            for (const o of adisyonlar) {
+              await ac(`/adisyon/${o.id}`);
+              await page.evaluate(([id, productId]) => {
+                const depo = JSON.parse(localStorage.getItem('asilpos.cart') ?? '{"state":{"byOrder":{},"batches":{},"recent":[]},"version":0}');
+                depo.state.byOrder[id] = [{ key: `k-${id}`, productId, size: 'TEK', qty: 1, options: [], note: '' }];
+                localStorage.setItem('asilpos.cart', JSON.stringify(depo));
+              }, [o.id, o.p.id]);
+              await ac(`/adisyon/${o.id}`);
+              const sepet = page.getByRole('button', { name: /^(Sepet|Basket): / });
+              const gonder = page.getByRole('button', { name: /^(Bara gönder|Gönder|Send)( |$)/ }).last();
+              await sepet.or(gonder).first().waitFor({ timeout: 8000 });
+              if (await sepet.isVisible().catch(() => false)) await sepet.click();
+              await gonder.click();
+              await page.waitForFunction((id) => !!JSON.parse(localStorage.getItem('asilpos.cart')).state.batches[id], o.id, { timeout: 8000 });
+            }
+            await ac('/masalar');
+            await page.unroute('**/api/orders/*/items');
+            await page.unroute('**/api/health');
+            const kartlar = page.locator('[role="alert"][aria-live] > div[data-tone="err"]').filter({ hasText: 'K-205' });
+            await kartlar.filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+            const metinler = () => kartlar.evaluateAll((els) => els.map((x) => x.textContent));
+            const ad = (o) => `${o.masa} #${o.no}`;
+            if (urunler[1] === u1) {
+              const m = await metinler();
+              assert(m.length === 1 && adisyonlar.every((o) => m[0].includes(ad(o))), `aynı nedenle reddedilen masalar: ${JSON.stringify(m)}`);
+              await denetle(page, problems, viewport, `k205-ayni-neden-${dil}`, [/ERR_FAILED|409/]);
+              return;
+            }
+            await page.locator('[data-uyari-daha]').waitFor({ timeout: 5000 });
+            const gorunen = kartlar.filter({ visible: true });
+            assert((await kartlar.count()) === 2 && (await gorunen.count()) === 1, 'telefonda bir uyarı görünmeli, biri sırada');
+            const yazan = await gorunen.textContent();
+            const [ilk, sonraki] = yazan.includes(ad(adisyonlar[0])) ? adisyonlar : [...adisyonlar].reverse();
+            assert(yazan.includes(ad(ilk)), `uyarıda masa adı yok: ${yazan}`);
+            // Kişi görünene dokundu: kart durur. Sıradakinin 20 saniyesi görünmeden işlemez
+            await gorunen.getByRole('button', { name: 'Kopyala', exact: true }).click();
+            await page.waitForTimeout(21_000);
+            assert((await metinler()).length === 2, 'sıradaki uyarı hiç görünmeden kalktı');
+            await gorunen.getByRole('button', { name: 'Kapat', exact: true }).click();
+            await kartlar.filter({ hasText: ad(ilk) }).waitFor({ state: 'detached', timeout: 3000 });
+            const siradaki = kartlar.filter({ hasText: ad(sonraki) });
+            await siradaki.waitFor({ timeout: 3000 });
+            await page.waitForTimeout(3000);
+            assert(await siradaki.isVisible(), 'sırası gelen uyarı hemen kalktı');
+            await denetle(page, problems, viewport, `k205-sirada-${dil}`, [/ERR_FAILED|409/]);
+          });
+        }
+      } finally {
+        await satista(u1, true);
+        await satista(u2, true);
+      }
+    });
+
     await step('Çizimi bozulan ekran boş kalmaz (K-901) ve menü çalışır; müşteri ekranı nedensiz bekler; hata kaydında kod ve Kopyala', async () => {
       const izin = [/konsol|sayfa hatası/];
       for (const [viewport, dil] of [
