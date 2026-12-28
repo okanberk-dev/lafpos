@@ -226,6 +226,17 @@ describe('kodlu bildirim', () => {
     expect(useToasts.getState().list.map((x) => x.text)).toEqual(['Ulaşılamıyor (K-201)', 'Sorun (K-900, kayıt 4)', 'Sorun (K-900, kayıt 5)']);
   });
 
+  /** Okuyucu üç kez okuttu: iki aynı kart ve "1 uyarı daha" çıkardı */
+  it('kodu olmayan aynı uyarı da tek kart; başarı ve bilgi ayrı ayrı görünür', () => {
+    const { push } = useToasts.getState();
+    const ilk = push({ tone: 'warn', text: 'Önce açık pencereyi kapatın' });
+    for (let i = 0; i < 2; i++) expect(push({ tone: 'warn', text: 'Önce açık pencereyi kapatın' })).toBe(ilk);
+    push({ tone: 'err', text: 'Önce açık pencereyi kapatın' });
+    for (let i = 0; i < 2; i++) push({ tone: 'ok', text: 'Latte eklendi' });
+    expect(useToasts.getState().list.map((x) => x.tone)).toEqual(['warn', 'err', 'ok', 'ok']);
+    expect(useToasts.getState().list[0]).toMatchObject({ yineleme: 2 });
+  });
+
   /** Yeni kimlik kartı yeniden kurar: açık kopya kutusu kapanır, odak sayfaya düşerdi */
   it('yinelenen kodlu uyarı kimliğini ve yerini korur; saati ve sayacı yenilenir', () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });

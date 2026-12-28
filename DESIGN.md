@@ -799,7 +799,7 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   `data-toast-ust` işaretli ekranda (Etiket bas) telefonda da, alttaki soru ve liste örtülmesin.
   "Geri al" gibi tek eylem taşıyabilir, eylem bir kez çalışır; hata ve uyarı hemen okunur ve daha uzun kalır.
   Kodlu hata 20 sn durur, dokununca sayaç durur; kod cümlenin sonunda soluk ve bölünmez, Kopyala metnin altında (telefonda
-  cümle daralmasın). Aynı kodlu uyarı üst üste dizilmez: yinelenince yerinde kalır, açık kopya kutusu kapanmaz. Ekranda en
+  cümle daralmasın). Aynı uyarı (kodsuz olsa da) üst üste dizilmez: yinelenince yerinde kalır, açık kopya kutusu kapanmaz. Ekranda en
   çok iki bildirim durur (telefonda ve kısa ekranda bir); fazlası altta "2 uyarı daha" hapıyla söylenir, sırası gelince
   görünür. Müşteri ekranında ve çağrı ekranında bildirim çizilmez.
 - **Para uyarısı** (`ParaUyarisiKutusu`, K-301 ve K-302): bildirim değil, kabuğun akışında duran açık kırmızı kutu (`role="alert"`,

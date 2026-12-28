@@ -77,9 +77,10 @@ export const useToasts = create<{
     const kodlu = t.tone === 'ok' ? null : t.kod ? { kod: t.kod, kayit: t.kayit ?? null } : kodOku(t.text);
     const duration = t.duration ?? Math.max(DURATION[t.tone], kodlu ? DUZEY_SURESI[uyariKodu(kodlu.kod).duzey] : 0, t.action ? ACTION_MIN : 0);
     if (kodlu) sonUyariEkle(kodlu);
-    // Aynı kodlu uyarı ekrandayken yenisi üst üste dizilmez (ağ kopunca birkaç istek birden düşer): kart kimliğiyle yerinde
-    // kalır, açık kopya kutusu ve odak kaybolmaz
-    const ayni = kodlu && get().list.find((x) => !x.leaving && x.kod === kodlu.kod && x.text === t.text);
+    // Aynı uyarı ekrandayken yenisi üst üste dizilmez (ağ kopunca birkaç istek birden düşer, okuyucu art arda okutur): kart
+    // kimliğiyle yerinde kalır, açık kopya kutusu ve odak kaybolmaz. Başarı ve bilgi ayrı ayrı görünür ("2 ürün eklendi")
+    const acil = t.tone === 'err' || t.tone === 'warn';
+    const ayni = (kodlu || acil) && get().list.find((x) => !x.leaving && x.tone === t.tone && x.kod === kodlu?.kod && x.text === t.text);
     if (ayni) {
       set((s) => ({ list: s.list.map((x) => (x.id === ayni.id ? { ...x, ...t, ...kodlu, action: t.action, at: Date.now(), duration, yineleme: (x.yineleme ?? 0) + 1 } : x)) }));
       return ayni.id;
