@@ -1269,27 +1269,32 @@ copyFileSync(KASA_KISAYOLU, eskiAdli);
 const kalinti = join(MASAUSTU, '~asilpos-00000000000000000000000000000000.lnk');
 copyFileSync(KASA_KISAYOLU, kalinti);
 execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Item -LiteralPath '${kalinti}').CreationTimeUtc = [DateTime]::UtcNow.AddHours(-1)`], { stdio: 'inherit' });
-// Eski adlısı daha uzun tutulur: yenisi yazılıp sıra silmeye gelince de bellekte olsun
-const tutulan = [[KASA_KISAYOLU, 8000], [eskiAdli, 14_000]].map(([yol, ms], i) => {
+// Yenisi bellekte tutulur (üzerine yazılamaz). Eski adlısı silmeye izin vermeden açık tutulur, daha uzun: yenisi yazılıp
+// sıra silmeye gelince de açık olsun (yalnız bellekte tutulan dosyayı bu Windows bekletmeden siliyor, deneme bir şey göstermezdi)
+const tutulan = [[KASA_KISAYOLU, 8000, 'esle'], [eskiAdli, 14_000, 'tut']].map(([yol, ms, islem], i) => {
   const eslendi = join(tmpdir(), `asilpos-eslendi-${process.pid}-${i}.txt`);
-  const surec = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'ci-windows.ps1'), '-Islem', 'esle', '-Kisayol', yol, '-Dosya', eslendi, '-Surec', String(ms)], { stdio: 'inherit' });
+  const surec = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'ci-windows.ps1'), '-Islem', islem, '-Kisayol', yol, '-Dosya', eslendi, '-Surec', String(ms)], { stdio: 'inherit' });
   return { yol, ms, eslendi, surec };
 });
 await until('kısayollar bellekte tutulamadı', () => (tutulan.every((t) => existsSync(t.eslendi)) ? true : null), 60_000, 250);
 const tEsle = Date.now();
 const esliyken = spawnSync(join(INSTALL, 'node', 'node.exe'), [join(INSTALL, 'app', 'kurulum-yenile.mjs'), 'kisayollar', '--gruplar', 'masaustu,baslangic'], { encoding: 'utf8', timeout: 90_000 });
-const esliykenSn = Math.round((Date.now() - tEsle) / 100) / 10;
+const tBitti = Date.now();
+const esliykenSn = Math.round((tBitti - tEsle) / 100) / 10;
 if (esliyken.status !== 0) fail(`kısayol kısa süre tutulunca kısayollar yazılamadı (${esliykenSn} sn): ${esliyken.stdout} ${esliyken.stderr}`);
 // Yazma, tutulurken başladı mı: kopya kısayolun yazıldığı anı taşır (başlamadıysa deneme bir şey göstermez)
 const { ms: tutulanMs, eslendi: tutulanAn } = tutulan[0];
 if (statSync(KASA_KISAYOLU).mtimeMs >= statSync(tutulanAn).mtimeMs + tutulanMs) fail('kısayollar ancak tutma bitince yazılmaya başladı: deneme geçersiz');
+// Silme gerçekten bekledi mi: komut, eski adlısı bırakılmadan bitemez
+const { ms: eskiMs, eslendi: eskiAn } = tutulan[1];
+if (tBitti < statSync(eskiAn).mtimeMs + eskiMs) fail(`eski adlı kısayol açıkken komut bitti (${esliykenSn} sn): silme beklemedi`);
 await until('kısayolları tutan programlar kapanmadı', () => (tutulan.every((t) => t.surec.exitCode != null) ? true : null), 60_000);
 for (const t of tutulan) {
   if (t.surec.exitCode !== 0) fail(`${t.yol} dosyasını tutan program hata verdi (kod ${t.surec.exitCode})`);
   rmSync(t.eslendi, { force: true });
 }
 checkLinks(ps('kisayollar'), 'kısayol tutulurken');
-if (existsSync(eskiAdli)) fail('bellekte tutulan eski adlı kısayol silinmedi');
+if (existsSync(eskiAdli)) fail('açık tutulan eski adlı kısayol silinmedi');
 if (geciciler().length) fail(`geçici kısayol kaldı: ${geciciler().join(', ')}`);
 console.log(`  kısayollar ${esliykenSn} sn'de yazıldı (kasa kısayolu 8 sn, eski adlısı 14 sn tutuldu); eski adlı ve kalıntı yok`);
 step('F2c. Temiz kurulum kasa bilgisayarı modunu açar: işaret alınır, sunucu bekçisi makine bölümünü uygular');

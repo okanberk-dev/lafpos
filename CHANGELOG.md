@@ -4,6 +4,17 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.136.0 (28 Aralık 2026)
+
+- Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
+  K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
+- Yazarkasada alınan ama adisyona yazılamayan ödeme, bir yetkili kapatana kadar bütün kasa ekranlarında kırmızı kutuda
+  durur; o adisyondan yeniden ödeme alınmaz.
+- Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz; ilk denemenin
+  sonucunu gösterir.
+- Yardım sayfasında o cihazın son uyarıları durur; kodu yazınca anlamı ve yapılacak iş çıkar.
+- Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
 ## 0.135.1 (28 Aralık 2026)
 
 - Güncelleme ya da kurulum sırasında Windows kasa kısayolunu o an meşgul tutuyorsa kısayol kısa süre yeniden denenir;
