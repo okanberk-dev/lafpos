@@ -138,7 +138,7 @@ describe('kasanın dili (kurulum-yenile.mjs)', () => {
     const ps = kod(read(`${K}kisayollar.ps1`));
     const dongu = ps.slice(ps.indexOf('foreach ($k in $items)'), ps.indexOf('if ($hata -eq 0 -and $EskiMenu'));
     const url = dongu.slice(dongu.indexOf('if ($k.url) {'), dongu.indexOf("throw ('hedef yok: '"));
-    const SIL = 'if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Invoke-MesgulseBekle -Silme { Remove-Item -LiteralPath $eskiYol -Force } }';
+    const SIL = 'if ($eskiYol -ne $yol) { Invoke-MesgulseBekle -Silme { if (Test-Path -LiteralPath $eskiYol) { Remove-Item -LiteralPath $eskiYol -Force } } $eskiYol }';
     expect(url.indexOf('foreach ($onceki in @($k.eski)) {')).toBeGreaterThan(url.indexOf('Set-Content -LiteralPath $yol'));
     expect(url.indexOf('foreach ($onceki in @($k.eski)) {')).toBeLessThan(url.lastIndexOf('continue'));
     expect(url).toContain(SIL);

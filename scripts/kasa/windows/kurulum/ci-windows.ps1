@@ -222,6 +222,14 @@ switch ($Islem) {
     $esleme.Dispose()
     Json $true
   }
+  'tut' {
+    # Silmeye izin vermeyen acik dosya (paylasim hatasi): birakilana kadar silinemez
+    $akis = New-Object System.IO.FileStream($Kisayol, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    [System.IO.File]::WriteAllText($Dosya, 'tutuldu')
+    Start-Sleep -Milliseconds $Surec
+    $akis.Dispose()
+    Json $true
+  }
   'not-defteri' {
     $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -PassThru
     Start-Sleep -Seconds 2
