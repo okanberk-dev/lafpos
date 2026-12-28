@@ -18,7 +18,7 @@ import { okcStatus } from '../okc/service';
 import { answerFor, backfillDays, buildDayPayload, lafmaliyetStatus, pullCosts, pushDayNow, salesCsv } from '../sync/lafmaliyet';
 import { modposStatus, pullModposNow } from '../sync/modpos';
 import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
-import { bekleyenleriSimdiDene, malzemeListesi, saklananUyari, sonGirisler, stokGirisiYap, stokGirisSemasi } from '../sync/stok-girisi';
+import { bekleyenleriSimdiDene, malzemeListesi, retleriGor, saklananUyari, sonGirisler, stokGirisiYap, stokGirisSemasi, stokGorulduSemasi } from '../sync/stok-girisi';
 import { FOTO_METIN } from '@shared/gun-fotografi';
 import { OTO_SATIR_EN_COK } from '@shared/menu-ikiz';
 import { IKIZ_OTO_YALNIZ_SAHIP } from '@shared/kontrol';
@@ -486,6 +486,13 @@ syncRoutes.get('/lafmaliyet/stok/fatura-uyarisi', (c) => {
 syncRoutes.get('/lafmaliyet/stok/girisler', (c) => {
   requirePermission(c.get('user'), 'stok.yonet');
   return c.json({ girisler: sonGirisler() });
+});
+
+/** Panelin reddettiği girişler görüldü: Genel bakış'taki uyarıları kapanır */
+syncRoutes.post('/lafmaliyet/stok/girisler/goruldu', async (c) => {
+  requirePermission(c.get('user'), 'stok.yonet');
+  const { anahtarlar } = await body(c, stokGorulduSemasi);
+  return c.json({ girisler: retleriGor(anahtarlar) });
 });
 
 syncRoutes.post('/lafmaliyet/stok/giris', async (c) => {

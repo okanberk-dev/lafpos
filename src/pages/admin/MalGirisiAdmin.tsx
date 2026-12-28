@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackagePlus, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { Check, PackagePlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { STOK_METIN, STOK_SINIR, stokAnahtari, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
 import { businessDate, fmtAgo, fmtDateShort } from '@shared/time';
@@ -76,7 +76,7 @@ function MalGirisiFormu() {
   const [not, setNot] = useState('');
   // Formun kayıt kimliği: aynı formun ikinci basışı (çift dokunuş, yanıtsız kalan istek) ikinci giriş açmaz
   const [anahtar, setAnahtar] = useState(stokAnahtari);
-  const [busy, setBusy] = useState<'gonder' | 'yenile' | 'dene' | null>(null);
+  const [busy, setBusy] = useState<'gonder' | 'yenile' | 'dene' | 'gordum' | null>(null);
 
   useEffect(
     () =>
@@ -179,6 +179,21 @@ function MalGirisiFormu() {
   const l = liste.data;
   const son = girisler.data?.girisler ?? [];
   const bekleyen = son.some((g) => g.durum === 'bekliyor');
+  const yeniRet = son.filter((g) => g.yeniRet);
+
+  // Yalnız bu listede görünen retlerin uyarısı kapanır: bu arada reddedilen başka giriş yine uyarır
+  const gordum = async () => {
+    setBusy('gordum');
+    try {
+      qc.setQueryData(['stok', 'girisler'], await post<{ girisler: StokGirisSatiri[] }>('/sync/lafmaliyet/stok/girisler/goruldu', { anahtarlar: yeniRet.map((g) => g.anahtar) }));
+      void qc.invalidateQueries({ queryKey: ['sync', 'status'] });
+      toast.ok(t('malGirisi.goruldu'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -306,10 +321,20 @@ function MalGirisiFormu() {
         subtitle={t('malGirisi.sonAlt')}
         flush
         actions={
-          bekleyen ? (
-            <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy && busy !== 'dene'} onClick={() => void simdiDene()}>
-              {t('malGirisi.simdiDene')}
-            </Button>
+          bekleyen || yeniRet.length ? (
+            // Telefonda alt alta: iki düğme yan yana dar ekranda kartın kenarından taşar
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+              {bekleyen && (
+                <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy && busy !== 'dene'} onClick={() => void simdiDene()}>
+                  {t('malGirisi.simdiDene')}
+                </Button>
+              )}
+              {yeniRet.length > 0 && (
+                <Button size="sm" icon={<Check className="size-4" />} loading={busy === 'gordum'} disabled={!!busy && busy !== 'gordum'} onClick={() => void gordum()}>
+                  {t('malGirisi.gordum')}
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
       >

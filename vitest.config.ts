@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     testTimeout: 20000,
+    // Sunucuyu açan hazırlık yüklü makinede 10 saniyeyi aşabiliyor (ilk derleme); süre yalnız sınırdır, beklemez
+    hookTimeout: 60000,
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['tests/**/*.test.ts'] } },
       // Aynı sunucu testleri tarayıcı demosunun veritabanıyla (sql.js): demo kasayla aynı kuralları işletir

@@ -53,6 +53,8 @@ let dataDir = '';
 let platform: Record<string, unknown> | undefined;
 let panelStatus = 200;
 let panelOffline = false;
+/** Panel süresinde yanıt vermiyor */
+let panelSustu = false;
 /** Trendyol'un sınamaya yanıtı */
 let ty: 'ok' | 401 | 403 | 400 | 404 | 429 | 503 | 'ag' | 'zaman-asimi' | 'bicim' | 'bekle' = 'ok';
 /** Uzaktan'ın Yemeksepeti sınamasına yanıtı (entegratörün girişi Uzaktan'da) */
@@ -79,6 +81,7 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   const method = (init?.method ?? 'GET').toUpperCase();
   if (u.origin === PANEL) {
     if (panelOffline) throw new TypeError('fetch failed');
+    if (panelSustu) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     asked.push(u);
     askedHeaders.push(new Headers(init?.headers));
     return new Response(JSON.stringify(panelStatus === 200 ? panelAnswer() : { error: 'x' }), { status: panelStatus });
@@ -789,6 +792,11 @@ describe('Panelden şimdi al', () => {
     await expect(paneldenSimdiAl({ now: t0 + 100_001 })).rejects.toMatchObject({ status: 429 });
     panelOffline = true;
     await expect(paneldenSimdiAl({ now: t0 + 200_000 })).rejects.toMatchObject({ status: 502, code: 'panel_ulasilamadi' });
+    // Yanıt süresi doldu: internet var, kullanıcı bağlantısını aramaya gönderilmez
+    panelOffline = false;
+    panelSustu = true;
+    await expect(paneldenSimdiAl({ now: t0 + 300_000 })).rejects.toMatchObject({ status: 502, code: 'panel_yanit', message: 'Asil yönetim paneli yanıt vermedi; biraz sonra yeniden deneyin' });
+    panelSustu = false;
     expect(await modeOf('trendyol')).toBe('canli');
   });
 

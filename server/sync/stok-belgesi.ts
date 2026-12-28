@@ -73,7 +73,7 @@ import {
 } from '../services/stok-belgesi';
 import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
 import { kasaKimligi } from './acilis-kasa';
-import { httpErrorText, networkErrorText, yanlisSubeMetni } from './lafmaliyet';
+import { httpErrorText, networkErrorText, PANEL_DENEYIN, yanlisSubeMetni } from './lafmaliyet';
 import { arsivdenTamamla, arsivHatasi, arsivSorunu, type DevirBaglami, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
 import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
 
@@ -478,8 +478,8 @@ function cekimHatasi(status: number, json: unknown, headers: Pick<Headers, 'get'
     const exp = String((json as { expected?: unknown }).expected ?? '?');
     return { metin: `Asil yönetim paneli bu kasanın anahtarını "${exp}" şubesinin sayıyor: Yönetim › Ayarlar ve yedek › Şube kimliği doğru mu`, tur: 'saatlik' };
   }
-  if (status === 401 || status === 404 || status === 409 || status === 503 || status === 400) return { metin: httpErrorText(status, json), tur: 'saatlik' };
-  return { metin: httpErrorText(status, json), tur: 'ag' };
+  if (status === 401 || status === 404 || status === 409 || status === 503 || status === 400) return { metin: httpErrorText(status, json, PANEL_DENEYIN), tur: 'saatlik' };
+  return { metin: httpErrorText(status, json, PANEL_DENEYIN), tur: 'ag' };
 }
 
 function hataYaz(d: Durum, h: { metin: string; tur: HataTuru; bekle?: number }, now: number) {
@@ -518,7 +518,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     try {
       res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, stokBelgeZamanlama.listeSuresiMs);
     } catch (e) {
-      hataYaz(oku(), { metin: networkErrorText(e), tur: 'ag' }, now);
+      hataYaz(oku(), { metin: networkErrorText(e, PANEL_DENEYIN), tur: 'ag' }, now);
       is.bitir(false);
       return { ...sonuc, cekildi: false, neden: 'ulaşılamadı' };
     }

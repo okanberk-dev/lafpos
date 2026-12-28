@@ -38,7 +38,7 @@ interface SyncStatus {
     since: number | null;
     lastOkAt: number | null;
     lastError: string | null;
-    pending: { lafmaliyet: number; site: number; cloud: number; reports?: number; total: number };
+    pending: { lafmaliyet: number; mal?: number; malRed?: number; site: number; cloud: number; reports?: number; total: number };
     sent: { at: number; count: number } | null;
   };
   /** `durdu`: Uzaktan'ın kullanılabilir anahtarı kalmadı (özet, rapor ve bulut yedeği gitmiyor) */
@@ -58,7 +58,7 @@ interface SyncStatus {
  * kayıt bekliyor", dönünce "Bekleyenler gönderildi")
  */
 function internetRow(n: SyncStatus['internet'], t: Ceviri, dil: Dil) {
-  const parts = [n.pending.lafmaliyet ? t('genel.internet.panel', { gun: n.pending.lafmaliyet }) : '', n.pending.site ? t('genel.internet.site', { sayi: n.pending.site }) : '', n.pending.cloud ? t('genel.internet.uzaktanOzeti') : '', n.pending.reports ? t('genel.internet.uzaktanRaporu', { gun: n.pending.reports }) : ''].filter(Boolean).join(' · ');
+  const parts = [n.pending.lafmaliyet ? t('genel.internet.panel', { gun: n.pending.lafmaliyet }) : '', n.pending.mal ? t('genel.internet.mal', { sayi: n.pending.mal }) : '', n.pending.site ? t('genel.internet.site', { sayi: n.pending.site }) : '', n.pending.cloud ? t('genel.internet.uzaktanOzeti') : '', n.pending.reports ? t('genel.internet.uzaktanRaporu', { gun: n.pending.reports }) : ''].filter(Boolean).join(' · ');
   const base = { key: 'internet', icon: <Wifi className="size-4" />, label: t('genel.internet.ad') };
   if (n.state === 'yok') {
     const ne = n.since ? t('genel.internet.denBeri', { saat: fmtTime(n.since) }) : t('genel.internet.baglantiYok');
@@ -184,6 +184,8 @@ export default function OverviewAdmin() {
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
   if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: sunucuMetni(dil, s.lafmaliyet.lastError) ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
+  // Panelin reddettiği mal girişi kendiliğinden gitmez. Ne yapılacağı nedene göre değişir (bazen yeniden girilmez): Son girişler’de yazar
+  if (s?.internet.pending.malRed) attention.push({ key: 'mal-red', tone: 'warning', title: t('genel.dikkat.malRed', { sayi: s.internet.pending.malRed }), detail: t('genel.dikkat.malRedDetay'), to: to('/yonetim/mal-girisi') });
   if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: sunucuMetni(dil, s.online.soldOutPush.lastError) ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: t('genel.dikkat.siteReddetti', { sayi: s.online.soldOutPush.rejected }), detail: t('genel.dikkat.siteReddettiDetay'), to: integration });
   // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
