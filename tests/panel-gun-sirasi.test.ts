@@ -69,7 +69,8 @@ describe('panel yanıt vermezken: her turda yalnız en eski gün sorulur', () =>
     await k.ilerle(4 * SAAT);
     const once = Date.now();
     await k.ilerle(4 * SAAT);
-    expect(istek(once)).toBeLessThanOrEqual(2);
+    // En eski günün kendi denemeleri ve günde bir yoklama (en eski gün bir kez daha, arkadan bir gün)
+    expect(istek(once)).toBeLessThanOrEqual(4);
     // Elle gönderilen gün yalnız kendisi denenir
     k.panel.secim = (i) => (i.gun === gun(29) ? 'iyi' : null);
     const once2 = istek();
@@ -251,6 +252,34 @@ describe('kendi nedeniyle dönen gün yarım saatten sonra geçilir, bir kez say
     expect(k.panel.kabul).toHaveLength(3);
     const anlar = k.panel.istekler.filter((i) => i.yol === GUN_UCU && i.durum === 200).map((i) => i.at);
     expect(Math.max(...anlar) - Math.min(...anlar)).toBeLessThan(DK);
+  });
+
+  it.each(['404', '500'] as PanelHali[])('bağlantı sorusu hep düşerken (%s) kendi nedeniyle dönen en eski gün sonrakileri günlerce tutmaz', async (soru) => {
+    await basla();
+    k.panel.uc.set(SORU, soru);
+    k.panel.secim = (i) => (i.gun === gun(0) ? '500' : null);
+    for (let g = 0; g < 7; g++) {
+      k.gunKapat(gun(g));
+      await k.ilerle(GUN);
+    }
+    expect([...k.panel.kabul].sort()).toEqual([1, 2, 3, 4, 5, 6].map(gun));
+    // İlk kabulden sonra eski gün geçilmiştir: sonraki günler kapandığı dakikada gider
+    for (const g of [2, 3, 4, 5, 6]) expect(kabulAni(gun(g))).toBeLessThan(t + g * GUN + 5 * DK);
+    expect(kabulAni(gun(1))).toBeLessThan(t + GUN + 7 * SAAT);
+    // Eskiden 52; arkadaki günün yoklamaları birkaç istek ekler
+    expect(istek()).toBeLessThanOrEqual(56);
+  });
+
+  it('bağlantı sorusu düşerken eski iki gün kendi nedeniyle dönerse ikisi de geçilir', async () => {
+    await basla();
+    k.panel.uc.set(SORU, '404');
+    k.panel.secim = (i) => (i.gun === gun(0) || i.gun === gun(1) ? '500' : null);
+    for (let g = 0; g < 4; g++) {
+      k.gunKapat(gun(g));
+      await k.ilerle(GUN);
+    }
+    expect([...k.panel.kabul].sort()).toEqual([gun(2), gun(3)]);
+    expect(kabulAni(gun(3))).toBeLessThan(t + 3 * GUN + 5 * DK);
   });
 });
 

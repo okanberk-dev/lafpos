@@ -1375,6 +1375,14 @@ const DONUS_HAKKI = 3;
 
 /** İlk iyi yanıttan sonra önceki günün beklendiği süre: bir yayını, yeniden başlayan sunucuyu ve soğuk veritabanını geçirir */
 export const SIRA_BEKLEME_MS = 30 * 60_000;
+/**
+ * Panelin iyi yanıtı hiç görünmese de (bağlantı sorusu da düşüyor) en eski gün bu kadar bekledikten sonra arkasındaki bir gün
+ * de sorulur; o kabul edilirse eski günün nedeni kendisidir, geçilir. Uzun kesintide istek artmasın diye en sık `YOKLAMA_ARASI_MS`
+ */
+const YOKLAMA_MS = 6 * 3600_000;
+const YOKLAMA_ARASI_MS = 24 * 3600_000;
+/** Yoklama, en eski günün düşmesinden bu kadar sonra ve yine o düştükten sonra: panel o arada döndüyse sıra bozulmaz */
+const YOKLAMA_GECIKMESI_MS = 15 * 60_000;
 /** Sırasını bekleyen kaydın işareti: önündeki gün düştü, bu gün sorulmadı (`attempts` ve `lastError` değişmez) */
 const SIRA_MARK = 'sira';
 /** Panel yanıt verirken yarım saatten uzun düşen gün: kendi nedeni var, kimseyi tutmaz; kendi beklemesiyle denenir */
@@ -1390,6 +1398,8 @@ type GunIzi = {
   donus?: number;
   /** Beklemeye başladıktan sonra panelden gelen ilk iyi yanıt: yarım saat bundan, bir kez sayılır */
   iyi?: number;
+  /** Panelden iyi yanıt gelmezse bu anda, en eski günün ardından sorulur (`yoklanacakGun`) */
+  yokla?: number;
 };
 const izi = (response: unknown): GunIzi => (response as GunIzi | null) ?? {};
 
@@ -1923,6 +1933,9 @@ function denemeDustu(row: typeof schema.outbox.$inferSelect, lastError: string) 
   dropIfStale(row);
 }
 
+/** Panel döndü, günün yarım saati işliyor: sıra bozulmaz */
+const payiIsliyor = (response: unknown, now: number) => now < (izi(response).iyi ?? 0) + SIRA_BEKLEME_MS;
+
 /**
  * Turda sorulan gün düştüyse arkasındaki günler onun sonraki denemesini bekler (yarım saati işliyorsa en çok onun sonunu).
  * false: gün kimseyi tutmuyor (geçildi, panel kendi cevabını verdi ya da kaydı artık yok), sıradaki sorulur
@@ -1936,9 +1949,43 @@ function arkadakileriBeklet(bastaki: number, arkadakiler: number[]): boolean {
   const nextAttemptAt = pay > now ? Math.min(bas.nextAttemptAt, pay) : bas.nextAttemptAt;
   for (const id of arkadakiler) {
     const r = db.select({ response: O.response }).from(O).where(and(eq(O.id, id), isNull(O.sentAt))).get();
-    if (r) db.update(O).set({ nextAttemptAt, response: { ...izi(r.response), parked: SIRA_MARK } satisfies GunIzi }).where(eq(O.id, id)).run();
+    if (!r) continue;
+    // Panel yanıt verdiyse yoklama gerekmez: günler sırasıyla gider
+    const { yokla: planli, ...iz } = izi(r.response);
+    const yokla = payiIsliyor(bas.response, now) ? undefined : planli;
+    db.update(O)
+      .set({ nextAttemptAt: Math.min(nextAttemptAt, yokla ?? Infinity), response: { ...iz, parked: SIRA_MARK, ...(yokla !== undefined ? { yokla } : {}) } satisfies GunIzi })
+      .where(eq(O.id, id))
+      .run();
   }
   return true;
+}
+
+/**
+ * En eski gün uzun süredir düşerken arkasından sorulacak gün: hiç sorulmamış ya da en önce sorulmuş olan, eşitse en yenisi.
+ * Vakti geldiyse numarası döner; yoksa anı yazılır (`YOKLAMA_GECIKMESI_MS`)
+ */
+function yoklanacakGun(bastaki: number, arkadakiler: number[]): number | null {
+  const O = schema.outbox;
+  const now = Date.now();
+  const satir = (id: number) => db.select().from(O).where(and(eq(O.id, id), isNull(O.sentAt))).get();
+  const bas = satir(bastaki);
+  if (!bas || now - bas.createdAt < YOKLAMA_MS || HIZ_HATASI.test(bas.lastError ?? '') || payiIsliyor(bas.response, now)) return null;
+  const arka = arkadakiler.flatMap((id) => satir(id) ?? []).map((r) => ({ id: r.id, nextAttemptAt: r.nextAttemptAt, iz: izi(r.response) }));
+  const planli = arka.find((r) => r.iz.yokla !== undefined);
+  if (planli) return planli.iz.yokla! <= now ? planli.id : null;
+  if (!arka.length || now - Math.max(...arka.map((r) => r.iz.denendi ?? 0)) < YOKLAMA_ARASI_MS) return null;
+  const gun = arka.reduce((a, b) => ((b.iz.denendi ?? 0) <= (a.iz.denendi ?? 0) ? b : a));
+  const yokla = now + YOKLAMA_GECIKMESI_MS;
+  db.update(O).set({ nextAttemptAt: Math.min(gun.nextAttemptAt, yokla), response: { ...gun.iz, yokla } satisfies GunIzi }).where(eq(O.id, gun.id)).run();
+  return null;
+}
+
+/** Baştaki gün kendi nedeniyle düşüyor: geçilir, bir daha kimseyi tutmaz */
+function gunuGec(id: number) {
+  const O = schema.outbox;
+  const r = db.select({ response: O.response }).from(O).where(and(eq(O.id, id), isNull(O.sentAt))).get();
+  if (r) db.update(O).set({ response: { ...izi(r.response), parked: GECILDI_MARK } satisfies GunIzi }).where(eq(O.id, id)).run();
 }
 
 /** Sıra dışındaki kayıtlardan bir turda en çok bu kadarı: "Geçmiş günleri gönder" yüzlerce gün koyabilir, kalanı sonraki dakika */
@@ -1975,9 +2022,13 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
   const denenen = new Set<number>();
   let siraDisi = 0;
   let kabul = false;
+  // Bu turda arkadaki bir gün kabul edildi: panel gün alıyor, düşen gün kimseyi tutmaz
+  let gunAliyor = false;
   const dene = async (r: (typeof bekleyen)[number]) => {
     denenen.add(r.id);
-    if ((await gonder(r.id, r.attempts, tur)) && !izi(r.response).elle) kabul = true;
+    const gitti = await gonder(r.id, r.attempts, tur);
+    if (gitti && !izi(r.response).elle) kabul = true;
+    return gitti;
   };
   for (const r of bekleyen) {
     if (!vakti(r) || denenen.has(r.id)) continue;
@@ -1986,9 +2037,17 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       continue;
     }
     for (const [i, g] of sirada.entries()) {
+      if (denenen.has(g.id)) continue;
       await dene(g);
-      const arkadakiler = sirada.slice(i + 1).map((x) => x.id);
+      const arkadakiler = sirada.slice(i + 1).flatMap((x) => (denenen.has(x.id) ? [] : [x.id]));
       if (!arkadakileriBeklet(g.id, arkadakiler)) continue;
+      const yokla = gunAliyor ? null : yoklanacakGun(g.id, arkadakiler);
+      if (yokla !== null) gunAliyor = await dene(sirada.find((x) => x.id === yokla)!);
+      if (gunAliyor) {
+        gunuGec(g.id);
+        continue;
+      }
+      if (yokla !== null) arkadakileriBeklet(g.id, arkadakiler);
       for (const id of arkadakiler) denenen.add(id);
       break;
     }

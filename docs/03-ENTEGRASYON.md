@@ -1348,6 +1348,9 @@ geçiş gününden önceki (ya da geçiş günü seçilmemişken gelen) gün **d
   - Yarım saat her günde bir kez sayılır, yeni bir dönüş onu baştan başlatmaz. Bir yayını, yeniden başlayan sunucuyu ve soğuk
     veritabanını geçirir; panel yalnız eski günde düşüyorsa bugünün gün sonu (ve e-postası) en çok bu kadar gecikir. Bu sürede
     düşen günün beklemesi de yarım saati geçmez.
+  - Panelin iyi yanıtı hiç görünmüyorsa (bağlantı sorusu da düşüyor) en eski gün altı saat bekledikten sonra, onun düşmesinden
+    15 dakika sonra bir kez daha o, yine düşerse arkadaki bir gün de sorulur (`YOKLAMA_MS`; günde en çok bir). Bu arada panel yanıt verirse yoklama
+    düşer, sıra bozulmaz. Yoklanan gün kabul edilirse eski gün geçilir, kalanlar aynı turda gider (`yokla` izi).
   - Panel yeniden dönünce (§4.2a) geçilmiş günler de o turda gün sırasında sorulur ama kimseyi tutmaz. Kabul edilen gün,
     geçilmişlere ve bekleyen düzeltmelere aynı turda bir deneme daha verir (son denemesinin üstünden yarım saat geçmişse).
   - **Sıraya girmeyenler ve kimseyi tutmayanlar:** kalıcı ret (400, 409 `z_conflict`, 413, 422), `wrong_branch`, para birimi
@@ -1359,7 +1362,7 @@ geçiş gününden önceki (ya da geçiş günü seçilmemişken gelen) gün **d
   - Kesinti yaşamamış kasada istekler, sayıları ve sıraları aynıdır (`tests/panel-normal-gun.test.ts`: değişiklikten önce
     yazılan döküm). Uzun kesintide istek sayısı önceki sürümünkini geçmez (`tests/panel-gun-sirasi.test.ts`); sık düşüp kalkan
     panelde dönüşlerin denemesi yüzünden bir gün birkaç kez fazla sorulabilir (gün en çok üç dönüşte öne alınır). Rastgele 200
-    kesintide gün sonu istekleri toplamda yaklaşık %12 azaldı, 37'sinde biraz arttı.
+    kesintide gün sonu istekleri toplamda yaklaşık %12 azaldı, 37'sinde biraz arttı (arkadaki günün yoklamasından önceki ölçüm).
 
 ### 4.2a Panel yanıt veremeyince (28 Aralık 2026)
 
