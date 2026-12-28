@@ -52,6 +52,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
   const kapali = is.asama === 'bitti' || is.asama === 'iptal';
   const listeye = (satirlar: EtiketIsiDTO['satirlar'], eklendi: (n: number) => string) => {
     const eklenen = etiketleriTamamla(satirlar.map(({ productId, kopya, stoktan }) => ({ productId, kopya, eski: null, elle: true as const, stoktan })));
+    // uyari-kodsuz: form
     if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     else if (eklenen) toast.ok(eklendi(eklenen));
     else toast.info(t('etiket.ekle.hepsiVar'));

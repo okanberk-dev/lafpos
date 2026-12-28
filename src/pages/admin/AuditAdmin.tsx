@@ -344,7 +344,7 @@ export default function AuditAdmin() {
 
   const dahaEski = () =>
     void data.fetchNextPage().then((r) => {
-      if (r.isError) toast.err(t('denetim.dahaEskiAlinamadi'));
+      if (r.isError) toast.err(`${t('denetim.dahaEskiAlinamadi')}. ${errorMessage(r.error)}`);
     });
 
   // CSV: seçili dönem; son kayıtlarda yüklenen en eski kayıttan bu ana. Bitiş en yeni kayıttan önce olmaz (tabletin saati

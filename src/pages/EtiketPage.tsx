@@ -155,6 +155,7 @@ export default function EtiketPage() {
     if (sonuc !== 'listeDolu') setAranan({ id, eklendi: true });
     if (sonuc === 'eklendi') return;
     uyar();
+    // uyari-kodsuz: form
     toast.warn(sonuc === 'urunDolu' ? t('etiket.liste.enCok', { n: KOPYA_EN_COK }) : t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
   };
   // Okutulan ya da dokunulan satır ve önizlemesi görünür yere gelir: uzun listede ekranın dışında kalırdı. Yeni ürünün

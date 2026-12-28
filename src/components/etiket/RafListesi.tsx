@@ -70,6 +70,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
 
   const ekle = () => {
     const n = etiketleriTamamla(secilen.map(({ productId, kopya, stoktan, sayiGizli }) => ({ productId, kopya, eski: null, stoktan, ...(sayiGizli ? { elle: true as const, sayildi: true as const } : {}) })));
+    // uyari-kodsuz: form
     if (n === null) return toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     if (n) toast.ok(t('etiket.ekle.eklendi', { n }));
     else toast.info(t('etiket.ekle.hepsiVar'));

@@ -756,6 +756,7 @@ function ProductDrawer({
   /** Ürün Etiket bas'ın listesinde seçili açılır; listede olanın sayısı değişmez (okutmak gibi bir artmaz) */
   const etiketBas = (id: string) => {
     if (useEtiketListesi.getState().satirlar.some((s) => s.productId === id)) etiketSec(id);
+    // uyari-kodsuz: form
     else if (etiketEkle(id) === 'listeDolu') return void toast.warn(t('stok.belgeler.etiketCok', { n: IS_ETIKET_EN_COK }));
     navigate('/etiket');
   };

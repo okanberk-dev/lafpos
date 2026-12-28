@@ -279,6 +279,7 @@ function Satis({ id }: { id: string }) {
     const fiyatsiz = order && fiyatsizSatir(order);
     if (fiyatsiz) {
       uyar();
+      // uyari-kodsuz: form
       toast.err(t('hata.fiyatsiz_satir', { urun: fiyatsiz.name }));
       return;
     }
@@ -357,9 +358,9 @@ function Satis({ id }: { id: string }) {
         const next = await openCounterSale();
         d.satisId = next.id;
         navigate(`/adisyon/${next.id}`, { replace: true });
-      } catch {
+      } catch (e) {
         gecisBitir(d);
-        toast.err(t('perakende.yeniSatisAcilamadi'));
+        toast.err(`${t('perakende.yeniSatisAcilamadi')}. ${errorMessage(e)}`);
       }
     },
     [gecisBitir, navigate, t],

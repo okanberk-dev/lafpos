@@ -78,6 +78,7 @@ export function UrunEkle({ onEkle, onKod, onToplu, children }: { onEkle: (produc
         if (!r.satirlar.length || hepsi.length >= r.toplam || hepsi.length > IS_ETIKET_EN_COK) break;
       }
       const n = etiketleriEkle(hepsi.map((u) => ({ productId: u.productId, kopya: 1, eski: null })));
+      // uyari-kodsuz: form
       if (n === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
       else if (n) toast.ok(t('etiket.ekle.eklendi', { n }));
       else toast.info(hepsi.length ? t('etiket.ekle.hepsiVar') : bosMetin);

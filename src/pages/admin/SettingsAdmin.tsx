@@ -338,10 +338,12 @@ export default function SettingsAdmin() {
     }
     // Alanın altında hata yazarken kayıt gitmez ("kaydedildi" ile hata yan yana kalmasın); sunucu da reddeder
     if (kitchenError) {
+      // uyari-kodsuz: form
       toast.err(t('ayarlar.bar.alarmKayitHata'));
       return;
     }
     if (branchError) {
+      // uyari-kodsuz: form
       toast.err(t('ayarlar.sube.gecersiz'));
       return;
     }

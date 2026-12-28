@@ -452,6 +452,7 @@ function KafeAdisyon() {
 
   // Ciro dışı kapanış sunucudaki kalemlere uygulanır: gönderilmemiş satırlar önce gönderilir ya da silinir (sessizce düşmesin)
   const compable = editable && order.paid === 0 && !order.room && (pending.length > 0 || order.items.some((i) => !i.voided && !i.complimentary));
+  // uyari-kodsuz: form
   const compAll = (kind: CompKind) => (pending.length ? toast.warn(t('siparis.onceGonder')) : setDialog(kind));
   const menuItems: { group: MenuGroup; icon: React.ReactNode; label: string; hint?: string; onClick: () => void; show: boolean; danger?: boolean }[] = [
     // Masa taşıma, birleştirme, hesap bölme ve kalem taşıma masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
