@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.140.0 (29 Aralık 2026)
+
+- Mağaza: Yönetim › Stok'taki "Panelden belgeleri al" artık bekleyen belgenin eksik ürünlerini de getirir, belge aynı basışta
+  işlenir; gün kapalıyken de.
+- Mağaza: ürünü eksik belgenin satırında kaç ürünün kasada olmadığı ve "Ürünleri yenile" düğmesi görünür. Basmak zorunlu
+  değildir, ürünler kendiliğinden de gelir. Yenilemeden sonra da gelmeyen ürün için nereye bakılacağını yazar.
+
 ## 0.139.3 (29 Aralık 2026)
 
 - Mağaza: biten sayımda henüz kasada olmayan bir ürün varsa kasa, sonucu hesaplamadan önce yeni ürünleri Asil yönetim
