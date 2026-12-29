@@ -93,6 +93,8 @@ export interface LiveEvent {
   kapali?: boolean;
   /** okc.error (K-301): tutarın adisyona işlenecek kısmı (ParaUyarisiDTO ile aynı) */
   islenecek?: number;
+  /** okc.error (K-301): bu para için "geri verildi" denmişti (ParaUyarisiDTO ile aynı) */
+  geri?: boolean;
 }
 
 /**

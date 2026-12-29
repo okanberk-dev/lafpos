@@ -804,6 +804,8 @@ export interface ParaUyarisiDTO {
   islenecek: number | null;
   /** Adisyon artık açık değil (kapandı ya da iptal edildi): müşteri iki kez ödemiş olabilir */
   kapali: boolean;
+  /** K-301: bu para için "geri verildi" denmişti, adisyonda yeri yeniden açıldı: para bizde mi sorulur */
+  geri?: boolean;
   /** Hata kaydının satırı */
   kayit: number | null;
 }

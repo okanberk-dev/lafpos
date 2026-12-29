@@ -3,10 +3,14 @@
  * parası, hangisi başka müşterinin. Ödeme penceresi ve sunucu aynı kuralı okur (28 Aralık 2026).
  */
 
-/** Adisyonun elle işlenmeyi bekleyen kısmı: tutar ve fişlerin henüz ödenmemiş kalemleri, adetleriyle */
+/**
+ * Adisyonun elle işlenmeyi bekleyen kısmı: tutar ve fişlerin henüz ödenmemiş kalemleri, adetleriyle. `cari`: cihaz onu açık
+ * hesaba kapattı, müşterinin borcuna yazılabilir
+ */
 export interface ElleBekleyen {
   tutar: number;
   kalemler: { itemId: string; qty: number }[];
+  cari?: boolean;
 }
 
 /**
@@ -26,6 +30,9 @@ export function secimKimin(secim: { itemId: string; qty: number }[], tutar: numb
   if (!secim.some((s) => fiseKalanAdet(s.qty, fis.get(s.itemId) ?? 0, odenmemis(s.itemId)) > 0)) return 'baska';
   return tutar <= bekleyen.tutar && secim.every((s) => s.qty <= (fis.get(s.itemId) ?? 0)) ? 'cihaz' : 'karisik';
 }
+
+/** Cihazın aldığı para müşterinin borcuna yazılmaz (cihazın kendisi açık hesaba kapatmadıysa): para alınmış, borç da kalırdı */
+export const elleTuruUygun = (kind: string | undefined, bekleyen: ElleBekleyen | undefined): boolean => kind !== 'cari' || !!bekleyen?.cari;
 
 /** Ödeme penceresinin tutarı ("Tamamı"nın yazdığı da): cihazda alınan para beklerken yalnız o, yoksa kalan */
 export function alinacakTutar(o: { total: number; paid: number; elle?: ElleBekleyen }): number {

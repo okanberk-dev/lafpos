@@ -33,7 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
-import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami, k301Kalemleri, uyarilariTazele, uyariliFis } from '../okc/para-uyarisi';
+import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleCariDegil, assertElleIslendi, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami, k301Kalemleri, uyarilariTazele, uyariHaliDegisti, uyariliFis } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -1734,9 +1734,10 @@ export function addPayment(
     assertNoUnpricedLine(t, o);
   }
   assertNoActiveRoom(t, orderId);
-  assertNoPendingDevice(t, orderId, !!ic);
+  // Değişimin geçen ödemesi yeni para gibidir: cihazda alınmış para işlenmeden satışı kapatmaz
+  assertNoPendingDevice(t, orderId, !!ic && !ic.degisim);
   if (input.elle) assertElleBekliyor(t, orderId);
-  else if (input.elle === false && !input.items?.length) assertElleIslendi(t, orderId);
+  else if ((input.elle === false && !input.items?.length) || ic?.degisim) assertElleIslendi(t, orderId);
   const day = requireOpenDay(t);
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
   if (!method || (!method.active && !ic?.degisim)) throw bad(ileti('hata.odemeTuruGecersiz'));
@@ -1843,6 +1844,7 @@ export function addPayment(
   let customerId: string | null = null;
   const paymentId = ulid();
   if (method.kind === 'cari') {
+    if (input.elle) assertElleCariDegil(t, orderId);
     need(actor, 'cari.yonet');
     customerId = input.customerId ?? o.customerId;
     if (!customerId) throw bad(ileti('hata.customer_required'), 'customer_required');
@@ -1917,7 +1919,7 @@ export function addPayment(
     releasePaidHeld(t, fx, orderId, actor.user.id);
     eksikUyarisiniKapat(t, fx, orderId, actor.user.id);
   }
-  if (!ic) uyarilariTazele(t, fx, orderId);
+  if (!ic || ic.degisim) uyarilariTazele(t, fx, orderId);
   orderEvents(fx, updated, actor.user.id, closed ? 'order.closed' : 'payment.added');
   fx.emit({ topic: 'cash', kind: 'payment.added', orderId, byUserId: actor.user.id });
   if (customerId) fx.emit({ topic: 'customers', kind: 'ledger', byUserId: actor.user.id });
@@ -1999,8 +2001,10 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
   // Ödeme iptali hesabı değiştirir: elle paylar düşer, kalan yeniden eşit bölünür
   if (o.splitAmounts) t.update(schema.orders).set(dropManualShares(o)).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
-  // Kalem iadesinin ve bütün satış iptalinin ara adımında bakılmaz: adisyon hemen yeniden kapanır
-  if (!input.partOfRefund && !input.butunSatis) uyarilariTazele(t, fx, orderId, true);
+  // Kalem iadesinin ve bütün satış iptalinin ara adımında bakılmaz: adisyon hemen yeniden kapanır. Satış iptalinde ödeme
+  // müşteriye döner: elle işlenmiş cihaz parası için ikinci iade istenmez
+  if (input.butunSatis) elleTasi(t, orderId, p.id, null);
+  else if (!input.partOfRefund) uyarilariTazele(t, fx, orderId, true);
   // Kapanmış satış açıldı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
   if (wasClosed) stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
@@ -2032,6 +2036,7 @@ export function reopenOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   uncreditCustomer(t, o);
   t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null, updatedAt: Date.now() }).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  uyariHaliDegisti(t, fx, orderId);
   stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
     userId: actor.user.id,
@@ -2258,7 +2263,7 @@ function refundItemsIc(
     for (const r of t.select({ id: schema.fiscalReceipts.id, paymentIds: schema.fiscalReceipts.paymentIds }).from(schema.fiscalReceipts).where(eq(schema.fiscalReceipts.orderId, orderId)).all()) {
       if (r.paymentIds.includes(p.id)) t.update(schema.fiscalReceipts).set({ paymentIds: [...r.paymentIds, fresh.id] }).where(eq(schema.fiscalReceipts.id, r.id)).run();
     }
-    elleTasi(t, orderId, p.id, fresh.id);
+    elleTasi(t, orderId, p.id, fresh);
   });
   const result = { refunded: plan.refund, methods: [...methods.values()] };
   const geriKodlar = result.methods.flatMap((m) => (kodlar.has(m.methodId) ? [{ methodId: m.methodId, name: m.name, reference: kodlar.get(m.methodId)! }] : []));
@@ -2535,7 +2540,7 @@ export function addExternalPayments(
   userId: string,
   fx: Effects,
   orderId: string,
-  input: { payments: { methodId: string; amount: number; note?: string | null }[]; items: PaidItem[] },
+  input: { payments: { methodId: string; amount: number; note?: string | null }[]; items: PaidItem[]; kalemlerDenetlensin?: boolean },
 ): { order: OrderRow; closed: boolean; paymentIds: string[] } {
   const o = loadOrder(t, orderId);
   if (o.status !== 'acik') throw conflict(ileti('hata.adisyon.artikAcikDegil'), 'order_closed');
@@ -2546,6 +2551,12 @@ export function addExternalPayments(
   const remaining = totals.total - paidSoFar;
   const sum = input.payments.reduce((a, p) => a + p.amount, 0);
   if (sum > remaining) throw conflict(ileti('hata.yazarkasa.fazlaOdeme', { odenen: tl(sum), kalan: tl(remaining) }), 'overpay');
+  // Gönderimi hata görünen sepet adisyonu kilitlemez: kalemi bu arada başka yoldan ödendiyse (ya da iptal, ikram edildiyse)
+  // cihazın parası kalemsiz yazılıp öbür müşterinin hesabını kapatırdı; K-301 olur, para geri verilir
+  const istenen = (id: string) => input.items.reduce((a, s) => a + (s.itemId === id ? s.qty : 0), 0);
+  if (input.kalemlerDenetlensin && items.some((i) => istenen(i.id) > (i.voided || i.complimentary ? 0 : i.qty - i.paidQty))) {
+    throw conflict(ileti('hata.yazarkasa.kalemiOdenmis'), 'okc_kalem_odenmis');
+  }
 
   const marked: PaidItem[] = [];
   for (const sel of input.items) {
@@ -2638,7 +2649,7 @@ export function addExternalPayments(
   // Hesap açık kaldı: yazarkasada seçili kalemle tamamen ödenen bekleyen satır bara gider
   if (!closed) {
     releasePaidHeld(t, fx, orderId, userId);
-    eksikUyarisiniKapat(t, fx, orderId, userId);
+    eksikUyarisiniKapat(t, fx, orderId, userId, false, ids);
   }
   uyarilariTazele(t, fx, orderId);
   orderEvents(fx, updated, userId, closed ? 'order.closed' : 'payment.added');

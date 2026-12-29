@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alinacakTutar, type ElleBekleyen, fiseKalanAdet, secimKimin } from '@shared/elle-islem';
+import { alinacakTutar, type ElleBekleyen, elleTuruUygun, fiseKalanAdet, secimKimin } from '@shared/elle-islem';
 
 /**
  * Cihazda alınıp yazılamayan paranın (K-301) elle işlenmesinde ödeme penceresinin kararları. Uydurma hesap: 245 + 180 + 80 =
@@ -40,6 +41,14 @@ describe('Seçilen kalemler kimin', () => {
     expect(secimKimin([bir('a')], 24500, elle, adet({ a: 2 }))).toBe('baska');
     expect(secimKimin([bir('a')], 24500, elle, adet({ a: 1 }))).toBe('cihaz');
     expect(secimKimin([bir('a', 2)], 49000, elle, adet({ a: 2 }))).toBe('karisik');
+  });
+
+  it('cihazın parası açık hesaba yazılmaz; cihaz açık hesap bildirdiyse yazılır. Ödeme penceresi de bu kuralı okur', () => {
+    expect([elleTuruUygun('cari', elle), elleTuruUygun('cari', { ...elle, cari: true }), elleTuruUygun('kart', elle), elleTuruUygun('cari', undefined)]).toEqual([false, true, true, false]);
+    const pencere = readFileSync(new URL('../src/pages/order/PaymentModal.tsx', import.meta.url), 'utf8');
+    expect(pencere).toMatch(/const elleTuruYok = elleIsi && !elleTuruUygun\(/);
+    expect(pencere).toMatch(/const valid = [^;]*!elleTuruYok/);
+    expect(pencere).toMatch(/key: 'diger'.*\(!elleIsi \|\| elleTuruUygun\(m\.kind, order\.elle\)\)/);
   });
 
   it('fişe düşen adet', () => {

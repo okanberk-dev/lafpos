@@ -116,14 +116,34 @@ describe('para uyarısının kutusu', () => {
     expect(metinOf(m)).toMatch(/yeniden almayın/i);
   });
   it('adisyon açıkken elle işlemeyi, kapanmışken cihazın fişini geri almayı söyler; yetkisiz kişi yöneticiyi çağırır', async () => {
-    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (u: Pick<ParaUyarisiDTO, 'kapali' | 'islenecek'>, yetkili: boolean) => 'paraUyari.acikYetkili' };
-    const soz = (kapali: boolean, yetkili: boolean) => cevir('tr', k301Anahtari({ kapali, islenecek: kapali ? 0 : 25_000 }, yetkili), { tutar: '₺250,00' });
+    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (u: Pick<ParaUyarisiDTO, 'kapali' | 'islenecek' | 'tutar' | 'geri'>, yetkili: boolean) => 'paraUyari.acikYetkili' };
+    const soz = (kapali: boolean, yetkili: boolean) => cevir('tr', k301Anahtari({ kapali, tutar: 25_000, islenecek: kapali ? 0 : 25_000 }, yetkili), { tutar: '₺250,00' });
     expect(soz(false, true)).toMatch(/₺250,00.*Yeniden almayın.*Başka yoldan aldım/);
     expect(soz(true, true)).toMatch(/fişini iptal edin ya da parayı geri verin/);
     expect(soz(true, true)).not.toMatch(/Başka yoldan/);
     for (const kapali of [true, false]) expect(soz(kapali, false)).toMatch(/yöneticiyi çağırın/i);
     // Oturumsuz çizim yetkisizdir
     expect(metinOf(await kutu({ uyari: uyari() }))).toMatch(/250.*yöneticiyi çağırın/);
+  });
+  it('hangi hâlde hangi cümle: bir kısmı sığıyorsa iki tutar da yazar; geri verildi denmişse "Para bizde" ve "Geri verildi" sorulur', async () => {
+    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (u: object, yetkili: boolean) => string };
+    const hal = (ek: object) => [true, false].map((y) => k301Anahtari({ kapali: false, tutar: 26_000, islenecek: 26_000, ...ek }, y));
+    expect(hal({})).toEqual(['paraUyari.acikYetkili', 'paraUyari.acikPersonel']);
+    expect(hal({ islenecek: null })).toEqual(['paraUyari.acikYetkili', 'paraUyari.acikPersonel']);
+    expect(hal({ islenecek: 23_400 })).toEqual(['paraUyari.kismiYetkili', 'paraUyari.acikPersonel']);
+    expect(hal({ islenecek: 0 })).toEqual(['paraUyari.fazlaYetkili', 'paraUyari.fazlaPersonel']);
+    expect(hal({ kapali: true, islenecek: 0 })).toEqual(['paraUyari.kapaliYetkili', 'paraUyari.kapaliPersonel']);
+    expect(hal({ geri: true })).toEqual(['paraUyari.geriYetkili', 'paraUyari.geriPersonel']);
+    for (const dili of ['tr', 'en'] as const)
+      for (const a of ['paraUyari.kismiYetkili', 'paraUyari.onay.kismi'] as const) {
+        const s = cevir(dili, a, { tutar: '₺260', islenecek: '₺234', geri: '₺26' });
+        expect(s).toMatch(/₺260[^₺].*₺234.*₺26\b/);
+        expect(s).not.toMatch(/[{}]/);
+      }
+    const geri = metinOf(await kutu({ uyari: uyari({ geri: true }) }));
+    expect(geri).toMatch(/Geri verildi Para bizde/);
+    expect(geri).not.toMatch(/Anladım/);
+    expect(oku('src/components/ParaUyarisi.tsx')).toMatch(/const gorulen = hal \? \{ tutar: u\.tutar, islenecek: u\.islenecek, kapali: u\.kapali \} : undefined;/);
   });
   it('yazarkasa özelliği kapalı şubede sorulmaz (uç 403 verir); özellik kapanmadan önceki açık uyarı kapatılana dek sorulur', async () => {
     const { paraUyarisiSorulur } = (await load('src/components/ParaUyarisi.tsx')) as { paraUyarisiSorulur: (p: unknown, okc: unknown) => boolean };

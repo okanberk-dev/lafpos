@@ -786,7 +786,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     let res: ReturnType<typeof addExternalPayments>;
     try {
       res = tx((t) => {
-        const out = addExternalPayments(t, userId, fx, r.orderId, { payments, items: r.items });
+        const out = addExternalPayments(t, userId, fx, r.orderId, { payments, items: r.items, kalemlerDenetlensin: r.status === 'hata' });
         t.update(schema.fiscalReceipts)
           .set({ status: 'tamamlandi', zNo: result.zNo, receiptNo: result.receiptNo, result, paymentIds: out.paymentIds, completedAt: now, updatedAt: now, error: null })
           .where(eq(schema.fiscalReceipts.id, r.id))
@@ -874,7 +874,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
             ? `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; elle işlenen ${tl(elle.kalan)} başka parayla aynı ödemede olduğu için geri alınmadı. O ödemeyi adisyondan iptal edip kalanını yeniden alın`
             : out.refunded
             ? `#${target.no} adisyonun yazarkasa fişi iptal edildi; ${tl(out.refunded)} ödeme geri alındı${reopened ? ' ve adisyon yeniden açıldı' : ''}`
-            : r.paymentIds.length || elle.hepsi.length
+            : r.paymentIds.length || elleNotu(stored).length
               ? `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; ödemesi AsilPOS'ta zaten iptal edilmişti, adisyon değişmedi`
               : `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; AsilPOS'a işlenmiş ödemesi yoktu, adisyon değişmedi`,
         });
@@ -1036,7 +1036,7 @@ function islenemedi(r: ReceiptRow, result: FiscalResult, alinan: number, e: unkn
   try {
     tx((t) => {
       t.update(schema.fiscalReceipts)
-        .set({ status: 'hata', result: uyariliSonuc(result, { ...u, at: now, kayit }), error: `${u.kod === 'K-301' ? 'Ödeme alındı' : 'Fiş kesildi'} ama AsilPOS'a işlenemedi: ${neden}`, updatedAt: now })
+        .set({ status: 'hata', result: uyariliSonuc(result, { ...u, at: now, kayit }), error: u.kod === 'K-301' ? `Ödeme alındı ama AsilPOS'a işlenemedi: ${neden}` : `Fiş kesildi ama AsilPOS'a işlenemedi: ${neden}`, updatedAt: now })
         .where(eq(schema.fiscalReceipts.id, r.id))
         .run();
       fx.audit(t, { action: 'okc.apply_failed', severity: 'alarm', orderId: r.orderId, amount: r.amount, message: `Yazarkasada ${tl(r.amount)} ${alinan < r.amount ? `fiş kesildi (alınan ${tl(alinan)})` : 'ödendi'} ama AsilPOS'a işlenemedi: ${neden}` });

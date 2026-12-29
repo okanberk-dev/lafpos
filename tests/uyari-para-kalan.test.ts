@@ -53,7 +53,7 @@ const fis = async (orderId: string, id: string) => (await h.ok<Fis[]>('kasa', 'G
 const oku = (id: string) => h.ok<OrderDTO>('patron', 'GET', `/orders/${id}`);
 const ode = (id: string, amount: number, kind = 'kart', ek: object = {}) => h.call<Yanit>('kasa', 'POST', `/orders/${id}/payments`, { methodId: tur(kind), amount, ...ek });
 const elle = (id: string, amount: number, ek: object = {}) => ode(id, amount, 'kart', { elle: true, ...ek });
-const anladim = async (f: Fis) => expect(await h.call<Yanit>('mudur', 'POST', `/okc/para-uyarilari/${f.id}/onay`, {})).toMatchObject({ status: 200 });
+const anladim = async (f: Fis, govde: object = {}) => expect(await h.call<Yanit>('mudur', 'POST', `/okc/para-uyarilari/${f.id}/onay`, govde)).toMatchObject({ status: 200 });
 const kalemi = (o: OrderDTO, sira: number, qty = 1) => ({ itemId: o.items[sira]!.id, qty });
 
 /** Sepet iptal sayıldı, cihazın "ödendi"si sonradan geldi */
@@ -122,7 +122,8 @@ describe('İşlenmemiş para "Anladım"dan sonra kaybolmaz', () => {
     expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301', tutar: o.total, kapali: false });
     expect(olaylar.find((e) => e.kind === 'okc.error')).toMatchObject({ kod: 'K-301', orderId: o.id, kapali: false });
     expect(await ode(o.id, o.total, 'nakit')).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
-    await anladim(f);
+    // Müşteriye nakdi geri verildi, cihazın parası bizde
+    await anladim(f, { geri: false });
     expect((await elle(o.id, o.total)).status).toBe(200);
     expect(await oku(o.id)).toMatchObject({ status: 'kapali', paid: o.total });
     expect(await uyarisi(f.id)).toBeUndefined();
@@ -226,8 +227,8 @@ describe('Kalemi başka yoldan ödenmiş müşterinin parası öbürlerine yazı
     await anladim(f);
     const p = (await oku(o.id)).payments[0]!;
     await h.ok('patron', 'POST', `/orders/${o.id}/payments/${p.id}/refund`, { reason: 'Deneme' });
-    expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301', tutar: pay, kapali: false, islenecek: pay });
-    await anladim(f);
+    expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-301', tutar: pay, kapali: false, islenecek: pay, geri: true });
+    await anladim(f, { geri: false });
     expect((await oku(o.id)).elle).toEqual({ tutar: pay, kalemler: [kalemi(o, 0)] });
   });
 

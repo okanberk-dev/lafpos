@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, Smartphone, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COMP_KINDS, compReasonsOf } from '@shared/comp';
-import { alinacakTutar, secimKimin } from '@shared/elle-islem';
+import { alinacakTutar, elleTuruUygun, secimKimin } from '@shared/elle-islem';
 import { paraKesri, parseTL, splitEven, suggestCash, tl, tlShort } from '@shared/money';
 import { amountForItems, itemPayLines, unpaidLineAmount } from '@shared/order-calc';
 import { fmtTime } from '@shared/time';
@@ -395,6 +395,8 @@ export function PaymentModal({
   // seçilirse ikisi ayrı alınır: birlikte "Başka yoldan aldım" denseydi alınmamış para alınmış yazılırdı
   const secim = elle > 0 && mode === 'kalem' && picked.length > 0 ? secimKimin(picked, Math.min(remaining, itemsAmount), order.elle, (id) => unpaidItems.reduce((a, i) => a + (i.id === id ? i.qty - i.paidQty : 0), 0)) : null;
   const elleIsi = elle > 0 && secim !== 'baska';
+  /** Açık hesap seçiliyken cihazda alınan para seçildi: tür yeniden seçilir (sunucu da reddeder) */
+  const elleTuruYok = elleIsi && !elleTuruUygun(method?.kind, order.elle);
   const elleEngeli = secim === 'karisik' ? tt('odeme.adim.elleAyri') : mode === 'paylas' && elleKismi ? tt('odeme.adim.onceElle') : null;
 
   // Paylar: ödenenler ödemelerdeki pay numarasından, ödenmeyenler sunucunun hesabından (split.shares)
@@ -463,7 +465,7 @@ export function PaymentModal({
   // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıyken ödeme alınmaz (sunucu da reddeder)
   const ref = islemKoduDurumu(method, refText);
   const refBlocked = ref.eksik || !!ref.bicim;
-  const valid = !!method && amount > 0 && !overRemaining && !elleAsildi && !elleEngeli && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block && !refBlocked && !alinmisOdeme;
+  const valid = !!method && amount > 0 && !overRemaining && !elleAsildi && !elleEngeli && !elleTuruYok && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block && !refBlocked && !alinmisOdeme;
   // Ciro dışı kapanış (İşlemler menüsüyle aynı kural): ödeme alınmamış, oda sayaçsız, ücretli kalemi olan açık adisyon
   const compable = !alinmisOdeme && order.status === 'acik' && order.paid === 0 && !order.room && order.items.some((i) => !i.voided && !i.complimentary);
   /** Ödenmezde kişi zorunlu (OdenmezModal), ikram ve zayide kişi sorulmaz */
@@ -803,6 +805,8 @@ export function PaymentModal({
     ? tt('odeme.adim.cihazdaAlindi')
     : elleEngeli
       ? elleEngeli
+    : elleTuruYok
+      ? tt('odeme.adim.turSecin')
     : cariOver
       ? tt('odeme.adim.sinirAsiliyor')
       : splitBlocks
@@ -860,7 +864,7 @@ export function PaymentModal({
   const methodGroups = [
     { key: 'ana', label: null, items: boot.paymentMethods.filter((m) => m.kind === 'nakit' || m.kind === 'kart') },
     { key: 'yemek', label: tt('odeme.grup.yemek'), items: boot.paymentMethods.filter((m) => m.kind === 'yemek') },
-    { key: 'diger', label: tt('odeme.grup.diger'), items: boot.paymentMethods.filter((m) => m.kind !== 'nakit' && m.kind !== 'kart' && m.kind !== 'yemek') },
+    { key: 'diger', label: tt('odeme.grup.diger'), items: boot.paymentMethods.filter((m) => m.kind !== 'nakit' && m.kind !== 'kart' && m.kind !== 'yemek' && (!elleIsi || elleTuruUygun(m.kind, order.elle))) },
   ].filter((g) => g.items.length > 0);
   const pickMethod = (m: PaymentMethodDTO) => {
     setMethod(m);
