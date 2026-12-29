@@ -169,6 +169,46 @@ describe('kasa bilgisayarının adresi', () => {
     expect(yerles(wifi(C))).toMatchObject({ eski: B, yeni: C });
   });
 
+  it('uyarının süresi kasa kapalıyken dolduysa ve adres yeniden değiştiyse yenisi söylenir', () => {
+    baglan(A);
+    expect(yerles(wifi(B))).toMatchObject({ eski: A, yeni: B });
+    an += 6 * 86_400_000;
+    baglan(B);
+    takip.adresTakibiSifirla();
+    an += 2 * 86_400_000;
+    expect(yerles(wifi(C), 3)).toMatchObject({ eski: B, yeni: C });
+  });
+
+  it('modem kapalıyken yazıcının ağı karekod olmaz: şerit dururken de, müşteri ekranında da; yazıcı arada kapansa da', () => {
+    const yazici: Kartlar = { Ethernet: [nic('192.168.123.1')] };
+    baglan(A, { ...yazici, ...wifi(A) });
+    tur({ ...yazici, ...wifi(A) });
+    expect(takip.tabletUrl(yazici, an)).toBeNull();
+    // Yazıcı gece kapalıydı, sabah açıldı; modem hâlâ kapalı
+    expect(yerles(wifi(A))).toBeNull();
+    expect(yerles(yazici, 30)).toBeNull();
+    expect(takip.tabletUrl(yazici, an)).toBeNull();
+    expect(yerles({ ...yazici, ...wifi(B) })).toMatchObject({ eski: A, yeni: B });
+    yerles(yazici, 3);
+    expect(takip.tabletUrl(yazici, an)).toBeNull();
+    // Tablet gerçekten o karttan bağlanırsa adresi verilir
+    baglan('192.168.123.1', yazici);
+    expect(takip.tabletUrl(yazici, an)).toContain('//192.168.123.1:');
+  });
+
+  it('eski adres dönmeden kalkan şerit denetim kaydına "eski adresine döndü" yazmaz', async () => {
+    baglan(A);
+    an += 5 * 3_600_000;
+    expect(yerles(wifi(B))).toMatchObject({ eski: A, yeni: B });
+    const once = (await kayitlar()).length;
+    // Tabletler B'yi kullanır; A'nın son kullanımı bir haftayı, şeridin süresinden önce geçer
+    an = OGLEN + 7 * 86_400_000 + 3_600_000;
+    baglan(B);
+    expect(yerles(wifi(B))).toBeNull();
+    expect(takip.adresDegisimi(an)).toBeNull();
+    expect((await kayitlar()).length).toBe(once);
+  });
+
   it('tabletler günler önce bıraktığı adres kaybolunca söylenmez', () => {
     const iki: Kartlar = { ...wifi(A), Ethernet: [nic(B)] };
     baglan(B, iki);

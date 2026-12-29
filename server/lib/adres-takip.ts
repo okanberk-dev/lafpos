@@ -33,6 +33,7 @@ const UYARI_MS = 7 * 86_400_000;
 const AYNI_AGDA_TUR = 2;
 const BASKA_AGDA_TUR = 10;
 const EN_COK = 4;
+const YAN_EN_COK = 8;
 /** Kullanım anı her istekte yazılmaz */
 const YAZMA_ARASI_MS = 3_600_000;
 
@@ -110,18 +111,20 @@ export function adresTuru(kartlar = networkInterfaces(), now = Date.now()): AgAd
   const son = kayip.at(-1);
   if (!son) {
     aday = null;
-    const yan = aglar.map((a) => a.address).filter((x) => !kullanilan.some((k) => k.adres === x));
-    if (degisim) kaydet({ ...kayit, yan, degisim: null }, `Kasa bilgisayarı eski ağ adresine döndü (${degisim.eski}): tabletler yeniden bağlanır`, 'info');
-    else if (yan.join() !== (kayit.yan ?? []).join()) setSyncState(ANAHTAR, { ...kayit, yan } satisfies Kayit);
+    // Yazıcısı kapanınca kartı kaybolur: yan adres, bir tablet ondan bağlanana kadar unutulmaz
+    const yan = [...new Set([...(kayit.yan ?? []), ...aglar.map((a) => a.address)])].filter((x) => !kullanilan.some((k) => k.adres === x)).slice(-YAN_EN_COK);
+    if (degisim && bul(aglar, degisim.eski)) kaydet({ ...kayit, yan, degisim: null }, `Kasa bilgisayarı eski ağ adresine döndü (${degisim.eski}): tabletler yeniden bağlanır`, 'info');
+    else if (degisim || yan.join() !== (kayit.yan ?? []).join()) setSyncState(ANAHTAR, { ...kayit, yan, degisim: null } satisfies Kayit);
     return null;
   }
-  // Söylenen değişikliğin süresi doldu, kimse "tamam"a basmadı: tabletler çoktan geçti, kaybolan adres unutulur
+  // Söylenen değişikliğin süresi doldu, kimse "tamam"a basmadı: tabletler çoktan geçti, kaybolan adres unutulur. Sonradan
+  // kullanılmış adres izlenir (süre kasa kapalıyken dolmuş, adres yeniden değişmiş olabilir)
   if (degisim && now - degisim.at > UYARI_MS) {
     aday = null;
-    const kalan = kullanilan.filter((k) => bul(aglar, k.adres));
+    const kalan = kullanilan.filter((k) => bul(aglar, k.adres) || k.at > degisim.at);
     const yeni = bul(aglar, degisim.yeni);
     setSyncState(ANAHTAR, { ...kayit, degisim: null, kullanilan: kalan.length || !yeni ? kalan : [{ adres: yeni.address, kart: yeni.name, at: now }] } satisfies Kayit);
-    return null;
+    return adresTuru(kartlar, now);
   }
   const kullanilanAg = bul(aglar, kullanilan.findLast((k) => bul(aglar, k.adres))?.adres);
   const yakin = aglar.find((a) => a.name === son.kart) ?? aglar.find((a) => agi(a.address) === agi(son.adres)) ?? kullanilanAg;
@@ -155,11 +158,15 @@ export function adresDegisimi(now = Date.now()): AgAdresiDegisimi | null {
   return d && now - d.at <= UYARI_MS ? d : null;
 }
 
-/** Tablete yazılacak ya da karekodu okutulacak adres: söylenen yeni adres, yoksa tabletlerin son bağlandığı, o da yoksa ilk kart */
+/**
+ * Tablete yazılacak ya da karekodu okutulacak adres: söylenen yeni adres, yoksa tabletlerin son bağlandığı, o da yoksa ilk
+ * kart. Yalnız yazıcının ağı kaldıysa hiç yok (ekran kasanın ağda görünmediğini yazar)
+ */
 export function tabletUrl(kartlar = networkInterfaces(), now = Date.now()): string | null {
   const aglar = tabletAglari(kartlar);
-  const kullanilan = oku()?.kullanilan.findLast((k) => bul(aglar, k.adres));
-  return (bul(aglar, adresDegisimi(now)?.yeni) ?? bul(aglar, kullanilan?.adres) ?? aglar[0])?.url ?? null;
+  const kayit = oku();
+  const kullanilan = kayit?.kullanilan.findLast((k) => bul(aglar, k.adres));
+  return (bul(aglar, adresDegisimi(now)?.yeni) ?? bul(aglar, kullanilan?.adres) ?? aglar.find((a) => !kayit?.yan?.includes(a.address)))?.url ?? null;
 }
 
 /**

@@ -799,7 +799,8 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
   kaydına yazılır, patronun telefonuna 08.00 ile 23.00 arasında bir bildirim gider (iki haber arası en az 6 saat; gidene dek
   eski adres dönerse hiç gitmez). "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; kaybolan adres geri
   gelirse ya da 7 gün geçerse kendiliğinden kalkar. Kopan kablo, eklenen ikinci kart, sanal kart, Tailscale ve VPN
-  değişiklik sayılmaz; yazıcının kendi ağı gibi hiçbir tabletin bağlanmadığı kart yeni adres diye gösterilmez; hiç tablet bağlanmayan kasada satır çıkmaz.
+  değişiklik sayılmaz; yazıcının kendi ağı gibi hiçbir tabletin bağlanmadığı kart yeni adres diye gösterilmez
+  (bilinen sınır: eski ağ dururken bağlanan yeni modem de böyle sayılır; eski ağ sonra kapanırsa kasa yenisini ancak bir cihaz oradan bağlanınca söyler); hiç tablet bağlanmayan kasada satır çıkmaz.
   Kasa Windows'a sabit IP yazmaz (başka cihazla çakışabilir, modem değişince kasa internetten kopar): kalıcısı modemdeki
   sabitlemedir (§1).
 - Müşteriye dönük tabletin adresi kasa bilgisayarında `localhost` değil kasanın ağdaki adresidir (`src/lib/ag-adresi.ts`):
