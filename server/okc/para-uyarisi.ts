@@ -220,6 +220,7 @@ function k301Durumu(t: Tx | DB, orderId: string): Map<string, K301Durumu> {
   const totals = o?.totals ?? { lineNet: {} };
   let bos = o?.status === 'acik' ? Math.max(0, o.total - o.paid) : 0;
   const gecerli = new Map(odemeler.map((p) => [p.id, kalemAdetleri(p.items ?? [])]));
+  const kalemsizOdeme = new Set(odemeler.filter((p) => !p.items?.length).map((p) => p.id));
   const geriVerilen = (r: (typeof fisler)[number]) => !!(r.result as FisUyarisi).uyariOnay?.kapali || elleNotu(r.result).some((e) => e.soz);
   for (const r of [...fisler.filter((x) => !geriVerilen(x)), ...fisler.filter(geriVerilen)]) {
     const s = r.result as FisUyarisi;
@@ -244,10 +245,13 @@ function k301Durumu(t: Tx | DB, orderId: string): Map<string, K301Durumu> {
     // Geri verildi denen kısım beklenmez, ama yeri varsa söylenir
     const soz = Math.min(hepsi, elleNotu(s).reduce((a, e) => a + (e.soz ? e.tutar : 0), 0));
     const kalan = hepsi - soz;
-    const { tutar, kalemler } = siganKalemler(totals, lines, fiste);
+    // Parası bitmiş fiş yer tutmaz: kalemi sıradaki fişe kalır
+    const { tutar, kalemler } = hepsi > 0 ? siganKalemler(totals, lines, fiste) : { tutar: 0, kalemler: [] };
     // Fişin kalem taşımayan kısmı (servis bedeli) kalemlerle birlikte sığar; satır tutarları yoksa (eski sepet) bilinmez
     const kalemsiz = r.items.every((i) => i.amount != null) ? Math.max(0, r.amount - r.items.reduce((a, i) => a + i.amount!, 0)) : 0;
-    const deger = tutar + (kalemler.length ? kalemsiz : 0);
+    // Kalem seçilmeden işlenen tutar da fişin ödenmemiş kalemlerini karşılamıştır: düşmezse fişin fazlası öbür müşteriye yazılırdı
+    const tutarla = elle.reduce((a, e) => a + (e.id != null && kalemsizOdeme.has(e.id) ? e.tutar : 0), 0);
+    const deger = Math.max(0, tutar + (kalemler.length ? kalemsiz : 0) - tutarla);
     const yer = Math.min(bos, hepsi - deger <= kurus && kalemler.length ? hepsi : Math.min(hepsi, deger));
     const sigan = Math.min(yer, kalan);
     const geri = soz > 0 && yer - kalan > kurus ? yer - kalan : 0;
@@ -287,13 +291,14 @@ export const k301Kalemleri = (t: Tx | DB, orderId: string): Map<string, FisKalem
 
 /**
  * Kapatılmış K-301 uyarıları yeniden sorulur, ödeme alınınca, adisyon kapanınca ve iptal edilince: cihazın parası daha
- * işlenmeden adisyonda yeri kalmadıysa müşteri fazladan ödemiştir, uyarı "geri verin" diye döner. `odemeIptali`: adisyonun
- * ödemesi iptal edildi; geri verildi denmiş paranın yeri açıldıysa aynı tutar yeniden alınmasın diye uyarı döner (`geri`:
- * para bizde mi, döndü mü sorulur). Kalem iadesinin ara adımlarında çağrılmaz
+ * işlenmeden adisyonda yeri kalmadıysa müşteri fazladan ödemiştir, uyarı "geri verin" diye döner. `yerAcildi`: adisyonun
+ * ödemesi iptal edildi ya da ikram geri alındı; geri verildi denmiş paranın yeri açıldıysa aynı tutar yeniden alınmasın diye
+ * uyarı döner (`geri`: para bizde mi, döndü mü sorulur). Kapatılmış fişin iptal edilen elle ödemesi de döner; yerini o anda
+ * öbür fiş tutuyor olsa da (sırası gelince işlenir). Kalem iadesinin ara adımlarında çağrılmaz
  */
-export function uyarilariTazele(t: Tx, fx: Effects, orderId: string, odemeIptali = false): void {
+export function uyarilariTazele(t: Tx, fx: Effects, orderId: string, yerAcildi = false): void {
   uyariHaliDegisti(t, fx, orderId);
-  const donen = [...k301Durumu(t, orderId)].filter(([, d]) => d.onay && (d.geri > 0 ? odemeIptali : d.kalan > 0 && (d.onay.kapali ? odemeIptali && d.sigan > 0 : d.sigan <= 0)));
+  const donen = [...k301Durumu(t, orderId)].filter(([, d]) => d.onay && (d.geri > 0 ? yerAcildi : d.kalan > 0 && (d.onay.kapali ? yerAcildi : d.sigan <= 0)));
   for (const [id] of donen) {
     const r = t.select().from(F).where(eq(F.id, id)).get()!;
     const { uyariOnay: _, ...s } = r.result as FisUyarisi;
@@ -404,9 +409,10 @@ export function assertElleCari(t: Tx | DB, orderId: string, dagilim: Map<string,
  * Ödemenin cihazda alınan paraya düşen kısmı, fiş başına (yazılmadan önce hesaplanır). `elle`: ekran "Başka yoldan aldım"
  * dedi, ödemenin tamamı o para olmalıdır: tutarı bekleyeni aşarsa, fişin dışında kalem ya da adet içerirse 409 `okc_elle`
  * (fazlası alınmamış parayı alınmış gösterir, hesap eksik parayla kapanırdı). Demediyse yalnız kalem seçilen ödemede fişin
- * kalemlerine düşen kısım sayılır; satırın fişte olmayan adedi önce ödenir. `odenmemis`: satırın bu ödemeden önceki adedi
+ * kalemlerine düşen kısım sayılır; satırın fişte olmayan adedi önce ödenir. `odenmemis`: satırın bu ödemeden önceki adedi.
+ * `cari`: açık hesap ödemesi önce cihazın açık hesaba kapattığı kısma düşer, öbür türler önce onun dışındakine
  */
-export function elleDagit(t: Tx | DB, orderId: string, p: { amount: number; items: PaidItem[] | null }, elle: boolean, odenmemis: (itemId: string) => number): Map<string, number> {
+export function elleDagit(t: Tx | DB, orderId: string, p: { amount: number; items: PaidItem[] | null }, elle: boolean, cari: boolean, odenmemis: (itemId: string) => number): Map<string, number> {
   const out = new Map<string, number>();
   if (!elle && !p.items?.length) return out;
   const bekleyen = [...elleIslenecek(t, orderId)].filter(([, r]) => r.tutar > 0);
@@ -418,8 +424,17 @@ export function elleDagit(t: Tx | DB, orderId: string, p: { amount: number; item
         return { itemId: i.itemId, qty: adet, amount: adetTutari(i, adet) };
       })
     : null;
+  const sinir = cariSinirlari(t, orderId);
+  const cariPayi = (id: string) => sinir.get(id) ?? 0;
+  const sirali = [...bekleyen].sort(([a], [b]) => (cari ? cariPayi(b) - cariPayi(a) : cariPayi(a) - cariPayi(b)));
   let kalan = p.amount;
-  for (const [id, r] of bekleyen) {
+  const yaz = (id: string, tutar: number) => {
+    if (tutar <= 0) return;
+    kalan -= tutar;
+    out.set(id, (out.get(id) ?? 0) + tutar);
+  };
+  if (!secim) for (const [id, r] of sirali) yaz(id, Math.min(kalan, cari ? cariPayi(id) : r.tutar - cariPayi(id)));
+  for (const [id, r] of sirali) {
     let pay = kalan;
     if (secim) {
       pay = 0;
@@ -432,10 +447,7 @@ export function elleDagit(t: Tx | DB, orderId: string, p: { amount: number; item
         s.amount -= tutar;
       }
     }
-    const tutar = Math.min(kalan, r.tutar, pay);
-    if (tutar <= 0) continue;
-    kalan -= tutar;
-    out.set(id, tutar);
+    yaz(id, Math.min(kalan, r.tutar - (out.get(id) ?? 0), pay));
   }
   if (elle && kalan > 0) throw conflict(ileti('hata.yazarkasa.elleFazla', { tutar: tl(bekleyen.reduce((a, [, r]) => a + r.tutar, 0)) }), 'okc_elle');
   return out;
