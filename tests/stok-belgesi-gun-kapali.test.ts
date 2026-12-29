@@ -256,6 +256,44 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
     expect([say('menu'), say('stok/belgeler'), sonuclar.length]).toEqual([0, 0, 1]);
   });
 
+  // Bağlantı sorusu on dakikada bir: ürünü ekleyip sayımı bitirip hemen kasaya bakan, menü işaretinden önce gelir
+  it.each([
+    ['Yönetim › Stok açılınca', () => h.ok('mudur', 'GET', '/stock/belgeler?ekran=1')],
+    ['"Panelden belgeleri al"da', () => h.ok('mudur', 'POST', '/stock/belgeler/al')],
+  ])('%s kasa yeni menü işaretini duymamış olsa da liste bir kez çekilir, ürün sonuçta sayılır', async (_ad, bas) => {
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    ilerle(2 * DK);
+    await bas();
+    await durul();
+    await sb.stokBelgeKuyrugunuGonder();
+    expect(say('menu')).toBe(1);
+    expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [[no(11), 0, 4, 0]], kasadaYok: [] }]);
+    ilerle(2 * DK);
+    await bas();
+    await durul();
+    await soru();
+    expect([say('menu'), sonuclar.length]).toEqual([1, 1]);
+  });
+
+  it('Yönetim › Stok açılınca son istekten 60 saniye geçmediyse ya da kip site ise istek yok, sonuç beklemeden gider', async () => {
+    await pm.panelMenuEsitle({ now: simdi });
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    yollar = [];
+    ilerle(30_000);
+    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+    await durul();
+    expect([say('menu'), sonucKaydi(no(1))]).toEqual([0, [no(11)]]);
+
+    ayar.setSyncState('panel.menu', { ...ayar.getSyncState<object>('panel.menu'), kip: 'site' });
+    panelde(sayim(no(2), no(12)));
+    ilerle(2 * DK);
+    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+    await durul();
+    expect([say('menu'), sonucKaydi(no(2))]).toEqual([0, [no(12)]]);
+  });
+
   it('işaret uygulananla aynıysa istek yok, sonuç bugünkü gibi hemen gider', async () => {
     panelde(sayim(no(1), no(11)));
     await soru();

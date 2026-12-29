@@ -1484,15 +1484,23 @@ async function tetikTuru(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu | 
   }
 }
 
+/** Menü ucuna şimdi gidilebilir mi: panel menü veriyor, kip onu alıyor, aralık ve bekleme dolmuş */
+function cekilebilir(now: number): boolean {
+  const d = oku();
+  return panelMenuBagli() && kipOf(d) !== 'site' && !!d.alan && !bilinmeyenKip(d) && now >= (d.retryAt ?? 0) && panelMenuKalan(now) === 0;
+}
+
 /**
  * Biten sayımda kasada olmayan ürün var, sonucu birazdan hesaplanacak (server/sync/stok-belgesi.ts): süren çekim beklenir;
  * yoksa ve panelin işareti uygulanandan farklıysa liste bir kez çekilir, gün kapalıyken de. Çekim gerekmiyorsa, aralık ya da
- * bekleme dolmadıysa hemen döner. Hata dışarı çıkmaz: sayım ürünsüz de sonuçlanır
+ * bekleme dolmadıysa hemen döner. `kullanici`: turu kullanıcı başlattı (Yönetim › Stok açıldı ya da "Panelden belgeleri
+ * al"); kasa işareti on dakikada bir duyduğundan yeni işaret beklenmez, değişmemiş liste 304'tür. Hata dışarı çıkmaz:
+ * sayım ürünsüz de sonuçlanır
  */
-export async function sayimdanOnceUrunler(opts: PanelMenuSecenekleri = {}): Promise<void> {
+export async function sayimdanOnceUrunler(kullanici: boolean, opts: PanelMenuSecenekleri = {}): Promise<void> {
   try {
     const now = opts.now ?? Date.now();
-    if (!calisan && !panelMenuGerekli(now, true)) return;
+    if (!calisan && !panelMenuGerekli(now, true) && !(kullanici && cekilebilir(now))) return;
     await panelMenuEsitle(opts);
     fiyatSayaciKur(now);
   } catch (e) {

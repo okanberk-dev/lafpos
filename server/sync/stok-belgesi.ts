@@ -570,7 +570,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     is.saatiOlc(liste);
     const okunan = liste.belgeler.map((x) => belgeOku(x, v));
     if (is.sayimdaEksikUrunVar(okunan)) {
-      await sayimdanOnceUrunler();
+      await sayimdanOnceUrunler(opts.neden === 'ekran' || opts.neden === 'elle');
       if (oku().sifirlama !== d.sifirlama) {
         is.bitir(false);
         return { ...sonuc, cekildi: false, neden: 'deneme bitti' };
