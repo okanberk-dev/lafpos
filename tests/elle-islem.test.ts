@@ -44,7 +44,7 @@ describe('Seçilen kalemler kimin', () => {
   });
 
   it('cihazın parası açık hesaba yazılmaz; cihaz açık hesap bildirdiyse yazılır. Ödeme penceresi de bu kuralı okur', () => {
-    expect([elleTuruUygun('cari', elle), elleTuruUygun('cari', { ...elle, cari: true }), elleTuruUygun('kart', elle), elleTuruUygun('cari', undefined)]).toEqual([false, true, true, false]);
+    expect([elleTuruUygun('cari', elle), elleTuruUygun('cari', { ...elle, cari: 6000 }), elleTuruUygun('cari', { ...elle, cari: 6000 }, 6001), elleTuruUygun('kart', elle), elleTuruUygun('cari', undefined)]).toEqual([false, true, false, true, false]);
     const pencere = readFileSync(new URL('../src/pages/order/PaymentModal.tsx', import.meta.url), 'utf8');
     expect(pencere).toMatch(/const elleTuruYok = elleIsi && !elleTuruUygun\(/);
     expect(pencere).toMatch(/const valid = [^;]*!elleTuruYok/);

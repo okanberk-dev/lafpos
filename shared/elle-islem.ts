@@ -4,13 +4,13 @@
  */
 
 /**
- * Adisyonun elle işlenmeyi bekleyen kısmı: tutar ve fişlerin henüz ödenmemiş kalemleri, adetleriyle. `cari`: cihaz onu açık
- * hesaba kapattı, müşterinin borcuna yazılabilir
+ * Adisyonun elle işlenmeyi bekleyen kısmı: tutar ve fişlerin henüz ödenmemiş kalemleri, adetleriyle. `cari`: cihazın açık
+ * hesaba kapattığı kısım, yalnız o müşterinin borcuna yazılabilir
  */
 export interface ElleBekleyen {
   tutar: number;
   kalemler: { itemId: string; qty: number }[];
-  cari?: boolean;
+  cari?: number;
 }
 
 /**
@@ -31,8 +31,8 @@ export function secimKimin(secim: { itemId: string; qty: number }[], tutar: numb
   return tutar <= bekleyen.tutar && secim.every((s) => s.qty <= (fis.get(s.itemId) ?? 0)) ? 'cihaz' : 'karisik';
 }
 
-/** Cihazın aldığı para müşterinin borcuna yazılmaz (cihazın kendisi açık hesaba kapatmadıysa): para alınmış, borç da kalırdı */
-export const elleTuruUygun = (kind: string | undefined, bekleyen: ElleBekleyen | undefined): boolean => kind !== 'cari' || !!bekleyen?.cari;
+/** Cihazın aldığı para müşterinin borcuna yazılmaz (cihazın açık hesaba kapattığı kısım hariç): para alınmış, borç da kalırdı */
+export const elleTuruUygun = (kind: string | undefined, bekleyen: ElleBekleyen | undefined, tutar = 1): boolean => kind !== 'cari' || tutar <= (bekleyen?.cari ?? 0);
 
 /** Ödeme penceresinin tutarı ("Tamamı"nın yazdığı da): cihazda alınan para beklerken yalnız o, yoksa kalan */
 export function alinacakTutar(o: { total: number; paid: number; elle?: ElleBekleyen }): number {

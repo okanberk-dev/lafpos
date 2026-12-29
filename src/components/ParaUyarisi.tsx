@@ -146,6 +146,8 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde
       if (!kalanlar) return;
       qc.setQueryData(ANAHTAR, kalanlar);
       void qc.invalidateQueries({ queryKey: ['okc', u.orderId] });
+      // Geri verilen paranın cevabı verildi, işlenecek başka tutar var: kutu onun için durur
+      if (kalanlar.some((x) => x.id === u.id)) return;
       toast.info(elleIslenir && u.tutar != null ? t('paraUyari.kapandi', { tutar: tl(u.islenecek ?? u.tutar) }) : t('paraUyari.kapandiSade'));
     } catch (e) {
       void qc.invalidateQueries({ queryKey: ANAHTAR });

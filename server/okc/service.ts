@@ -786,7 +786,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     let res: ReturnType<typeof addExternalPayments>;
     try {
       res = tx((t) => {
-        const out = addExternalPayments(t, userId, fx, r.orderId, { payments, items: r.items, kalemlerDenetlensin: r.status === 'hata' });
+        const out = addExternalPayments(t, userId, fx, r.orderId, { payments, items: r.items, fis: r.items });
         t.update(schema.fiscalReceipts)
           .set({ status: 'tamamlandi', zNo: result.zNo, receiptNo: result.receiptNo, result, paymentIds: out.paymentIds, completedAt: now, updatedAt: now, error: null })
           .where(eq(schema.fiscalReceipts.id, r.id))
@@ -979,7 +979,7 @@ function applyUnderpaid(
   const fx = new Effects();
   try {
     tx((t) => {
-      const out = payments.length ? addExternalPayments(t, userId, fx, r.orderId, { payments, items: [] }) : { order: loadOrder(t, r.orderId), paymentIds: [] as string[] };
+      const out = payments.length ? addExternalPayments(t, userId, fx, r.orderId, { payments, items: [], fis: r.items }) : { order: loadOrder(t, r.orderId), paymentIds: [] as string[] };
       t.update(schema.fiscalReceipts)
         .set({
           status: 'hata',

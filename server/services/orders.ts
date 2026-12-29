@@ -33,7 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
-import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleCariDegil, assertElleIslendi, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami, k301Kalemleri, uyarilariTazele, uyariHaliDegisti, uyariliFis } from '../okc/para-uyarisi';
+import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleCari, assertElleIslendi, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami, k301Kalemleri, uyarilariTazele, uyariHaliDegisti, uyariliFis } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -1819,6 +1819,7 @@ export function addPayment(
     const it = items.find((i) => i.id === id);
     return it ? it.qty - it.paidQty : 0;
   });
+  if (method.kind === 'cari') assertElleCari(t, orderId, cihazParasi);
   // Adetler cihazın payı hesaplandıktan sonra ödenmiş yazılır: önce yazılsa ödenen kalem "başka yoldan ödenmiş" görünürdü
   for (const l of selection ?? []) {
     const it = items.find((i) => i.id === l.itemId)!;
@@ -1844,7 +1845,6 @@ export function addPayment(
   let customerId: string | null = null;
   const paymentId = ulid();
   if (method.kind === 'cari') {
-    if (input.elle) assertElleCariDegil(t, orderId);
     need(actor, 'cari.yonet');
     customerId = input.customerId ?? o.customerId;
     if (!customerId) throw bad(ileti('hata.customer_required'), 'customer_required');
@@ -2540,7 +2540,7 @@ export function addExternalPayments(
   userId: string,
   fx: Effects,
   orderId: string,
-  input: { payments: { methodId: string; amount: number; note?: string | null }[]; items: PaidItem[]; kalemlerDenetlensin?: boolean },
+  input: { payments: { methodId: string; amount: number; note?: string | null }[]; items: PaidItem[]; fis?: { itemId: string; qty: number }[] },
 ): { order: OrderRow; closed: boolean; paymentIds: string[] } {
   const o = loadOrder(t, orderId);
   if (o.status !== 'acik') throw conflict(ileti('hata.adisyon.artikAcikDegil'), 'order_closed');
@@ -2551,11 +2551,13 @@ export function addExternalPayments(
   const remaining = totals.total - paidSoFar;
   const sum = input.payments.reduce((a, p) => a + p.amount, 0);
   if (sum > remaining) throw conflict(ileti('hata.yazarkasa.fazlaOdeme', { odenen: tl(sum), kalan: tl(remaining) }), 'overpay');
-  // Gönderimi hata görünen sepet adisyonu kilitlemez: kalemi bu arada başka yoldan ödendiyse (ya da iptal, ikram edildiyse)
-  // cihazın parası kalemsiz yazılıp öbür müşterinin hesabını kapatırdı; K-301 olur, para geri verilir
-  const istenen = (id: string) => input.items.reduce((a, s) => a + (s.itemId === id ? s.qty : 0), 0);
-  if (input.kalemlerDenetlensin && items.some((i) => istenen(i.id) > (i.voided || i.complimentary ? 0 : i.qty - i.paidQty))) {
-    throw conflict(ileti('hata.yazarkasa.kalemiOdenmis'), 'okc_kalem_odenmis');
+  // Fişin kalemi bu arada başka yoldan ödendiyse, iptal ya da ikram edildiyse, başka adisyona taşındıysa (gönderimi hata
+  // görünen sepet adisyonu kilitlemez) cihazın parası öbür müşterinin hesabını kapatırdı: K-301 olur, para geri verilir
+  const odenmemis = new Map(items.map((i) => [i.id, i.voided || i.complimentary ? 0 : i.qty - i.paidQty]));
+  for (const k of input.fis ?? []) {
+    const kalan = (odenmemis.get(k.itemId) ?? 0) - k.qty;
+    if (kalan < 0) throw conflict(ileti('hata.yazarkasa.kalemiOdenmis'), 'okc_kalem_odenmis');
+    odenmemis.set(k.itemId, kalan);
   }
 
   const marked: PaidItem[] = [];
