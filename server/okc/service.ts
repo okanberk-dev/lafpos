@@ -23,7 +23,7 @@ import { tarayiciDemosu } from '../sync/acilis-kasa';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, assertNoUnpricedLine, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
 import { cihazMetni } from './cihaz-metni';
-import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdir, bellekteIptalEt, bellekteIptalMi, bellekteMi, bellektenSil, bellektenYaz, cihazdaAlinmis, elleIslenecek, fisUyarisi, type ParaUyariKodu, uyariliSonuc } from './para-uyarisi';
+import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdirDur, bellekteIptalEt, bellekteIptalMi, bellekteMi, bellektenSil, bellektenYaz, cihazdaAlinmis, elleIslenecek, elleOdemeleri, fisUyarisi, type ParaUyariKodu, uyariliSonuc } from './para-uyarisi';
 import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
 import { healSectionMap, kisimDurumu, knownSections, rememberCloudSections, unmappedRates } from './kisim';
 import { kisimYokMesaji } from '@shared/okc-kisim';
@@ -714,8 +714,15 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
   try {
     sonucuIsle(receiptId, result, source, by);
   } catch (e) {
-    // "Ödendi"si bellekte bekleyen fiş cihazda iptal edildi, o da yazılamadı: bekleyen artık iptaldir
-    if (result.status === 'voided') bellekteIptalEt(receiptId, () => sonucuIsle(receiptId, result, source, by));
+    // Fişin cihazdaki iptali yazılamadı: hatırlanır, yazılana dek yeniden denenir (cihaz bir daha söylemeyebilir). "Ödendi"si
+    // de bellekteyse bekleyen artık iptaldir
+    if (result.status === 'voided') {
+      if (bellekteIptalEt(receiptId, () => sonucuIsle(receiptId, result, source, by))) {
+        console.error('[okc] fiş iptali veritabanına yazılamadı; bellekte tutuluyor', e);
+        sunucuHatasi('CIHAZ', '/okc/sonuc', e);
+      }
+      bellegiYazdirDur();
+    }
     throw e;
   }
 }
@@ -818,6 +825,8 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     const pending = PENDING.includes(r.status as (typeof PENDING)[number]) || (r.status === 'hata' && !stored);
     // Fiş kesilmemiş, zaten kapanmış sepete aynı iptal ikinci kez geldi: işlem ve kayıt tekrarlanmaz
     if (!documented && !pending && stored?.status === 'voided') return;
+    // Elle işlenen ödeme (K-301, "Başka yoldan aldım") de fişin parasıdır: müşteriye döndü, fişle birlikte geri alınır
+    const elle = elleOdemeleri(db, stored);
     const closedDay = documented ? closedDayOf(r) : null;
     if (closedDay) {
       // Kapanmış günün Z'si değişmez: ödeme o günden geri alınmaz, adisyon o günde açılmaz. İade bugünün işidir,
@@ -847,7 +856,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
       }
     } else if (documented) {
       tx((t) => {
-        const out = refundExternalPayments(t, by?.userId ?? null, fx, r.paymentIds, 'Yazarkasada fiş iptal edildi');
+        const out = refundExternalPayments(t, by?.userId ?? null, fx, [...r.paymentIds, ...elle.geri], 'Yazarkasada fiş iptal edildi');
         t.update(schema.fiscalReceipts).set({ status: 'fis_iptal', result, updatedAt: now }).where(eq(schema.fiscalReceipts.id, r.id)).run();
         const target = out.orders[0]?.order ?? loadOrder(t, r.orderId);
         const reopened = out.orders.some((o) => o.reopened);
@@ -858,9 +867,11 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
           severity: 'alarm',
           orderId: target.id,
           amount: r.amount,
-          message: out.refunded
+          message: elle.kalan
+            ? `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; elle işlenen ${tl(elle.kalan)} başka parayla aynı ödemede olduğu için geri alınmadı. O ödemeyi adisyondan iptal edip kalanını yeniden alın`
+            : out.refunded
             ? `#${target.no} adisyonun yazarkasa fişi iptal edildi; ${tl(out.refunded)} ödeme geri alındı${reopened ? ' ve adisyon yeniden açıldı' : ''}`
-            : r.paymentIds.length
+            : r.paymentIds.length || elle.hepsi.length
               ? `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; ödemesi AsilPOS'ta zaten iptal edilmişti, adisyon değişmedi`
               : `#${target.no} adisyonun yazarkasa fişi (${tl(r.amount)}) iptal edildi; AsilPOS'a işlenmiş ödemesi yoktu, adisyon değişmedi`,
         });
@@ -897,7 +908,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     }
     // Bellekte bekleyen "ödendi" yeniden işlenmez: para cihazda geri verildi
     bellektenSil(r.id);
-    fx.emit({ topic: 'okc', kind: 'okc.void', orderId: r.orderId, message: 'Yazarkasada fiş iptal edildi' });
+    fx.emit({ topic: 'okc', kind: 'okc.void', orderId: r.orderId, message: elle.kalan && !closedDay ? iletiMetni(ileti('hata.yazarkasa.iptalElle', { tutar: tl(elle.kalan) })) : 'Yazarkasada fiş iptal edildi' });
     fx.flush();
     return;
   }
@@ -1057,8 +1068,7 @@ function bellekteBeklet(r: ReceiptRow, result: FiscalResult, yazma: unknown, now
   const ilk = bellegeYaz({ id: r.id, orderId: r.orderId, no: no ?? null, kod: 'K-301', at: now, tutar: r.amount, kayit: kayit ?? null }, () => applyResult(r.id, result, 'sorgu'));
   if (!ilk) return;
   console.error('[okc] para uyarısı veritabanına yazılamadı; bellekte tutuluyor', yazma);
-  const zaman = setInterval(() => void (bellegiYazdir() && clearInterval(zaman)), 30_000);
-  zaman.unref?.();
+  bellegiYazdirDur();
   const fx = new Effects();
   uyariOlayi(fx, r, 'K-301', kodluMetin('tr', 'K-301', { kayit }), { kayit });
   fx.flush();
@@ -1075,14 +1085,15 @@ function bellektenKaldir(r: Pick<ReceiptRow, 'id' | 'orderId'>) {
 /** İş kuralı dışındaki hatanın ekrandaki nedeni; asıl metin hata kaydında */
 const ISLENEMEDI_NEDENI = 'kasa programında bir sorun oldu';
 
-/** Fişin (iade edilmemiş) ödemelerinden biri açık gün dışındaysa o günün tarihi ve ödemenin adisyonu */
+/** Fişin (iade edilmemiş, elle işlenen dahil) ödemelerinden biri açık gün dışındaysa o günün tarihi ve ödemenin adisyonu */
 function closedDayOf(r: ReceiptRow): { dayId: string; date: string; orderId: string } | null {
-  if (!r.paymentIds.length) return null;
+  const odemeler = [...r.paymentIds, ...elleOdemeleri(db, r.result).hepsi];
+  if (!odemeler.length) return null;
   const day = getOpenDay(db);
   const live = db
     .select({ dayId: schema.payments.dayId, orderId: schema.payments.orderId, refundedAt: schema.payments.refundedAt })
     .from(schema.payments)
-    .where(inArray(schema.payments.id, r.paymentIds))
+    .where(inArray(schema.payments.id, odemeler))
     .all()
     .filter((p) => !p.refundedAt);
   const old = live.find((p) => p.dayId !== day?.id);

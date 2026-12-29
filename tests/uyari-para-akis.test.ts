@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@shared/events';
+import { tl } from '@shared/money';
 import type { BootstrapDTO, OrderDTO, ParaUyarisiDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -217,7 +218,7 @@ describe('Elle işlenecek tutar adisyonla birlikte gelir (ödeme penceresi onu �
     await bozuk({ payments: 'insert' }, () => odendi(f));
     expect(await oku(o.id)).not.toHaveProperty('elle');
     await anladim(f.id);
-    expect(await oku(o.id)).toMatchObject({ paid: 0, elle: { tutar: f.amount, kalemler: [a.id] } });
+    expect(await oku(o.id)).toMatchObject({ paid: 0, elle: { tutar: f.amount, kalemler: [{ itemId: a.id, qty: 1 }] } });
     // Ödemenin yanıtındaki adisyon: ödenen ve elle işlenecek tutar aynı anda değişir
     const r = await h.call<{ order: OrderDTO }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: tur('kart'), amount: f.amount, elle: true });
     expect(r.status).toBe(200);
@@ -261,7 +262,7 @@ describe('Başka müşterinin ödemesi elle işlenen tutar sayılmaz', () => {
     const { o, f, a, b } = await ikiKalem();
     expect((await ode(o.id, o.total - f.amount, 'nakit', { items: [b] })).status).toBe(200);
     expect((await fis(o.id, f.id)).uyari).toMatchObject({ elle: f.amount });
-    expect(await oku(o.id)).toMatchObject({ status: 'acik', elle: { tutar: f.amount, kalemler: [a.itemId] } });
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', elle: { tutar: f.amount, kalemler: [a] } });
     expect(await h.call<Yanit>('patron', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' })).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
     expect((await ode(o.id, f.amount, 'kart', { items: [a] })).status).toBe(200);
     expect((await fis(o.id, f.id)).uyari).toMatchObject({ elle: 0 });
@@ -288,8 +289,181 @@ describe('Başka müşterinin ödemesi elle işlenen tutar sayılmaz', () => {
     const f = await gonder(o.id, { items: [a, b] });
     await bozuk({ payments: 'insert' }, () => odendi(f));
     await anladim(f.id);
-    expect((await ode(o.id, f.amount, 'nakit', { items: [b, c], elle: true })).status).toBe(200);
-    expect((await oku(o.id)).elle).toMatchObject({ tutar: f.amount / 2 });
+    expect((await ode(o.id, f.amount, 'nakit', { items: [b, c] })).status).toBe(200);
+    expect((await oku(o.id)).elle).toMatchObject({ tutar: f.amount / 2, kalemler: [a] });
+  });
+
+  it('iki müşterinin malı aynı satırdaysa (adet 2) öbürünün ödemesi sayılmaz; fişin adedi ödenince biter', async () => {
+    const o = await adisyon(['Türk Kahvesi', 2]);
+    const bir = { itemId: o.items[0]!.id, qty: 1 };
+    const f = await gonder(o.id, { items: [bir] });
+    await bozuk({ payments: 'insert' }, () => odendi(f));
+    await anladim(f.id);
+    expect((await ode(o.id, o.total - f.amount, 'nakit', { items: [bir] })).status).toBe(200);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', elle: { tutar: f.amount, kalemler: [bir] } });
+    expect(await h.call<Yanit>('patron', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 50, reason: 'Deneme' })).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    // Satırda fişin adedinden başkası kalmadı
+    expect((await ode(o.id, f.amount, 'kart', { items: [bir] })).status).toBe(200);
+    expect((await fis(o.id, f.id)).uyari).toMatchObject({ elle: 0 });
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('aynı satırın öbür adedinin ödemesi K-302 eksiğini de kapatmaz', async () => {
+    const o = await adisyon(['Türk Kahvesi', 2], ['Türk Kahvesi', 1]);
+    const bir = { itemId: o.items[0]!.id, qty: 1 };
+    const f = await gonder(o.id, { items: [bir] });
+    odendi(f, f.amount - 1000);
+    expect((await ode(o.id, f.amount, 'nakit', { items: [bir] })).status).toBe(200);
+    expect(await uyarisi(f.id)).toMatchObject({ kod: 'K-302', tutar: 1000 });
+    expect((await ode(o.id, 1000, 'nakit')).status).toBe(200);
+    expect(await uyarisi(f.id)).toBeUndefined();
+  });
+});
+
+describe('"Başka yoldan aldım" yalnız cihazın aldığı parayı işler', () => {
+  /** Üç müşteri: a cihazda ödedi (yazılamadı, "Anladım"), b kalemini nakit ödedi, c henüz ödemedi */
+  async function ucMusteri() {
+    const o = await adisyon(['Türk Kahvesi', 1], ['Türk Kahvesi', 1], ['Türk Kahvesi', 1]);
+    const [a, b, c] = o.items.map((i) => ({ itemId: i.id, qty: 1 })) as [{ itemId: string; qty: number }, { itemId: string; qty: number }, { itemId: string; qty: number }];
+    const f = await gonder(o.id, { items: [a] });
+    await bozuk({ payments: 'insert' }, () => odendi(f));
+    expect((await anladim(f.id)).status).toBe(200);
+    expect((await ode(o.id, f.amount, 'nakit', { items: [b] })).status).toBe(200);
+    return { o, f, a, b, c };
+  }
+
+  it('kalanın tamamı elle işlenmez: hesap toplanmayan parayla kapanmaz', async () => {
+    const { o, f } = await ucMusteri();
+    const r = await ode(o.id, o.total - f.amount, 'kart', { elle: true });
+    expect(r).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    expect(r.json.error).toContain(tl(f.amount));
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: f.amount, elle: { tutar: f.amount } });
+    expect((await ode(o.id, f.amount, 'kart', { elle: true })).status).toBe(200);
+    // Üçüncü müşterinin parası hâlâ istenir
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: f.amount * 2 });
+    expect((await ode(o.id, o.total - f.amount * 2, 'nakit')).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('fişin dışındaki kalem elle işlenmez, cihazın kalemiyle birlikte seçilse de', async () => {
+    const { o, f, a, c } = await ucMusteri();
+    for (const items of [[c], [a, c]]) {
+      expect(await ode(o.id, f.amount * items.length, 'kart', { items, elle: true }), JSON.stringify(items)).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    }
+    expect(await oku(o.id)).toMatchObject({ paid: f.amount, elle: { tutar: f.amount } });
+    // Geri alınan istek kalemi ödenmiş saymaz
+    expect((await oku(o.id)).items.map((i) => i.paidQty)).toEqual([0, 1, 0]);
+    expect((await ode(o.id, f.amount, 'kart', { items: [a], elle: true })).status).toBe(200);
+    expect(await oku(o.id)).not.toHaveProperty('elle');
+  });
+
+  it('satırın fişteki adedinden fazlası elle işlenmez', async () => {
+    const o = await adisyon(['Türk Kahvesi', 2]);
+    const id = o.items[0]!.id;
+    const f = await gonder(o.id, { items: [{ itemId: id, qty: 1 }] });
+    await bozuk({ payments: 'insert' }, () => odendi(f));
+    await anladim(f.id);
+    expect(await ode(o.id, o.total, 'kart', { items: [{ itemId: id, qty: 2 }], elle: true })).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    expect((await ode(o.id, f.amount, 'kart', { items: [{ itemId: id, qty: 1 }], elle: true })).status).toBe(200);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: f.amount });
+  });
+
+  it('iki fişin parası beklerken bir kalem, kendi fişinde bekleyenden fazlasını işlemez', async () => {
+    const o = await adisyon(['Türk Kahvesi', 1], ['Türk Kahvesi', 1], ['Türk Kahvesi', 1]);
+    const [a, b] = o.items.map((i) => ({ itemId: i.id, qty: 1 }));
+    for (const k of [a, b]) {
+      const f = await gonder(o.id, { items: [k] });
+      await bozuk({ payments: 'insert' }, () => odendi(f));
+      await anladim(f.id);
+    }
+    const bir = o.total / 3;
+    expect((await oku(o.id)).elle).toMatchObject({ tutar: bir * 2 });
+    // Tutar yazılarak birinci fişin bir kısmı işlendi: kalemi seçilince ondan yalnız kalanı beklenir
+    expect((await ode(o.id, 1000, 'kart', { elle: true })).status).toBe(200);
+    expect(await ode(o.id, bir, 'kart', { items: [a], elle: true })).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    expect((await ode(o.id, bir * 2 - 1000, 'kart', { elle: true })).status).toBe(200);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: bir * 2 });
+    expect(await oku(o.id)).not.toHaveProperty('elle');
+  });
+});
+
+describe('Bölünmüş hesapta pay elle işleme sayılmaz', () => {
+  const bol = (id: string, people: number, amounts?: number[]) => h.ok<OrderDTO>('kasa', 'PUT', `/orders/${id}/split`, { people, ...(amounts ? { amounts } : {}) });
+
+  it.each(['eşit', 'elle'] as const)('%s paylar: cihazda alınan tutar beklerken pay 409 okc_elle; tutar işlenince paylar kalana bölünür', async (nasil) => {
+    const { o, f } = await ikiKalem();
+    const once = await bol(o.id, 2, nasil === 'elle' ? [1000, o.total - 1000] : undefined);
+    const pay = once.split!.shares[0]!;
+    for (const elle of [true, false]) {
+      expect(await ode(o.id, pay, 'nakit', { share: true, shareNo: 1, elle })).toMatchObject({ status: 409, json: { code: 'okc_elle' } });
+    }
+    expect(await oku(o.id)).toMatchObject({ paid: 0, elle: { tutar: f.amount } });
+    // Kasiyer kilitli kalmaz: cihazın tutarı paylardan ayrı işlenir
+    expect((await ode(o.id, f.amount, 'kart', { elle: true })).status).toBe(200);
+    const son = await oku(o.id);
+    expect(son.split!.shares.reduce((x, y) => x + y, 0)).toBe(o.total - f.amount);
+    expect(son.split!.shares).toHaveLength(2);
+    for (const [i, tutar] of son.split!.shares.entries()) expect((await ode(o.id, tutar, 'nakit', { share: true, shareNo: i + 1 })).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('fiş bütün hesabı kapsıyorsa paylar elle işlenir', async () => {
+    const { o, f } = await k301(['Türk Kahvesi', 2]);
+    await anladim(f.id);
+    const paylar = (await bol(o.id, 2)).split!.shares;
+    for (const [i, tutar] of paylar.entries()) expect((await ode(o.id, tutar, 'kart', { share: true, shareNo: i + 1, elle: true })).status).toBe(200);
+    expect(await oku(o.id)).toMatchObject({ status: 'kapali', paid: o.total });
+  });
+});
+
+describe('Elle işlendikten sonra fiş cihazda iptal edilir', () => {
+  const denetim = (orderId: string) => db.db.all<{ message: string }>(sql`select message from audit_log where order_id = ${orderId} and action = 'okc.void'`).map((x) => x.message);
+
+  it('elle yazılan ödeme geri alınır, kapanmış adisyon yeniden açılır; denetim kaydı bunu söyler', async () => {
+    const { o, f } = await k301(['Türk Kahvesi', 2]);
+    await anladim(f.id);
+    expect((await ode(o.id, o.total, 'kart', { elle: true })).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+    fisIptal(f);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
+    expect(await fis(o.id, f.id)).toMatchObject({ status: 'fis_iptal', uyari: null });
+    expect(denetim(o.id)).toHaveLength(1);
+    expect(denetim(o.id)[0]).toContain(`${tl(o.total)} ödeme geri alındı ve adisyon yeniden açıldı`);
+    // Aynı iptal yinelenirse ikinci kayıt yok
+    fisIptal(f);
+    expect(denetim(o.id)).toHaveLength(1);
+  });
+
+  it('yalnız fişin parası geri alınır: öbür müşterinin ödemesi durur', async () => {
+    const { o, f, a, b } = await ikiKalem();
+    expect((await ode(o.id, f.amount, 'kart', { items: [a], elle: true })).status).toBe(200);
+    expect((await ode(o.id, o.total - f.amount, 'nakit', { items: [b] })).status).toBe(200);
+    fisIptal(f);
+    const son = await oku(o.id);
+    expect(son).toMatchObject({ status: 'acik', paid: o.total - f.amount });
+    expect(son.items.map((i) => i.paidQty)).toEqual([0, 1]);
+  });
+
+  it('elle işlenen para başka parayla aynı ödemedeyse ödeme durur, denetim kaydı ne yapılacağını söyler', async () => {
+    const { o, f, a, b } = await ikiKalem();
+    expect((await ode(o.id, o.total, 'nakit', { items: [a, b] })).status).toBe(200);
+    olaylar.length = 0;
+    fisIptal(f);
+    expect(await oku(o.id)).toMatchObject({ status: 'kapali', paid: o.total });
+    expect(denetim(o.id)[0]).toContain(tl(f.amount));
+    expect(denetim(o.id)[0]).toMatch(/geri alınmadı/);
+    expect(denetim(o.id)[0]).not.toMatch(/işlenmiş ödemesi yoktu/);
+  });
+
+  it('elle yazılan ödeme AsilPOS\'ta zaten iptal edildiyse kayıt öyle der', async () => {
+    const { o, f } = await k301(['Türk Kahvesi', 2]);
+    await anladim(f.id);
+    await ode(o.id, o.total, 'kart', { elle: true });
+    const p = (await oku(o.id)).payments[0]!;
+    await h.ok('patron', 'POST', `/orders/${o.id}/payments/${p.id}/refund`, { reason: 'Deneme' });
+    fisIptal(f);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
+    expect(denetim(o.id)[0]).toMatch(/zaten iptal edilmişti/);
   });
 });
 
@@ -523,6 +697,37 @@ describe('Kayıt dosyasına yazılamıyorken', () => {
       if (once == null) delete process.env.TOKENX_WEBHOOK_SECRET;
       else process.env.TOKENX_WEBHOOK_SECRET = once;
     }
+  });
+
+  // "Ödendi" yazılmıştı, bellekte bir şey yoktu: iptal unutulursa müşteriye dönen para adisyonda ödenmiş kalırdı
+  it.each(['fis_iptal', 'odendi'] as const)('ödemesi yazılmış fişin iptali yazılamazsa hatırlanır (%s)', async (sonra) => {
+    const o = await adisyon();
+    const f = await gonder(o.id);
+    odendi(f);
+    expect((await oku(o.id)).status).toBe('kapali');
+    await bozuk({ fiscal_receipts: 'update' }, async () => {
+      expect(() => fisIptal(f)).toThrow();
+      // Para alınmış ve yazılmıştı: "cihazda alındı, yazılamadı" (K-301) denmez
+      expect(await uyarisi(f.id)).toBeUndefined();
+      expect(para.bellegiYazdir()).toBe(false);
+    });
+    // O arada yinelenen "ödendi" iptalin önüne geçmez
+    if (sonra === 'odendi') odendi(f);
+    else expect(para.bellegiYazdir()).toBe(true);
+    expect(await fis(o.id, f.id)).toMatchObject({ status: 'fis_iptal', uyari: null });
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
+    expect(para.bellegiYazdir()).toBe(true);
+  });
+
+  it('kablolu Token: yazılamayan fiş iptali cihaz bir daha söylemese de işlenir', async () => {
+    const { kabloSale } = await import('../server/okc/token-kablo-servis');
+    const o = await adisyon();
+    const f = await gonder(o.id);
+    odendi(f);
+    kos(`update fiscal_receipts set provider = 'tokenkablo' where id = '${f.id}'`);
+    await bozuk({ fiscal_receipts: 'update' }, () => expect(() => kabloSale({ basketID: f.id, status: 99 })).toThrow());
+    expect(para.bellegiYazdir()).toBe(true);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: 0 });
   });
 
   it('fiş iptali de yazılamıyorsa uyarı ve kilit durur (kişi bakar)', async () => {

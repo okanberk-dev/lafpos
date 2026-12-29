@@ -229,6 +229,89 @@ export async function runUyarilar(browser, yalniz = null) {
       assert((await oku()).status === 'kapali', 'öbür kalem ödenince adisyon kapanmadı');
     });
 
+    await step('"Başka yoldan aldım" cihazın aldığından fazlasını yazmaz: üç müşteride ve bölünmüş hesapta üçüncünün parası istenir', async () => {
+      const dosya = (sql) => {
+        const d = new Database(join(server.dataDir, 'lafpos.db'));
+        d.exec(sql);
+        d.close();
+      };
+      /** Üç kalemli adisyon: ilk kalem cihazda ödendi, yazılamadı, uyarısı kapatıldı */
+      const cihazdaAlinmis = async () => {
+        const bos = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        for (let i = 0; i < 3; i++) await api.call('kasa', 'POST', `/orders/${bos.id}/items`, { items: [{ productId: urun.id, qty: 1 }] });
+        const o = await api.call('kasa', 'GET', `/orders/${bos.id}`);
+        const { receipt } = await api.call('kasa', 'POST', `/okc/orders/${o.id}/send`, { items: [{ itemId: o.items[0].id, qty: 1 }] });
+        dosya("create trigger e2e_boz before insert on payments begin select raise(abort, 'deneme arizasi'); end");
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${receipt.id}/pay`, { payments: [{ type: 3, amount: receipt.amount }] }).catch(() => null);
+        dosya('drop trigger e2e_boz');
+        await api.call('mudur', 'POST', `/okc/para-uyarilari/${receipt.id}/onay`, {});
+        return { o, tutar: receipt.amount };
+      };
+      const lira = (kurus) => `₺${(kurus / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`;
+      const elleDugmesi = (dialog, kurus) => dialog.getByRole('button', { name: `Başka yoldan aldım: ${lira(kurus)}`, exact: true });
+      const oku = (id) => api.call('patron', 'GET', `/orders/${id}`);
+      const kartSec = (dialog) => dialog.getByRole('button', { name: /^(Kredi Kartı|Kart)$/i }).first().click();
+
+      for (const viewport of ['dokunmatik-pc', 'telefon']) {
+        const { o, tutar } = await cihazdaAlinmis();
+        // İkinci müşteri kendi kalemini ödedi
+        await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart.id, amount: tutar, items: [{ itemId: o.items[1].id, qty: 1 }] });
+        await sayfada(viewport, 'kasa', 'tr', async ({ page, problems, ac }) => {
+          await ac(`/adisyon/${o.id}`);
+          const dialog = await odemeyiAc(page);
+          await kartSec(dialog);
+          await elleDugmesi(dialog, tutar).waitFor({ timeout: 8000 });
+          await dialog.getByRole('button', { name: 'Tamamı', exact: true }).click();
+          await elleDugmesi(dialog, tutar).waitFor({ timeout: 3000 });
+          // Kalanın tamamı elle yazılır: nedeni söylenir, düğme kapalı
+          await page.waitForTimeout(200);
+          for (const k of String((o.total - tutar) / 100)) await dialog.getByRole('button', { name: k === '.' ? ',' : k, exact: true }).first().click();
+          await dialog.getByText(/yalnız onu yazar/).waitFor({ timeout: 3000 });
+          assert(await elleDugmesi(dialog, o.total - tutar).isDisabled(), 'cihazın aldığından fazlası elle yazılabiliyor');
+          await denetle(page, problems, viewport, 'elle-fazla');
+          // Cihazın kalemiyle üçüncünün kalemi birlikte seçilir
+          await dialog.getByRole('button', { name: 'Kalem seç', exact: true }).click();
+          const satir = dialog.locator('button[aria-pressed]').filter({ hasText: urun.name });
+          await satir.nth(0).click();
+          await satir.nth(1).click();
+          assert(await dialog.getByRole('button', { name: 'Cihazda alınanı ayrı işleyin', exact: true }).isDisabled(), 'cihazın kalemi başkasıyla birlikte alınabiliyor');
+          await denetle(page, problems, viewport, 'elle-karisik');
+          await satir.nth(1).click();
+          await elleDugmesi(dialog, tutar).click();
+          // Pencere açık kalır: üçüncünün parası istenir
+          await dialog.getByText(/adisyona henüz yazılmadı/).first().waitFor({ state: 'detached', timeout: 8000 });
+          const son = await oku(o.id);
+          assert(son.status === 'acik' && son.paid === tutar * 2, `hesap eksik parayla kapandı: ${son.status} ${son.paid}`);
+          await dialog.getByRole('button', { name: 'Tutar', exact: true }).click();
+          await dialog.getByRole('button', { name: `Alınacak tutar: ${String(tutar / 100).replace('.', ',')}`, exact: true }).waitFor({ timeout: 3000 }).catch(() => null);
+          await kartSec(dialog);
+          assert((await dialog.getByRole('button', { name: /^Başka yoldan aldım: / }).count()) === 0, 'üçüncünün parası elle işleme sayılıyor');
+        });
+        await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart.id, amount: tutar });
+        assert((await oku(o.id)).status === 'kapali', 'üçüncünün parası alınınca adisyon kapanmadı');
+      }
+
+      const { o, tutar } = await cihazdaAlinmis();
+      await api.call('kasa', 'PUT', `/orders/${o.id}/split`, { people: 2 });
+      await sayfada('tablet', 'kasa', 'tr', async ({ page, problems, ac }) => {
+        await ac(`/adisyon/${o.id}`);
+        const dialog = await odemeyiAc(page);
+        await kartSec(dialog);
+        await elleDugmesi(dialog, tutar).waitFor({ timeout: 8000 });
+        await dialog.getByRole('button', { name: 'Paylaş', exact: true }).click();
+        assert(await dialog.getByRole('button', { name: 'Önce cihazda alınanı işleyin', exact: true }).isDisabled(), 'cihazın parası beklerken pay alınabiliyor');
+        await denetle(page, problems, 'tablet', 'elle-paylas');
+        await dialog.getByRole('button', { name: 'Tutar', exact: true }).click();
+        await elleDugmesi(dialog, tutar).click();
+        await dialog.getByText(/adisyona henüz yazılmadı/).first().waitFor({ state: 'detached', timeout: 8000 });
+        // Paylara dönülür: kalan iki kişiye bölünür
+        await kartSec(dialog);
+        await dialog.getByRole('button', { name: new RegExp(`^${lira((o.total - tutar) / 2)} Kredi kartı`) }).waitFor({ timeout: 5000 });
+        const son = await oku(o.id);
+        assert(son.status === 'acik' && son.paid === tutar && son.split.shares.length === 2, `paylar kalana bölünmedi: ${son.paid} ${JSON.stringify(son.split)}`);
+      });
+    });
+
     await step('Yanıtı kaybolan cihaz gönderimi (K-303): önce cihaza baktırır, "Başka yoldan aldım" yok', async () => {
       for (const [viewport, who, dil] of [
         ['telefon', 'kasa', 'tr'],
@@ -344,6 +427,31 @@ export async function runUyarilar(browser, yalniz = null) {
           await paraUstu(page.getByRole('dialog')).waitFor({ timeout: 3000 });
         });
       }
+      // Pencere kapanıp açılınca verilen alanı boş gelir: "Yeniden dene" para üstünü unutmaz
+      const yeniden = await adisyon();
+      await sayfada('dokunmatik-pc', 'kasa', 'tr', async ({ page, ac }) => {
+        await ac(`/adisyon/${yeniden.id}`);
+        let dialog = await odemeyiAc(page);
+        await dialog.getByRole('button', { name: 'Nakit', exact: true }).click();
+        await page.waitForTimeout(200);
+        await page.keyboard.type(String((yeniden.total + 5500) / 100).replace('.', ','));
+        let kes = true;
+        await page.route(`**/api/okc/orders/${yeniden.id}/send`, (route) => (kes ? route.abort() : route.continue()));
+        await dialog.getByRole('button', { name: / al$/ }).last().click();
+        await dialog.getByText(/K-303/).waitFor({ timeout: 8000 });
+        await dialog.getByRole('button', { name: 'Kapat', exact: true }).first().click();
+        await dialog.waitFor({ state: 'detached', timeout: 5000 });
+        kes = false;
+        dialog = await odemeyiAc(page);
+        await dialog.getByRole('button', { name: 'Nakit', exact: true }).click();
+        await dialog.getByRole('button', { name: 'Yeniden dene', exact: true }).click();
+        let f;
+        for (let i = 0; i < 40 && !f; i++, await page.waitForTimeout(100)) [f] = await api.call('kasa', 'GET', `/okc/orders/${yeniden.id}/receipts`);
+        await page.waitForTimeout(400);
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${f.id}/pay`, { payments: [{ type: 1, amount: f.amount }] });
+        await page.getByRole('heading', { name: 'Adisyon kapandı' }).waitFor({ timeout: 8000 });
+        await page.getByRole('dialog').getByText('₺55,00', { exact: true }).waitFor({ timeout: 3000 });
+      });
       // Başka ekran adisyonun öbür kısmını cihazda aldı: bu ekran kendi tutarını "alındı" diye yazmaz, uyarısı durur
       const bos = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
       const o = await api.call('kasa', 'POST', `/orders/${bos.id}/items`, { items: [{ productId: urun.id, qty: 3 }] });

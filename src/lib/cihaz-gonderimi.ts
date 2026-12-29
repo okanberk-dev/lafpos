@@ -9,6 +9,8 @@ export interface Deneme {
   methodName: string;
   amount: number;
   given: number | null;
+  /** Kasiyer yazdığı verileni sildi: tam para. İşaretsiz boş verilen "yazılmadı" demektir (pencere yeniden açılınca boş gelir) */
+  silindi?: true;
 }
 /** Süren cihaz gönderimi */
 export interface Gonderim {
@@ -76,15 +78,16 @@ export function denemeEkle(orderId: string, id: string, deneme: Deneme): void {
 /**
  * Ödenen sepetin sonuç ekranı: para üstü ve tür. Sepet bu ekranın gönderimi değilse (başka ekran, elle gönderim) null: sonuç
  * ekranı açılmaz. Yanıtı kaybolan gönderimde (K-303) kasaya hangi denemenin ulaştığı bilinmez; bilinmesi de gerekmez: türü ve
- * tutarı cihaz söyler, verilen nakit kasiyerin o tutar için son yazdığıdır. Nakit alındı ama yazılan verilen başka
- * tutaraysa para üstü tahmin edilmez (`change` null: cihazın fişinden)
+ * tutarı cihaz söyler, verilen nakit kasiyerin o tutar için son yazdığıdır (verileni boş deneme yazmamıştır: pencere kapanıp
+ * açılınca alan boşalır). Nakit alındı ama yazılan verilen başka tutaraysa para üstü tahmin edilmez (`change` null: cihazın
+ * fişinden)
  */
 export function gonderimSonucu(g: Gonderim | null, sepet: { istek?: string; tutar: number; paid?: DevicePaid[] }): { change: number | null; method: string } | null {
   const son = g?.id === sepet.istek ? g?.denemeler.at(-1) : undefined;
   if (!g || !son) return null;
-  const nakitler = g.denemeler.filter((d) => d.kind === 'nakit');
-  const uyan = nakitler.filter((d) => d.amount === sepet.tutar).at(-1);
-  const verilen = uyan ? uyan.given : (nakitler.filter((d) => d.given != null).at(-1)?.given ?? null);
+  const yazilan = g.denemeler.filter((d) => d.kind === 'nakit' && (d.given != null || d.silindi));
+  const uyan = yazilan.filter((d) => d.amount === sepet.tutar).at(-1);
+  const verilen = (uyan ?? yazilan.filter((d) => d.given != null).at(-1))?.given ?? null;
   const sonuc = deviceResult({ amount: sepet.tutar, given: verilen, methodName: son.methodName }, sepet.paid);
   const nakitAlindi = !!sepet.paid?.length && sepet.paid.every((p) => p.kind === 'nakit');
   return nakitAlindi && !uyan && verilen != null ? { ...sonuc, change: null } : sonuc;

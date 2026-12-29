@@ -33,7 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
-import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, cihazdaAlinmis, eksikUyarisiniKapat, elleIsaretle, elleTasi } from '../okc/para-uyarisi';
+import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, cihazdaAlinmis, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -1537,7 +1537,8 @@ export interface PaymentInput {
   /**
    * Cihazda alınmış ama adisyona yazılamamış para (K-301) bu ödemeyle mi elle işleniyor ("Başka yoldan aldım"). `false`
    * (ekran öyle demedi) iken böyle bir tutar bekliyorsa kalemi söylenmeyen ödeme yazılmaz: hangi para olduğu bilinmez
-   * (409 `okc_elle`). Alan yoksa iç çağrıdır (platform, değişim, kalem iadesi), sorulmaz
+   * (409 `okc_elle`). `true` iken ödemenin tamamı o para olmalıdır: fazlası ve fişin dışındaki kalem 409 `okc_elle`
+   * (`elleDagit`). Alan yoksa iç çağrıdır (platform, değişim, kalem iadesi), sorulmaz
    */
   elle?: boolean;
   /**
@@ -1751,10 +1752,14 @@ export function addPayment(
   let share: { no: number; of: number } | null = null;
   /** Elle paylarda bu pay ödendikten sonra kalan paylar (baştaki düşer); eşit bölüşte null */
   let sharesAfter: number[] | null = null;
-  // Bölünmüş hesapta pay dışı ödeme payları düşürmez: masa paylarını ödeyip kalkar, kalan kimseye kalmaz
-  if (!input.share && splitActive(t, o, remaining)) {
+  // Bölünmüş hesapta pay dışı ödeme payları düşürmez: masa paylarını ödeyip kalkar, kalan kimseye kalmaz. Cihazda alınmış
+  // paranın elle işlenmesi (K-301) hariç: kimsenin payı değildir, işlenince paylar kalana bölünür
+  const bolunmus = splitActive(t, o, remaining);
+  if (!input.share && !input.elle && bolunmus) {
     throw conflict(ileti('hata.bolme.acik'), 'split_active');
   }
+  // Pay hangi para olduğunu söylemez: cihazda alınan tutar önce işlenir. Kalan zaten bütünüyle o paraysa paylar onu işler
+  if (input.share && elleToplami(t, orderId) < remaining) assertElleIslendi(t, orderId);
   if (input.share) {
     if (!o.splitPeople) throw bad(ileti('hata.bolme.yok'), 'split_off');
     if (wanted.length) throw bad(ileti('hata.bolme.kalemSecilmez'), 'split_items');
@@ -1810,6 +1815,11 @@ export function addPayment(
   }
   if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
   if (amount > remaining) throw bad(ileti('hata.overpay', { tutar: tl(remaining) }), 'overpay');
+  // Cihazda alınmış parayı (K-301) işleyen kısım; "Başka yoldan aldım" ondan fazlasını yazmaz (409)
+  const cihazParasi = elleDagit(t, orderId, { amount, items: selection }, !!input.elle, (id) => {
+    const it = items.find((i) => i.id === id);
+    return it ? it.qty - it.paidQty : 0;
+  });
   const tip = Math.max(0, Math.trunc(input.tip ?? 0));
   // İşletme bahşiş almaz (Ayarlar'da kapalı): eski istemci gönderse de yazılmaz
   if (tip > 0 && !getSettings().tipsEnabled) throw bad(ileti('hata.adisyon.bahsisKapali'), 'tip_disabled');
@@ -1868,7 +1878,7 @@ export function addPayment(
       ...islemKoduAlanlari(kod),
     })
     .run();
-  if (input.elle || selection) elleIsaretle(t, orderId, { id: paymentId, amount, items: selection });
+  elleIsaretle(t, orderId, paymentId, cihazParasi);
   islemKoduCinsiYaz(t, paymentId, kod);
   islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId, amount: amount + tip, method });
   // Kart yazarkasa bağlıyken başka POS'tan çekildi: yazarkasadan geçmeyen satırına zaten girer (fişi cihazda yok); kim,
@@ -1888,7 +1898,7 @@ export function addPayment(
   // ödeme (bölüş yokken ya da bütün paylar ödendikten sonra) elle tutarları geçersiz kılar: düşer
   if (share || o.splitAmounts) {
     t.update(schema.orders)
-      .set(share ? { splitAmounts: sharesAfter, splitResetAt: null } : { splitAmounts: null })
+      .set(share ? { splitAmounts: sharesAfter, splitResetAt: null } : bolunmus ? dropManualShares(o) : { splitAmounts: null })
       .where(eq(schema.orders.id, orderId))
       .run();
   }

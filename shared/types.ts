@@ -11,6 +11,7 @@ import type { ParaProfili } from './money';
 import type { Dil } from './dil';
 import type { UrunNiteligi } from './urun-alanlari';
 import type { UyariKod } from './uyari-kodlari';
+import type { ElleBekleyen } from './elle-islem';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -861,8 +862,8 @@ export interface OrderDTO {
   updatedAt: number;
   /** Mağazada bekletilen açık satış (KP-15b); beklemeyen satışta ve kafede alan yok */
   bekletme?: { parkedAt: number; parkedBy: string | null; label: string | null };
-  /** Cihazda alınmış (K-301, uyarısı kapatıldı), adisyona elle işlenmeyi bekleyen tutar (kuruş) ve kalemleri; yoksa alan yok */
-  elle?: { tutar: number; kalemler: string[] };
+  /** Cihazda alınmış (K-301, uyarısı kapatıldı), adisyona elle işlenmeyi bekleyen tutar (kuruş), kalemleri ve adetleri; yoksa alan yok */
+  elle?: ElleBekleyen;
   /**
    * Satış fişinin iade kodu (KS21; shared/fis-kodu.ts): yalnız mağaza kasasında (iade açık, fiş dili Türkçe değil) ve kasada
    * satılmış satışta. Kafede ve Türkiye'nin fişinde alan yok

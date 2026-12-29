@@ -285,15 +285,23 @@ kalemleri cihaza yeniden gitmez; tutar işlenene kadar indirim, iptal edilen kal
 `okc_elle`). Uyarının kendisi kayıt dosyasına yazılamıyorsa (disk dolu, dosya kilitli) uyarı ve kilidi kasa programının
 belleğinde durur, 30 sn'de bir yeniden denenir; o sırada "Anladım" 409 `okc_uyari_yazilamiyor` alır. Bellekteyken fiş cihazda
 iptal edilirse uyarı kalkar ve fiş `fis_iptal` olur, geri dönmez; iptal de yazılamıyorsa hatırlanır, yeniden denenen iptaldir
-ve o sırada yinelenen "ödendi" yok sayılır. Token'ın webhook'u sonuç yalnız bellekteyken 503 alır (`okc_yazilamadi`): "alındı"
+ve o sırada yinelenen "ödendi" yok sayılır. Ödemesi adisyona yazılmış fişin iptali yazılamazsa da bellekte bekler (uyarı
+göstermez, hata kaydına düşer): cihaz iptali bir daha söylemeyebilir, unutulsa dönen para adisyonda ödenmiş kalırdı. Token'ın webhook'u sonuç yalnız bellekteyken 503 alır (`okc_yazilamadi`): "alındı"
 denmez. Liste yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı
 yeniden kurulunca okunur (`GET /api/okc/para-uyarilari`).
 
-Elle işlenecek tutar adisyonla birlikte gelir (`OrderDTO.elle`: `{ tutar, kalemler }`; işlenecek yoksa alan yok, Uzaktan'a
-gitmez): ekran onu fiş listesinden okumaz, ödenenden eski kalamaz. Ödeme isteği elle işlemeyi kendisi söyler (`elle: true`);
-söylemeyen ve kalem de seçmeyen ödeme o sırada 409 `okc_elle`, işlenecek tutar kalmadıysa `elle: true` 409 `okc_elle_yok`
-alır. Fişin kalemleri dışındaki kalemlerin ödemesi (öbür müşteri) elle işleme sayılmaz. Hangi ödemenin hangi fişi karşıladığı
-fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler, kalem iadesinde işaret yeni ödemeye geçer.
+Elle işlenecek tutar adisyonla birlikte gelir (`OrderDTO.elle`: `{ tutar, kalemler: [{ itemId, qty }] }`; işlenecek yoksa
+alan yok, Uzaktan'a gitmez): ekran onu fiş listesinden okumaz, ödenenden eski kalamaz. Ödeme isteği elle işlemeyi kendisi
+söyler (`elle: true`); söylemeyen ve kalem de seçmeyen ödeme o sırada 409 `okc_elle`, işlenecek tutar kalmadıysa `elle: true`
+409 `okc_elle_yok` alır. **`elle: true` ödemenin tamamı cihazın aldığı para olmalıdır:** bekleyenden fazlası, fişin dışındaki
+kalem ya da adet 409 `okc_elle` alır (`elleDagit`; hesap toplanmamış parayla kapanmasın). Ödeme penceresi o sırada tutar
+alanına ve "Tamamı"ya kalanı değil bekleyen tutarı yazar (`shared/elle-islem.ts`), cihazın kalemiyle başkasınınki birlikte
+seçilince düğmeyi kapatır. Fişin kalemleri dışındaki ödeme (öbür müşteri) elle işleme sayılmaz; aynı satırda iki müşterinin
+malı varsa önce satırın fişte olmayan adedi ödenir. Bölünmüş hesapta tutar beklerken pay alınmaz (409 `okc_elle`; fiş kalanın
+hepsiyse paylar onu işler), tutar paylardan ayrı işlenir ve kalan paylara yeniden bölünür. Hangi ödemenin hangi fişi
+karşıladığı fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler, kalem iadesinde işaret yeni ödemeye
+geçer. Fiş sonradan cihazda iptal edilirse elle yazılan ödeme de geri alınır ve adisyon açılır; o para başka parayla aynı
+ödemedeyse ödeme durur, denetim kaydı ve bildirim ne yapılacağını söyler.
 
 Açık kalan: K-301 yalnız bellekteyken (kayıt dosyasına yazılamıyor) kasa programı yeniden başlarsa uyarı kaybolur. Bekleyen
 sepetin sonucu yeniden sorulur; AsilPOS'ta iptal edilmiş sepetin geç gelen ödemesi yalnız Token webhook'u yeniden gönderirse

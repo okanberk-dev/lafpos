@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { tl } from '@shared/money';
+import { type ElleBekleyen, fiseKalanAdet } from '@shared/elle-islem';
+import { allocate, paraKesri, tl } from '@shared/money';
 import type { PaidItem } from '@shared/order-calc';
 import type { OrderDTO, ParaUyariKodu, ParaUyarisiDTO } from '@shared/types';
 import { db, type DB, schema, tx, type Tx } from '../db/client';
@@ -16,9 +17,10 @@ import { conflict, HttpError, ileti, notFound } from '../lib/http';
  * K-301 açıkken adisyonun tutarı değişmez, ödeme alınmaz, cihaza sepet gitmez (409 `okc_alindi`). "Anladım"dan sonra fişin
  * tutarı yalnız elle işlenir ("Başka yoldan aldım"): kalemleri cihaza yeniden gitmez, tutar işlenene kadar indirim, iptal
  * edilen kalem, ikram ve taşıma da beklenir (409 `okc_elle`; tutar adisyona sığmaz olurdu). Hangi ödemenin elle işleme
- * olduğunu ekran söyler (`elle`), kalem seçilen ödemede kalemi belirler; başka müşterinin ödemesi sayılmaz. Adisyon kilitli
- * kalmaz: elle ödeme, adisyonun iptali ve cihazdaki fiş iptali onu bitirir. K-302 eksik tutar alınınca ya da adisyon kapanınca kendisi
- * kapanır, adisyon yeniden açılınca dönmez.
+ * olduğunu ekran söyler (`elle`); öyle yazılan ödeme cihazın aldığından fazla olamaz, fişin dışındaki kalemi de içeremez
+ * (`elleDagit`): fazlası alınmamış parayı alınmış gösterirdi. Söylemeyen ödemede kalemi ve adedi belirler; başka müşterinin
+ * ödemesi sayılmaz. Adisyon kilitli kalmaz: elle ödeme, adisyonun iptali ve cihazdaki fiş iptali onu bitirir. K-302 eksik
+ * tutar alınınca ya da adisyon kapanınca kendisi kapanır, adisyon yeniden açılınca dönmez.
  */
 export type { ParaUyariKodu };
 
@@ -55,6 +57,11 @@ const acikUyari = and(inArray(F.status, [...UYARILI_DURUM]), sql`json_extract(${
  * iptaldir, "ödendi" yeniden işlenmez (müşteriye dönen para adisyona yazılırdı)
  */
 const bellekte = new Map<string, { u: Omit<ParaUyarisiDTO, 'kapali'>; yaz: () => void; iptal?: true }>();
+/**
+ * Uyarısı olmayan fişin (ödemesi adisyona yazılmıştı) cihazdaki iptali yazılamadı: uyarı göstermez, yalnız yeniden denenir.
+ * Unutulsa müşteriye dönen para adisyonda ödenmiş kalırdı (28 Aralık 2026)
+ */
+const bekleyenIptal = new Map<string, () => void>();
 
 /** Yazılamayan uyarıyı bellekte tutar. Döner: bu fişin ilk uyarısı mı (olay bir kez yayılır) */
 export function bellegeYaz(u: Omit<ParaUyarisiDTO, 'kapali'>, yaz: () => void): boolean {
@@ -62,33 +69,57 @@ export function bellegeYaz(u: Omit<ParaUyarisiDTO, 'kapali'>, yaz: () => void): 
   bellekte.set(u.id, { u, yaz });
   return true;
 }
-export const bellektenSil = (receiptId: string): boolean => bellekte.delete(receiptId);
+/** Fişin sonucu yazıldı: bekleyen iptali de kalmaz. Döner: ekranlarda uyarısı var mıydı */
+export function bellektenSil(receiptId: string): boolean {
+  bekleyenIptal.delete(receiptId);
+  return bellekte.delete(receiptId);
+}
 export const bellekteMi = (receiptId: string): boolean => bellekte.has(receiptId);
 
-/** Bellekte bekleyen fişin cihazdaki iptali de yazılamadı: kilit durur, bundan sonra yazılacak olan iptaldir */
-export function bellekteIptalEt(receiptId: string, yaz: () => void): void {
+/**
+ * Fişin cihazdaki iptali yazılamadı: hatırlanır, bundan sonra yazılacak olan iptaldir. "Ödendi"si de bellekteyse uyarısı ve
+ * kilidi durur. Döner: bu fişin ilk bekleyen iptali mi (hata kaydına bir kez)
+ */
+export function bellekteIptalEt(receiptId: string, yaz: () => void): boolean {
+  const ilk = !bellekteIptalMi(receiptId);
   const b = bellekte.get(receiptId);
   if (b) bellekte.set(receiptId, { u: b.u, yaz, iptal: true });
+  else bekleyenIptal.set(receiptId, yaz);
+  return ilk;
 }
-export const bellekteIptalMi = (receiptId: string): boolean => !!bellekte.get(receiptId)?.iptal;
+export const bellekteIptalMi = (receiptId: string): boolean => bekleyenIptal.has(receiptId) || !!bellekte.get(receiptId)?.iptal;
 
-/** Bellekteki uyarının sonucunu yeniden işlemeyi dener. Döner: artık bellekte değil mi (yazıldı) */
+/** Bellekteki sonucu yeniden işlemeyi dener. Döner: artık bellekte değil mi (yazıldı) */
 export function bellektenYaz(receiptId: string): boolean {
-  const b = bellekte.get(receiptId);
-  if (!b) return true;
+  const yaz = bellekte.get(receiptId)?.yaz ?? bekleyenIptal.get(receiptId);
+  if (!yaz) return true;
   try {
-    b.yaz();
+    yaz();
   } catch {
     // Hâlâ yazılamıyor: bellekte kalır, sonra yeniden denenir; kapatmak isteyene söylenir (`uyariyiKapat`)
     return false;
   }
+  // Yazılan iptalin beklemesi biter; uyarıyı kendi işlemi kaldırır (`bellektenSil`)
+  bekleyenIptal.delete(receiptId);
   return !bellekte.has(receiptId);
 }
 
-/** Bellekte uyarı varken 30 sn'de bir yeniden dener (ağa çıkmaz; sorgu döngüsü iptal sayılan sepeti sormaz) */
+/** Bellektekileri yeniden dener. Döner: bekleyen kalmadı mı */
 export function bellegiYazdir(): boolean {
-  for (const id of [...bellekte.keys()]) bellektenYaz(id);
-  return bellekte.size === 0;
+  for (const id of [...bellekte.keys(), ...bekleyenIptal.keys()]) bellektenYaz(id);
+  return bellekte.size === 0 && bekleyenIptal.size === 0;
+}
+
+let zaman: ReturnType<typeof setInterval> | null = null;
+/** Bellekte bekleyen varken 30 sn'de bir yeniden dener (ağa çıkmaz; sorgu döngüsü iptal sayılan sepeti sormaz) */
+export function bellegiYazdirDur(): void {
+  if (zaman) return;
+  zaman = setInterval(() => {
+    if (!bellegiYazdir() || !zaman) return;
+    clearInterval(zaman);
+    zaman = null;
+  }, 30_000);
+  zaman.unref?.();
 }
 
 const adisyonAcik = (t: Tx | DB, orderId: string): boolean => {
@@ -115,12 +146,10 @@ const uyariOf = (r: Pick<FisSatiri, 'status' | 'result'>): Partial<FisUyarisi> |
   return s?.uyari && (UYARILI_DURUM as readonly string[]).includes(r.status) ? s : null;
 };
 
-/** Ödemenin fişteki kalemlere düşen kısmı: kalem seçilerek alınan ödemede o kalemlerin tutarı, tutar ödemesinde hepsi */
-function fiseDusen(p: { amount: number; items: PaidItem[] | null }, fis: { items: { itemId: string }[] }): number {
-  if (!p.items?.length) return p.amount;
-  const kalemler = new Set(fis.items.map((l) => l.itemId));
-  return p.items.reduce((a, i) => a + (kalemler.has(i.itemId) ? (i.amount ?? 0) : 0), 0);
-}
+type FisKalemi = { itemId: string; qty: number };
+
+/** Kalem satırının adedinin bir kısmına düşen tutar (kuruş) */
+const adetTutari = (i: PaidItem, adet: number): number => (adet <= 0 ? 0 : adet >= i.qty ? (i.amount ?? 0) : allocate(i.amount ?? 0, [adet, i.qty - adet], paraKesri())[0]!);
 
 /** Uyarısı kapatılmış K-301 fişleri (bellekte bekleyen hariç) */
 const kapatilmisK301 = (t: Tx | DB, orderId: string) =>
@@ -134,29 +163,51 @@ const kapatilmisK301 = (t: Tx | DB, orderId: string) =>
 
 /**
  * Uyarısı kapatılmış K-301 fişlerinin elle işlenmeyi bekleyen tutarı ve kalemleri, fiş başına (karşılanan fiş de 0 ile
- * listededir). Yalnız `elleIsaretle`nin yazdığı, iptal edilmemiş ödemeler sayılır; uyarı adisyon açık değilken
- * kapatıldıysa ya da adisyon artık açık değilse 0
+ * listededir). Yalnız `elleIsaretle`nin yazdığı, iptal edilmemiş ödemeler sayılır; kalemlerden o ödemelerde seçilenler düşer.
+ * Uyarı adisyon açık değilken kapatıldıysa ya da adisyon artık açık değilse 0
  */
-export function elleIslenecek(t: Tx | DB, orderId: string): Map<string, { tutar: number; kalemler: string[] }> {
-  const out = new Map<string, { tutar: number; kalemler: string[] }>();
+export function elleIslenecek(t: Tx | DB, orderId: string): Map<string, ElleBekleyen> {
+  const out = new Map<string, ElleBekleyen>();
   const bekleyen = kapatilmisK301(t, orderId);
   if (!bekleyen.length) return out;
   const acik = adisyonAcik(t, orderId);
-  const gecerli = new Set(
+  const gecerli = new Map(
     t
-      .select({ id: schema.payments.id })
+      .select({ id: schema.payments.id, items: schema.payments.items })
       .from(schema.payments)
       .where(and(eq(schema.payments.orderId, orderId), isNull(schema.payments.refundedAt)))
       .all()
-      .map((p) => p.id),
+      .map((p) => [p.id, new Map((p.items ?? []).map((i) => [i.itemId, i.qty]))]),
   );
   for (const r of bekleyen) {
     const s = r.result as FisUyarisi;
-    const islenen = (s.uyariElle ?? []).reduce((a, e) => a + (e.id == null || gecerli.has(e.id) ? e.tutar : 0), 0);
-    out.set(r.id, { tutar: !acik || s.uyariOnay!.kapali ? 0 : Math.max(0, r.amount - islenen), kalemler: r.items.map((l) => l.itemId) });
+    const elle = (s.uyariElle ?? []).filter((e) => e.id == null || gecerli.has(e.id));
+    const islenen = elle.reduce((a, e) => a + e.tutar, 0);
+    const kalemler: FisKalemi[] = [];
+    for (const [itemId, adet] of kalemAdetleri(r.items)) {
+      let qty = adet;
+      for (const id of new Set(elle.map((e) => e.id))) {
+        const secilen = id == null ? undefined : gecerli.get(id);
+        const dusen = Math.min(qty, secilen?.get(itemId) ?? 0);
+        if (!dusen) continue;
+        qty -= dusen;
+        // Aynı ödemenin aynı adedi ikinci fişten düşmez
+        secilen!.set(itemId, secilen!.get(itemId)! - dusen);
+      }
+      if (qty > 0) kalemler.push({ itemId, qty });
+    }
+    out.set(r.id, { tutar: !acik || s.uyariOnay!.kapali ? 0 : Math.max(0, r.amount - islenen), kalemler });
   }
   return out;
 }
+
+const kalemAdetleri = (l: FisKalemi[]): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const i of l) m.set(i.itemId, (m.get(i.itemId) ?? 0) + i.qty);
+  return m;
+};
+/** Fişlerin elle işlenmeyi bekleyen kalemleri tek listede */
+const birlesik = (l: ElleBekleyen[]): Map<string, number> => kalemAdetleri(l.flatMap((r) => r.kalemler));
 
 /** Elle işlenmeyi bekleyen toplam (kuruş) */
 export const elleToplami = (t: Tx | DB, orderId: string): number => [...elleIslenecek(t, orderId).values()].reduce((a, r) => a + r.tutar, 0);
@@ -169,26 +220,79 @@ export function elleAlani(t: Tx | DB, order: { id: string; status: string }): Pi
   if (order.status !== 'acik') return {};
   const bekleyen = [...elleIslenecek(t, order.id).values()].filter((r) => r.tutar > 0);
   if (!bekleyen.length) return {};
-  return { elle: { tutar: bekleyen.reduce((a, r) => a + r.tutar, 0), kalemler: [...new Set(bekleyen.flatMap((r) => r.kalemler))] } };
+  return { elle: { tutar: bekleyen.reduce((a, r) => a + r.tutar, 0), kalemler: [...birlesik(bekleyen)].map(([itemId, qty]) => ({ itemId, qty })) } };
 }
 
 /**
- * Yazılan ödeme cihazda alınan parayı elle işliyorsa fişlerine not düşer: kalem seçildiyse o kalemlere düşen kısım, tutar
- * ödemesinde (yalnız ekran "Başka yoldan aldım" dediyse) beklenen tutar kadar. Öbür müşterinin ödemesi sayılmaz
+ * Ödemenin cihazda alınan paraya düşen kısmı, fiş başına (yazılmadan önce hesaplanır). `elle`: ekran "Başka yoldan aldım"
+ * dedi, ödemenin tamamı o para olmalıdır: tutarı bekleyeni aşarsa, fişin dışında kalem ya da adet içerirse 409 `okc_elle`
+ * (fazlası alınmamış parayı alınmış gösterir, hesap eksik parayla kapanırdı). Demediyse yalnız kalem seçilen ödemede fişin
+ * kalemlerine düşen kısım sayılır; satırın fişte olmayan adedi önce ödenir. `odenmemis`: satırın bu ödemeden önceki adedi
  */
-export function elleIsaretle(t: Tx, orderId: string, p: { id: string; amount: number; items: PaidItem[] | null }): void {
+export function elleDagit(t: Tx | DB, orderId: string, p: { amount: number; items: PaidItem[] | null }, elle: boolean, odenmemis: (itemId: string) => number): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!elle && !p.items?.length) return out;
+  const bekleyen = [...elleIslenecek(t, orderId)].filter(([, r]) => r.tutar > 0);
+  const fisteki = birlesik(bekleyen.map(([, r]) => r));
+  /** Seçilen kalemlerin fişlere düşecek adedi ve tutarı; tutar ödemesinde null */
+  const secim = p.items?.length
+    ? p.items.map((i) => {
+        const adet = elle ? Math.min(i.qty, fisteki.get(i.itemId) ?? 0) : fiseKalanAdet(i.qty, fisteki.get(i.itemId) ?? 0, odenmemis(i.itemId));
+        return { itemId: i.itemId, qty: adet, amount: adetTutari(i, adet) };
+      })
+    : null;
   let kalan = p.amount;
-  const bekleyen = elleIslenecek(t, orderId);
-  for (const r of bekleyen.size ? kapatilmisK301(t, orderId) : []) {
-    const tutar = Math.min(kalan, bekleyen.get(r.id)?.tutar ?? 0, fiseDusen(p, r));
+  for (const [id, r] of bekleyen) {
+    let pay = kalan;
+    if (secim) {
+      pay = 0;
+      const adetler = kalemAdetleri(r.kalemler);
+      for (const s of secim) {
+        const adet = Math.min(s.qty, adetler.get(s.itemId) ?? 0);
+        const tutar = adetTutari(s, adet);
+        pay += tutar;
+        s.qty -= adet;
+        s.amount -= tutar;
+      }
+    }
+    const tutar = Math.min(kalan, r.tutar, pay);
     if (tutar <= 0) continue;
     kalan -= tutar;
+    out.set(id, tutar);
+  }
+  if (elle && kalan > 0) throw conflict(ileti('hata.yazarkasa.elleFazla', { tutar: tl(bekleyen.reduce((a, [, r]) => a + r.tutar, 0)) }), 'okc_elle');
+  return out;
+}
+
+/** Yazılan ödemenin cihazda alınan parayı işleyen kısmı (`elleDagit`) fişlerine not düşer */
+export function elleIsaretle(t: Tx, orderId: string, paymentId: string, dagilim: Map<string, number>): void {
+  for (const r of dagilim.size ? kapatilmisK301(t, orderId) : []) {
+    const tutar = dagilim.get(r.id);
+    if (!tutar) continue;
     const s = r.result as FisUyarisi;
     t.update(F)
-      .set({ result: { ...s, uyariElle: [...(s.uyariElle ?? []), { id: p.id, tutar }] } })
+      .set({ result: { ...s, uyariElle: [...(s.uyariElle ?? []), { id: paymentId, tutar }] } })
       .where(eq(F.id, r.id))
       .run();
   }
+}
+
+/**
+ * Fişi cihazda iptal edilen K-301'i elle işlemiş, hâlâ geçerli ödemeler. `geri`: tamamı bu fişin parası, fişle birlikte geri
+ * alınır. `kalan`: başka parayla (öbür kalem ya da başka fiş) aynı ödemede olan kısım; ödeme bölünmez, kişi düzeltir
+ */
+export function elleOdemeleri(t: Tx | DB, result: unknown): { hepsi: string[]; geri: string[]; kalan: number } {
+  const tutarlar = new Map<string, number>();
+  for (const e of (result as Partial<FisUyarisi> | null)?.uyariElle ?? []) if (e.id) tutarlar.set(e.id, (tutarlar.get(e.id) ?? 0) + e.tutar);
+  const hepsi = [...tutarlar.keys()];
+  if (!hepsi.length) return { hepsi, geri: [], kalan: 0 };
+  const geri: string[] = [];
+  let kalan = 0;
+  for (const p of t.select({ id: schema.payments.id, amount: schema.payments.amount }).from(schema.payments).where(and(inArray(schema.payments.id, hepsi), isNull(schema.payments.refundedAt))).all()) {
+    if (p.amount <= tutarlar.get(p.id)!) geri.push(p.id);
+    else kalan += tutarlar.get(p.id)!;
+  }
+  return { hepsi, geri, kalan };
 }
 
 /** Kalem iadesi ödemenin kalanını yeni kimlikle yazdı (`null`: kalan yok, hepsi geri verildi): elle işleme notu ona geçer */
@@ -286,14 +390,25 @@ export function eksikUyarisiniKapat(t: Tx, fx: Effects, orderId: string, kim: st
     .orderBy(asc(F.createdAt))
     .all();
   if (!acik.length) return;
-  const odemeler = hepsi ? [] : kasadaAlinan(t, orderId);
+  const odemeler = hepsi ? [] : gecerliOdemeler(t, orderId);
+  const satirlar = hepsi ? [] : t.select({ id: schema.orderItems.id, qty: schema.orderItems.qty }).from(schema.orderItems).where(eq(schema.orderItems.orderId, orderId)).all();
   for (const r of acik) {
     const s = r.result as FisUyarisi;
     if (!hepsi) {
       let eksik = s.uyariTutar ?? r.amount;
+      const fisteki = kalemAdetleri(r.items);
+      // Satırın bu fişte olmayan adedi: önce o ödenir (öbür müşterinin malı aynı satırdadır)
+      const oburleri = new Map(satirlar.map((i) => [i.id, Math.max(0, i.qty - (fisteki.get(i.id) ?? 0))]));
       for (const p of odemeler) {
-        if (p.createdAt < s.uyariAt) continue;
-        const pay = Math.min(eksik, p.kalan, fiseDusen(p, r));
+        let pay = p.items?.length ? 0 : p.amount;
+        for (const i of p.items ?? []) {
+          const fisin = fisteki.get(i.itemId) ?? 0;
+          const obur = Math.min(i.qty, oburleri.get(i.itemId) ?? 0);
+          oburleri.set(i.itemId, (oburleri.get(i.itemId) ?? 0) - obur);
+          pay += adetTutari(i, Math.min(fisin, i.qty - obur));
+        }
+        if (p.cihazdan || p.createdAt < s.uyariAt) continue;
+        pay = Math.min(eksik, p.kalan, pay);
         p.kalan -= pay;
         eksik -= pay;
       }
@@ -307,8 +422,8 @@ export function eksikUyarisiniKapat(t: Tx, fx: Effects, orderId: string, kim: st
   }
 }
 
-/** Kasada alınan (cihaz fişinden gelmeyen, iptal edilmemiş) ödemeler, eskiden yeniye; `kalan` K-301'i elle işlemeyen kısım */
-function kasadaAlinan(t: Tx, orderId: string) {
+/** İptal edilmemiş ödemeler, eskiden yeniye: `cihazdan` cihaz fişinden mi geldi, `kalan` K-301'i elle işlemeyen kısmı */
+function gecerliOdemeler(t: Tx, orderId: string) {
   const fisler = t.select({ paymentIds: F.paymentIds, result: F.result }).from(F).where(eq(F.orderId, orderId)).all();
   const cihazdan = new Set(fisler.flatMap((r) => r.paymentIds));
   const elle = new Map<string, number>();
@@ -319,8 +434,7 @@ function kasadaAlinan(t: Tx, orderId: string) {
     .where(and(eq(schema.payments.orderId, orderId), isNull(schema.payments.refundedAt)))
     .orderBy(asc(schema.payments.createdAt))
     .all()
-    .filter((p) => !cihazdan.has(p.id))
-    .map((p) => ({ ...p, kalan: p.amount - (elle.get(p.id) ?? 0) }));
+    .map((p) => ({ ...p, cihazdan: cihazdan.has(p.id), kalan: p.amount - (elle.get(p.id) ?? 0) }));
 }
 
 /**

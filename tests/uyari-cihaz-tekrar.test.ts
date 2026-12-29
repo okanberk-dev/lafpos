@@ -176,7 +176,8 @@ describe('Gönderimin kimliği (ekran)', () => {
       ['tek deneme, nakit ₺300', [nakit(30000)], 'nakit', 5500],
       ['kart kayboldu, nakit ₺300 verildi', [kart(), nakit(30000)], 'nakit', 5500],
       ['nakit ₺300 kayboldu, ₺250 olarak düzeltildi', [nakit(30000), nakit(25000)], 'nakit', 500],
-      ['nakit ₺300 kayboldu, verilen silindi (tam para)', [nakit(30000), nakit(null)], 'nakit', 0],
+      ['nakit ₺300 kayboldu, pencere kapanıp açıldı: verilen boş geldi', [nakit(30000), nakit(null)], 'nakit', 5500],
+      ['nakit ₺300 kayboldu, kasiyer verileni sildi (tam para)', [nakit(30000), { ...nakit(null), silindi: true }], 'nakit', 0],
       ['nakit denendi, kasaya giden ilk karttı', [kart(), nakit(30000)], 'kart', 0],
       ['kart denendi, kasaya giden ilk nakitti', [nakit(30000), kart()], 'nakit', 5500],
       ['müşteri kart yerine nakit ödedi', [kart()], 'nakit', 0],
@@ -188,6 +189,8 @@ describe('Gönderimin kimliği (ekran)', () => {
       expect(sonuc([kart(), nakit(50000, 49000)], cihaz('nakit'))).toMatchObject({ change: null });
       expect(sonuc([nakit(30000), nakit(50000, 49000)], cihaz('nakit'))).toMatchObject({ change: 5500 });
       expect(sonuc([kart(), nakit(50000, 49000)], cihaz('kart'))).toMatchObject({ change: 0 });
+      // Tutar değişince pencere yeniden açıldı: o tutar için verilen yazılmadı, öbürününki tahmin edilmez
+      expect(sonuc([nakit(50000, 49000), nakit(null)], cihaz('nakit'))).toMatchObject({ change: null });
     });
 
     it('cihazın ödemeleri okunamıyorsa (kör kasa) para üstü cihazın fişinden; verilen yazılmadıysa söylenecek bir şey yok', () => {
