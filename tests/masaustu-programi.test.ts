@@ -537,6 +537,14 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
     expect(/^[\x00-\x7f]*$/.test(readFileSync(new URL(`${K}kisayollar.ps1`, root), 'latin1'))).toBe(true);
   });
 
+  it('kisayollar.ps1 iletilerini UTF-8 yazar: günlükte Türkçe harfler ve kısayol adları bozulmaz', () => {
+    // PowerShell çıktısını konsolun kod sayfasıyla (Türkçe Windows'ta 857) yazar, kurulum-yenile.mjs UTF-8 okur
+    const ps = read(`${K}kisayollar.ps1`).replace(/\r\n/g, '\n');
+    const kodlama = ps.indexOf('try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }');
+    expect(kodlama).toBeGreaterThan(ps.indexOf('param('));
+    expect(kodlama).toBeLessThan(ps.indexOf('Write-Output'));
+  });
+
   it('Türkçe harfli kısayol adı (AsilPOS ayarları.lnk) Türkçe olmayan Windows\'ta da doğru yazılır ve okunur', () => {
     // WScript.Shell kısayol yolunu ANSI'ye çevirir: Windows CI'da (27 Kasım) "ayarları" "ayarlari.lnk" diye yazıldı.
     // Kısayol ASCII adlı geçici kopyada açılıp yazılır, asıl adına .NET kopyalar; WScript.Shell'e asıl ad hiç verilmez
