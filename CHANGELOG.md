@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.140.0 (29 Aralık 2026)
+## 0.141.0 (29 Aralık 2026)
 
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
@@ -23,6 +23,18 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
+## 0.139.3 (29 Aralık 2026)
+
+- Mağaza: biten sayımda henüz kasada olmayan bir ürün varsa kasa, sonucu hesaplamadan önce yeni ürünleri Asil yönetim
+  panelinden kendiliğinden alır; gün kapalıyken de. Ürünler alınamazsa sayım yine beklemeden sonuçlanır.
+- Mağaza: kasa yeni ürünleri aldıktan hemen sonra kapanırsa, açılınca bekleyen belgeyi yine kendiliğinden işler.
+
+## 0.139.2 (29 Aralık 2026)
+
+- Mağaza: ürünü henüz kasada olmayan mal kabul, stok çıkışı ya da transfer beklerken kasa yeni ürünleri gün kapalıyken de Asil
+  yönetim panelinden kendiliğinden alır, belge ve onu bekleyen sayımlar kendiliğinden işlenir. Kasada düğmeye basmak ya da gün
+  açmak gerekmez.
 
 ## 0.139.1 (29 Aralık 2026)
 
