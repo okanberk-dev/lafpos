@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.138.0 (29 Aralık 2026)
+
+- Yönetim › Yazarkasa POS'ta "KDV gruplarını cihazdan oku": Pavo'ya tanımlı KDV gruplarını sorar ve yanıtını olduğu gibi
+  gösterir, kopyalanır. Satışa ve ayarlara dokunmaz; cihaz bu isteği tanımıyorsa onu da yazar.
+
 ## 0.137.0 (29 Aralık 2026)
 
 - Pavo bir satışı reddedince cihazın yanıtının tamamı saklanır: Yönetim › Yazarkasa POS › Cihazın son yanıtları'nda görünür,

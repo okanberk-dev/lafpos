@@ -774,12 +774,16 @@ const yazarkasaPavoYanit = state('/yonetim/yazarkasa', 'pavo-yanit', async (page
     };
     await route.fulfill({ response: res, json });
   });
+  const denenen = ['/TaxGroups', '/GetTaxGroups', '/TaxGroupList'].map((y) => `${y}: Cihazdan tanınmayan yanıt (HTTP 404)`).join('\n');
+  await page.route('**/api/okc/pavo/kdv-gruplari', (route) => route.fulfill({ json: { at, yol: null, yanit: denenen } }));
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'KDV gruplarını cihazdan oku', exact: true }).click({ timeout: 8000 });
+  await page.getByText('Cihaz bu isteği tanımadı', { exact: false }).waitFor({ timeout: 5000 });
   await page.getByText('Cihazın son yanıtları', { exact: true }).click({ timeout: 8000 });
   const kopyala = page.getByRole('button', { name: 'Yanıtı kopyala', exact: true });
-  await kopyala.waitFor({ timeout: 5000 });
-  if ((await kopyala.count()) !== 1) throw new Error('yalnız reddedilen yanıtın kopyalama düğmesi olmalı');
-  await kopyala.scrollIntoViewIfNeeded();
+  await kopyala.last().waitFor({ timeout: 5000 });
+  if ((await kopyala.count()) !== 2) throw new Error('KDV gruplarının ve yalnız reddedilen satışın kopyalama düğmesi olmalı');
+  await kopyala.last().scrollIntoViewIfNeeded();
 });
 
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */

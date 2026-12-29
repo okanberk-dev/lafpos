@@ -55,6 +55,8 @@ export interface FakePavo {
   eslesmeRed: boolean;
   /** `/PaymentMediators`'ın `Data`'sı (biçimi belgesiz; farklı biçimler denenir) */
   mediatorsData: unknown;
+  /** KDV gruplarını listeleyen uç: yalnız `yol` tanınır, `data` döner; null: N86'nın bilmediği uca verdiği gövdesiz 404 */
+  kdvGrubu: { yol: string; data: unknown } | null;
   /** `ok` gün sonunun yanıtı bu kadar gecikir (bankalara bağlanan cihaz) */
   eodDelayMs: number;
   /** Kapanmış batch'ler (son gün sonu en sonda) */
@@ -158,6 +160,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     pingHttpStatus: null,
     pingMesgulken: false,
     eslesmeRed: false,
+    kdvGrubu: null,
     mediatorsData: [{ Mediator: 1, Name: 'Nakit' }, { Mediator: 2, Name: 'Kredi Kartı' }],
     batches: [],
     addCardTransaction(amount) {
@@ -238,6 +241,11 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     if (typeof h.TransactionSequence !== 'number' || h.TransactionSequence <= lastSeq) return send(res, err('2004', 'İşlem sıra numarası geçersiz'));
     lastSeq = h.TransactionSequence;
 
+    if (/TaxGroup/.test(path)) {
+      if (device.kdvGrubu?.yol === path) return send(res, ok({ Data: device.kdvGrubu.data }));
+      res.writeHead(404);
+      return void res.end();
+    }
     if (path === '/PaymentMediators') return send(res, ok({ Data: device.mediatorsData }));
     if (path === '/CompleteSale') {
       const sale = body.Sale as Record<string, unknown>;

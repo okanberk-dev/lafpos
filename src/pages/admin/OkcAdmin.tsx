@@ -114,6 +114,12 @@ interface TestResult {
   suggestedSectionMap: Record<string, number>;
   terminals: { id: string; mode: number }[] | null;
 }
+interface PavoKdvGruplari {
+  at: number;
+  /** Listeyi veren uç; cihaz hiçbirini tanımadıysa null */
+  yol: string | null;
+  yanit: string;
+}
 interface PavoTest {
   ping: { ok: boolean; message: string | null };
   paired: boolean;
@@ -130,7 +136,7 @@ interface PavoFind {
   ms: number;
 }
 /** Hatalı yanıtın tamamı ve kopyası: Pavo'nun teknik desteği cihazın hangi alanı istediğini buradan söyler */
-function CihazYaniti({ x }: { x: PavoExchange }) {
+function CihazYaniti({ x }: { x: Pick<PavoExchange, 'at' | 'path' | 'yanit'> & { errorCode?: string | null } }) {
   const t = useT();
   // Pavo Türkçe hizmet verir: kopyanın başlığı ekranın dilinden bağımsız Türkçedir
   const kopyala = async () => {
@@ -621,10 +627,11 @@ export default function OkcAdmin() {
   const [mapDirty, setMapDirty] = useState(false);
   const [test, setTest] = useState<TestResult | null>(null);
   const [pavoTest, setPavoTest] = useState<PavoTest | null>(null);
+  const [kdvGrup, setKdvGrup] = useState<PavoKdvGruplari | null>(null);
   // Ayar kaydı (bağlantı, ödeme yeri, eşleme) ile Token'a giden istek (deneme, webhook) ayrı izlenir: bulut yanıt
   // vermezse deneme 10–40 sn sürer, o arada bağlantıyı kapatmak ya da eşlemeyi kaydetmek beklemez, dokunuş yutulmaz
   const [saving, setSaving] = useState<'map' | 'provider' | 'mode' | 'eod' | 'auto' | 'secili' | 'fis' | 'oto' | null>(null);
-  const [checking, setChecking] = useState<'test' | 'webhook' | 'pair' | 'kisim' | 'kur' | null>(null);
+  const [checking, setChecking] = useState<'test' | 'webhook' | 'pair' | 'kisim' | 'kur' | 'kdvGrup' | null>(null);
   // Pavo'nun adresi ve seri no'su kayıtlıyken form kapalı durur; "Adresi değiştir" açar
   const [editDevice, setEditDevice] = useState(false);
   // "Bu adresi kullan"a basılan adres (kayıt sürerken)
@@ -726,6 +733,20 @@ export default function OkcAdmin() {
         if (r.paired) toast.ok(t('yazarkasa.pavo.calisiyor'));
         else toast.warn(t('yazarkasa.pavo.eslesmeGerekli'));
       }
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setChecking(null);
+      void qc.invalidateQueries({ queryKey: ['okc', 'status'] });
+    }
+  };
+
+  /** Cihazın KDV grupları: yalnız okur, gelen yanıt olduğu gibi gösterilir */
+  const kdvGruplariniOku = async () => {
+    if (checking) return;
+    setChecking('kdvGrup');
+    try {
+      setKdvGrup(await post<PavoKdvGruplari>('/okc/pavo/kdv-gruplari'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -1038,6 +1059,12 @@ export default function OkcAdmin() {
                 )}
               </div>
             )}
+            {kdvGrup && (
+              <div role="status" className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 text-sm ring-1 ring-inset ring-[var(--admin-border)]">
+                <p className="font-medium text-[var(--admin-text)]">{t(kdvGrup.yol ? 'yazarkasa.pavo.kdvGrup.geldi' : 'yazarkasa.pavo.kdvGrup.yok')}</p>
+                <CihazYaniti x={{ at: kdvGrup.at, path: kdvGrup.yol ?? '/TaxGroups', yanit: kdvGrup.yanit }} />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
               <Button
                 variant={s.pavo.configured && !s.pavo.paired ? 'primary' : 'secondary'}
@@ -1050,6 +1077,9 @@ export default function OkcAdmin() {
               </Button>
               <Button icon={<PlugZap className="size-4" />} loading={checking === 'test'} disabled={!s.pavo.configured || !!checking} onClick={() => void runPavo('test')}>
                 {t('yazarkasa.baglantiyiDene')}
+              </Button>
+              <Button icon={<RotateCw className="size-4" />} loading={checking === 'kdvGrup'} disabled={!s.pavo.paired || !!checking || !!s.pavo.busy} onClick={() => void kdvGruplariniOku()}>
+                {t('yazarkasa.pavo.kdvGrup.oku')}
               </Button>
               {s.pavo.configured && !editDevice && (
                 <Button variant="ghost" icon={<Pencil className="size-4" />} disabled={!!checking || !!s.pavo.busy} onClick={() => setEditDevice(true)}>

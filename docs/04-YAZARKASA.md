@@ -508,6 +508,12 @@ entegratörün açık kodu); banka gün sonu (`/PerformEOD`, `/PrintEODCopy`) ve
    cihaza gönderilmesi.
 5. Masada ödeme (cihazın açık hesap listesi) desteği.
 6. Banka gün sonunun VUK 507 cihazında (N86) da aynı uçla alındığı; boş batch'te gün sonunun yanıtı.
+7. Cihaza tanımlı KDV gruplarını (kod, oran, bağlı faaliyet kodu) okuyan uç ve biçimi. Belgede görülmedi. Yönetim ›
+   Yazarkasa POS › **KDV gruplarını cihazdan oku** (0.138.0) üç adı sırayla sorar (`/TaxGroups`, `/GetTaxGroups`,
+   `/TaxGroupList`; `KDV_GRUBU_UCLARI`, server/okc/pavo.ts). Adlar kalemin `TaxGroupCode` alanından **türetildi, kaynağı
+   yok**. İstek yalnız yönetici düğmeye basınca, gövdesiz (yalnız zarf) gider; N86 bilmediği uca gövdesiz HTTP 404 döner.
+   Yanıt olduğu gibi gösterilir, satışın grubu (`KDV{oran}`) buna göre kendiliğinden değişmez. Ucun gerçek adı öğrenilince
+   liste onunla değişir. Test: `tests/pavo-kdv-grup.test.ts`.
 
 ### 8.5 Gün sonu (banka)
 
