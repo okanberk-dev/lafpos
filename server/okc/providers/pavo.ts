@@ -2,7 +2,8 @@ import { PAVO_KDV_ORANLARI } from '@shared/okc-kisim';
 import { parseTL } from '@shared/money';
 import type { PavoCihazAramasi } from '@shared/types';
 import type { MethodKind } from '../basket';
-import { describe, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoExchange, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
+import { cihazYaniti } from '../cihaz-yaniti';
+import { describe, KDV_GRUBU_UCLARI, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoExchange, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
 import type { DocKind, FiscalBasket, FiscalPayment, FiscalProvider, FiscalResult, PendingReceipt, PollOutcome } from './types';
 import { PAVO_KIMLIGI, PAVO_TABAN_KASA, PAVO_UYGULAMA } from '@shared/eski-adlar';
 
@@ -802,6 +803,38 @@ export const pavoProvider: FiscalProvider = {
     };
   },
 };
+
+/** `yol`: listeyi veren uç (hiçbiri vermediyse null); `yanit`: listenin kendisi ya da her ucun yanıtı, geldiği gibi */
+export interface PavoKdvGruplari {
+  at: number;
+  yol: string | null;
+  yanit: string;
+}
+
+/**
+ * Cihazın kendi KDV grupları (Yönetim › Yazarkasa POS › "KDV gruplarını cihazdan oku"): aynı oran için cihazda `KDV10`'dan
+ * başka bir grup kodu olabilir. Yalnız okur; satışın grubu buna göre kendiliğinden değişmez. Cihaza ulaşılamazsa, süre
+ * dolarsa ya da eşleştirme bozuksa öbür adlar denenmez, neden söylenir
+ */
+export async function pavoKdvGruplari(): Promise<PavoKdvGruplari> {
+  const c = pavo();
+  if (!c) throw new Error(pavoProvider.notConfigured);
+  const denenen: string[] = [];
+  for (const yol of KDV_GRUBU_UCLARI) {
+    const busy = busyMessage(c, 'bitince deneyin');
+    if (busy) throw new PavoError(busy);
+    try {
+      const res = await c.kdvGruplari(yol);
+      if (!res.HasError) return { at: Date.now(), yol, yanit: cihazYaniti(res) };
+      if (pairingLost(res.ErrorCode)) throw new PavoError(describe(res));
+      denenen.push(`${yol}: ${cihazYaniti(res)}`);
+    } catch (e) {
+      if (!(e instanceof PavoError) || !e.code?.startsWith('HTTP_')) throw e;
+      denenen.push(`${yol}: ${e.message}`);
+    }
+  }
+  return { at: Date.now(), yol: null, yanit: denenen.join('\n') };
+}
 
 /**
  * "Pavo'yu kur" yeniden eşleştirmeli mi: hiç eşleşmemiş, cihazın sertifikası eşleştirmedekinden farklı ya da cihaz

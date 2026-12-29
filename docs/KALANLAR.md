@@ -12,7 +12,7 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 29 Aralık 2026 (0.136.0'a kadar her şey ana dalda, #479; 0.137.0 bu dalda).
+Son güncelleme: 29 Aralık 2026 (0.137.0'a kadar her şey ana dalda, #480; 0.138.0 bu dalda).
 
 ## 0. Şu anki durum (29 Aralık 2026)
 
@@ -20,8 +20,8 @@ Son güncelleme: 29 Aralık 2026 (0.136.0'a kadar her şey ana dalda, #479; 0.13
   `docs/planlar/kalan/devir/BENIOKU.md`'de: dalları, bulguları ve sırası.
 - **Pavo %10 KDV'yi reddediyor (Marina, 29 Aralık 2026, açık):** eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor,
   AsilPOS'tan gelen %10 kod 224 ile dönüyor. Kasanın isteği 0.80.0'dan beri aynı. Sıradaki: 0.137.0 kurulunca reddedilen satışın
-  tam yanıtı Yönetim › Yazarkasa POS › Cihazın son yanıtları'ndan kopyalanır; kasiyer uyarısı ve yardım sonraki sürümde.
-- **Main ve kanal:** main 0.137.0 (29 Aralık 2026; Pavo'nun reddettiği satışın yanıtı tam saklanır); güncelleme kanalının verdiği sürüm
+  tam yanıtı Yönetim › Yazarkasa POS › Cihazın son yanıtları'ndan kopyalanır; 0.138.0'da "KDV gruplarını cihazdan oku"; kasiyer uyarısı ve yardım sonraki sürümde.
+- **Main ve kanal:** main 0.138.0 (29 Aralık 2026; Pavo'nun KDV grupları cihazdan sorulur); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).

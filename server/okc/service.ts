@@ -38,6 +38,7 @@ import {
   PavoAdresHatasi,
   type PavoEodSummary,
   pavoGonderimi,
+  pavoKdvGruplari,
   pavoProvider,
   pavoTiming,
   readEod,
@@ -1154,6 +1155,13 @@ export async function testProvider() {
 
 export function rememberPavoMediators(list: { id: number | null; name: string | null }[]) {
   setSyncState('pavo.mediators', list.slice(0, 50));
+}
+
+/** Pavo cihazının KDV grupları: yalnız okur, sonuç ekranda görünür ve kopyalanır; hiçbir ayar yazılmaz */
+export async function readPavoTaxGroups() {
+  if (getSettings().okcProvider !== 'pavo') throw conflict(ileti('hata.yazarkasa.denemeYok'), 'okc_no_test');
+  if (!pavoProvider.configured()) throw conflict(ileti('hata.metin', { neden: pavoProvider.notConfigured }), 'okc_not_configured');
+  return pavoKdvGruplari().catch(deviceError);
 }
 
 /** Pavo eşleştirmesi: cihazda onay ekranı açılır, kasiyer onaylayınca AsilPOS cihaza satış gönderebilir */

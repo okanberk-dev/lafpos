@@ -53,6 +53,12 @@ export interface PavoStore {
   retKaydet?(x: PavoExchange, serial: string): void;
 }
 
+/**
+ * Cihazın KDV gruplarını listeleyebilecek uçlar. Hiçbiri belgede ya da entegratör kodunda görülmedi: ad, satış kaleminin
+ * `TaxGroupCode` alanından ve `/PaymentMediators` örneğinden türetildi. Yalnız yönetici düğmeye basınca, sırayla sorulur
+ */
+export const KDV_GRUBU_UCLARI = ['/TaxGroups', '/GetTaxGroups', '/TaxGroupList'] as const;
+
 export class PavoError extends Error {
   constructor(
     message: string,
@@ -191,6 +197,14 @@ export class PavoClient {
   }
 
   /**
+   * Cihazın KDV grupları: gövdesiz liste isteği (`/PaymentMediators` gibi), satışa ve cihazın ayarına dokunmaz. Ucun adı
+   * belgesizdir (`KDV_GRUBU_UCLARI`); N86 bilmediği uca gövdesiz HTTP 404 döner (docs/04-YAZARKASA.md §8.4)
+   */
+  kdvGruplari(yol: (typeof KDV_GRUBU_UCLARI)[number]): Promise<PavoResponse> {
+    return this.call(yol, {}, { timeoutMs: 15_000 });
+  }
+
+  /**
    * Satışı cihaza yollar. Yanıt kasiyer cihazda ödemeyi alıp belgeyi kesince (ya da vazgeçince) gelir; o süre
    * boyunca cihaz başka istek almaz. `gitti`: satışın gövdesi cihaza yazılmaya başladı (bundan önceki hata kesindir).
    */
@@ -292,7 +306,7 @@ export class PavoClient {
       errorCode: res ? code(res) : null,
       message: res ? (res.Message ?? null) : (error ?? null),
       dataKeys: res ? shapeOf(res) : [],
-      ...(res?.HasError ? { yanit: cihazYaniti(res) } : {}),
+      ...(res && (res.HasError || (KDV_GRUBU_UCLARI as readonly string[]).includes(path)) ? { yanit: cihazYaniti(res) } : {}),
     };
     this.exchanges.unshift(x);
     this.exchanges.length = Math.min(this.exchanges.length, 10);
