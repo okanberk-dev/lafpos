@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, Landmark, Link2, Pencil, PlugZap, Printer, Radar, R
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl } from '@shared/money';
+import { type PavoKdvRet, pavoRetMetni, pavoyaOkunacak } from '@shared/pavo-kdv-ret';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, type ConfirmOptions } from '@/components/ui/Confirm';
 import { Field, Input, Label, Toggle } from '@/components/ui/Field';
@@ -107,6 +108,8 @@ interface OkcStatus {
   mealPos?: Record<string, MealPosPlan>;
   /** KDV oranları ve cihazdaki kısımlar (yoksa eski sunucu) */
   kisim?: KisimRaporu;
+  /** Pavo'nun reddettiği KDV oranları, kod 224 (yoksa eski sunucu) */
+  kdvRet?: PavoKdvRet[];
 }
 interface TestResult {
   terminal: { terminalId?: string; branchId?: string; merchantId?: string; error?: string };
@@ -135,6 +138,68 @@ interface PavoFind {
   candidates: { url: string; ok: boolean; message: string | null; unrecognized?: boolean }[];
   ms: number;
 }
+/**
+ * Pavo bir KDV oranını reddetti (kod 224): kasanın bildiği (retler, son başarılı satış, geçen oranlar), sırayla yapılacaklar
+ * ve Pavo'ya gönderilecek metin. Neden kesin yazılmaz. Ret bitince yalnız oranı geri alınmamış ürünler kalır
+ */
+function KdvRetKarti({ r, seri }: { r: PavoKdvRet; seri: string | null }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const { oran } = r;
+  const metin = pavoyaOkunacak(r, seri);
+  const degisen = r.cevrilen.length > 0 && (
+    <Notice tone="warn" title={t('yazarkasa.kdvRet.degisen', { sayi: r.cevrilen.length })} className="text-[13px]">
+      <p>{r.cevrilen.map((p) => `${p.name} (%${p.kdvRate})`).join(', ')}</p>
+      <p className="mt-1">{t(r.suruyor ? 'yazarkasa.kdvRet.degisenSurer' : 'yazarkasa.kdvRet.degisenBitti', { oran })}</p>
+    </Notice>
+  );
+  if (!r.suruyor) return degisen || null;
+  const satirlar: [string, string][] = [
+    [t('yazarkasa.kdvRet.yanit'), r.cihazMesaji],
+    [t('yazarkasa.kdvRet.ilk'), tarihSaat(r.ilkRet, dil)],
+    [t('yazarkasa.kdvRet.sonBasarili', { oran }), r.sonBasarili != null ? tarihSaat(r.sonBasarili, dil) : t('yazarkasa.kdvRet.kayitYok')],
+    ...(r.gecenOranlar.length ? ([[t('yazarkasa.kdvRet.gecen'), r.gecenOranlar.map((o) => `%${o}`).join(', ')]] as [string, string][]) : []),
+    [t('yazarkasa.kdvRet.urun', { oran }), String(r.urunSayisi)],
+  ];
+  const kopyala = async () => {
+    if (await copyText(metin, t('ui.kopyalanamadi'))) toast.ok(t('yazarkasa.kdvRet.kopyalandi'));
+  };
+  return (
+    <Card title={t('yazarkasa.kdvRet.baslik', { oran })} subtitle={t('yazarkasa.kdvRet.alt')}>
+      <div className="space-y-4">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+          {satirlar.map(([ad, deger]) => (
+            <div key={ad} className="sm:contents">
+              <dt className="text-[var(--admin-text-soft)]">{ad}</dt>
+              <dd className="font-medium [overflow-wrap:anywhere]">{deger}</dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          <h3 className="text-sm font-semibold">{t('yazarkasa.kdvRet.neYapmali')}</h3>
+          <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-sm text-[var(--admin-text-soft)]">
+            {(['adim1', 'adim2'] as const).map((a) => (
+              <li key={a}>{t(`yazarkasa.kdvRet.${a}`, { oran })}</li>
+            ))}
+          </ol>
+          <p className="mt-2 text-sm text-[var(--admin-text-soft)]">{t('yazarkasa.kdvRet.gecici', { oran })}</p>
+          <p className="mt-2 text-sm font-medium">{t('yazarkasa.kdvRet.oranNot')}</p>
+        </div>
+        {degisen}
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('yazarkasa.kdvRet.metin')}</h3>
+          <p lang="tr" className="whitespace-pre-line rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-3 text-[13px] leading-5 ring-1 ring-inset ring-[var(--admin-border)] [overflow-wrap:anywhere]">
+            {metin}
+          </p>
+          <Button size="sm" variant="secondary" icon={<Copy className="size-4" />} onClick={() => void kopyala()}>
+            {t('yazarkasa.kdvRet.kopyala')}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 /** Hatalı yanıtın tamamı ve kopyası: Pavo'nun teknik desteği cihazın hangi alanı istediğini buradan söyler */
 function CihazYaniti({ x }: { x: Pick<PavoExchange, 'at' | 'path' | 'yanit'> & { errorCode?: string | null } }) {
   const t = useT();
@@ -787,6 +852,9 @@ export default function OkcAdmin() {
       </div>
     );
   const s = status.data;
+  const kdvRet = s.kdvRet ?? [];
+  // Süren ret kendi kartında yazar: aynı söz "Son hata"da yinelenmez
+  const sonHata = kdvRet.some((r) => r.suruyor) && pavoRetMetni(s.lastError?.message) ? null : s.lastError;
 
   // Bağlantı tek dokunuşla değişmez: sorulur, istek sürerken seçim kilitli (ikinci dokunuş ikinci istek göndermez).
   // Token denemesi ve webhook kaydı kilitlemez: bulut yanıt vermezken de bağlantı kapatılabilir
@@ -858,6 +926,9 @@ export default function OkcAdmin() {
   return (
     <div className="space-y-4">
       {header}
+      {kdvRet.map((r) => (
+        <KdvRetKarti key={r.oran} r={r} seri={s.pavo.serial} />
+      ))}
       {/* Program güncellemesi burada da (sahibin isteği): kasada Pavo ile uğraşırken Ayarlar ve yedek'e gitmeden "Şimdi güncelle" */}
       {!REMOTE && <UpdateCard />}
       {/* Bağlantı ve ödeme yeri tek seçimli ray (Paket platformlarındaki mod seçimi gibi): oklar gezer, seçim Enter ya da
@@ -1018,9 +1089,9 @@ export default function OkcAdmin() {
                 onEslestir={() => void runPavo('pair')}
               />
             )}
-            {s.lastError && (
-              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
-                {sunucuMetni(dil, s.lastError.message)}
+            {sonHata && (
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(sonHata.at, dil) })} className="text-[13px]">
+                {sunucuMetni(dil, sonHata.message)}
                 {s.pairingLost && s.pavo.configured && (
                   <div className="mt-2">
                     <Button size="sm" variant="primary" icon={<Link2 className="size-4" />} loading={checking === 'pair'} disabled={!!checking} onClick={() => void runPavo('pair')}>
@@ -1165,9 +1236,9 @@ export default function OkcAdmin() {
             {!s.tokenx.webhookUrl && (
               <p className="text-xs text-muted">{t('yazarkasa.token.webhookYok')}</p>
             )}
-            {s.lastError && (
-              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
-                {sunucuMetni(dil, s.lastError.message)}
+            {sonHata && (
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(sonHata.at, dil) })} className="text-[13px]">
+                {sunucuMetni(dil, sonHata.message)}
               </Notice>
             )}
             {test && (
