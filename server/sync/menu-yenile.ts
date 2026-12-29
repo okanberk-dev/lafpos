@@ -4,7 +4,7 @@ import { HttpError } from '../lib/http';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { siteLinked } from './laffogato-link';
 import { runMenuSync } from './menu-sync';
-import { panelMenuEsitle, panelMenuKipi } from './panel-menu';
+import { panelMenuDurumu, panelMenuEsitle, panelMenuKalan, panelMenuKipi } from './panel-menu';
 
 /**
  * "Menüyü yenile" (K8; menü yönetimi tasarımı §5.2, `POST /api/sync/menu/refresh`): satış ekranının İşlemler menüsünde ve
@@ -35,12 +35,22 @@ export interface MenuYenileSonucu {
   metin: string;
 }
 
+/** Yenilenecek bir liste var mı: menü siteden ya da Asil yönetim panelinden geliyor (açılış verisinde `menuYenile`) */
+export const menuYenilenir = () => siteLinked() || panelMenuKipi() !== 'site';
+
+function bagliOlmali() {
+  if (!menuYenilenir()) throw new HttpError(409, 'Bu kasa menüyü siteden ya da Asil yönetim panelinden almıyor; yenilenecek bir şey yok', 'menu_bagli_degil');
+}
+
+/** Son "Menüyü yenile"den sonra kalan süre (ms); kasanın saati geri alındıysa beklenmez */
+const yenilemeKalan = (now: number) => MENU_YENILE_MS - Math.abs(now - sonYenileme);
+
 /** Menüyü hemen yeniler. Bağlantı yoksa 409, 30 sn içinde ikinci basış 429; iki kaynak da alınamadıysa 502 */
 export async function menuyuYenile(user: { id: string; name: string }, now = Date.now()): Promise<MenuYenileSonucu> {
+  bagliOlmali();
   const site = siteLinked();
   const panel = panelMenuKipi() !== 'site';
-  if (!site && !panel) throw new HttpError(409, 'Bu kasa menüyü siteden ya da Asil yönetim panelinden almıyor; yenilenecek bir şey yok', 'menu_bagli_degil');
-  const kalan = sonYenileme + MENU_YENILE_MS - now;
+  const kalan = yenilemeKalan(now);
   if (kalan > 0) throw new HttpError(429, `Menü az önce yenilendi; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'menu_yenile_sik');
   sonYenileme = now;
 
@@ -83,4 +93,27 @@ export async function menuyuYenile(user: { id: string; name: string }, now = Dat
   });
   fx.flush();
   return out;
+}
+
+/** Stok belgesi için yenilemenin sonucu: `degisti` kasadaki ürünlere bir şey yazıldı, `bekleMs` yenilemeye kalan süre */
+export type UrunYenileme = { durum: 'yenilendi'; degisti: boolean } | { durum: 'bekle'; bekleMs: number } | { durum: 'hata'; hata: string };
+
+/**
+ * Ürünü kasada olmayan stok belgesi için "Menüyü yenile" (server/sync/stok-belgesi.ts). Belgeleri alan kişi ürünleri ayrıca
+ * istemediğinden kendiliğinden eşitlemelerin aralığı da geçerlidir (menü ucuna 60 sn'de bir, panelin `Retry-After`'ı): erken
+ * basış hata değil, kalan süredir. Ürün panelden gelir: panel alınamadıysa sitenin alınması yetmez, neden durum kartınınkidir
+ */
+export async function belgeIcinYenile(user: { id: string; name: string }, now = Date.now()): Promise<UrunYenileme> {
+  bagliOlmali();
+  const panel = panelMenuKipi() !== 'site';
+  const bekleMs = Math.max(0, yenilemeKalan(now), panel ? panelMenuKalan(now) : 0);
+  if (bekleMs) return { durum: 'bekle', bekleMs };
+  try {
+    const r = await menuyuYenile(user, now);
+    if (r.panel?.durum !== 'hata' && r.panel?.durum !== 'atlandi') return { durum: 'yenilendi', degisti: r.panel?.durum === 'uygulandi' || r.site?.durum === 'uygulandi' };
+  } catch (e) {
+    if (!panel) return { durum: 'hata', hata: e instanceof Error ? e.message : String(e) };
+  }
+  const d = panelMenuDurumu();
+  return { durum: 'hata', hata: d.lastError ?? d.not ?? d.kipHata ?? `${PANEL_ADI}nden menü alınamadı` };
 }

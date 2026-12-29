@@ -1048,6 +1048,8 @@ let surecEsitlendi = false;
 /** Gün açıldı, açılış çekimi henüz sonuçlanmadı */
 let gunBekliyor = false;
 let sonIstekAt = 0;
+/** Panelin son hız sınırı (429): geldiği an ve `Retry-After`'ı (ms) */
+let hizSiniri = { at: 0, ms: 0 };
 let fiyatSayaci: NodeJS.Timeout | null = null;
 let calisan: Promise<PanelMenuSonucu> | null = null;
 /**
@@ -1086,6 +1088,7 @@ export function resetPanelMenu() {
   surecEsitlendi = false;
   gunBekliyor = false;
   sonIstekAt = 0;
+  hizSiniri = { at: 0, ms: 0 };
   siteIsareti = null;
   bulutIsareti = null;
   tetikBekliyor = null;
@@ -1117,6 +1120,7 @@ function durumHatasi(res: { status: number; json: unknown; headers?: Headers }, 
   if (s === 429) {
     const sn = Number(res.headers?.get('retry-after'));
     const bekle = Number.isFinite(sn) && sn > 0 ? Math.min(Math.max(sn * 1000, 10_000), 3600_000) : PANEL_MENU_HIZ_MS;
+    hizSiniri = { at: now, ms: bekle };
     return hata(now, `${PANEL_ADI} çok sık soruldu; menü ${Math.ceil(bekle / 1000)} saniye sonra yeniden istenecek, kasa son menüyle sürüyor`, s, { retryAt: now + bekle });
   }
   if (s === 401) return hata(now, `${PANEL_ADI} kasanın anahtarını kabul etmedi; menü alınamadı. Yönetim › Bağlantı bilgileri’nde panel anahtarını ve kasa bilgisayarının saatini denetleyin`, s);
@@ -1341,6 +1345,12 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   if (r.writes) void import('./stok-belgesi').then((m) => m.stokBelgeTetik('menu')).catch(() => undefined);
   return { durum: r.writes ? 'uygulandi' : 'degismedi', status: 200, changes: r.changes, atlanan: liste.atlanan };
 }
+
+/**
+ * Menü ucuna yeniden gidilebilmesine kalan süre (ms): istekler arası 60 sn ve panelin `Retry-After`'ı. Kasanın saati geri
+ * alındıysa eski istek ileride kalır, beklenmez
+ */
+export const panelMenuKalan = (now: number) => Math.max(0, PANEL_MENU_MIN_MS - Math.abs(now - sonIstekAt), hizSiniri.ms - Math.abs(now - hizSiniri.at));
 
 /** Menüyü panelden çeker ve uygular (aynı anda tek çekim). Kip `site` ise ya da panel bağlı değilse istek gitmez */
 export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelMenuSonucu> {

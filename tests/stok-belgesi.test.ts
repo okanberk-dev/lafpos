@@ -366,7 +366,7 @@ describe('mağaza kasası', () => {
     expect(bildirimler('uygulandi')[0]!.q.get('sube')).toBe('marina');
     // Yeniden çekim (iki sekme, yeniden başlatma, yeni işaret): yazılmaz
     await liste(malKabul(101, [[9001, null, 'nv-bej-200', 20]], { onaylandi: onay }));
-    await sb.stokBelgeleriElleAl().catch(() => null);
+    await sb.stokBelgeleriElleAl({ id: 'yok', name: 'Müdür' }).catch(() => null);
     expect(hareketler(ids.nevresim).filter((m) => m.ref === '101')).toHaveLength(1);
     expect(bildirimler('uygulandi')).toHaveLength(2);
   });
