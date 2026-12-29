@@ -959,6 +959,31 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect(siradakiler()).toEqual([2, 3, 4, 21]);
   });
 
+  it.each([
+    [-1, 10, 30, [3, 4]],
+    [1, -5, 0, [3, 4]],
+    [-1, 10, 30, [4, 3]],
+  ])('saat %i saat şaşıkken yazılmış yedeğe dönüldü, belgelerden %i dk sonra %i sayıldı: hareketi olmayan belge önce gelse de yanındaki doğru yere gelir (%j)', async (saat, dakika, sayilan, seferler) => {
+    await fis(2, 'mal_kabul', [[4, 7]]);
+    const don = k.kaydet();
+    k.ilerle(3 * 60 * 60_000);
+    const ilk = k.simdi() + dakika * 60_000;
+    await fis(3, 'mal_kabul', [[10, 1]]);
+    // Tek satırı hizmet: kasa hareket yazmaz, panel satırı uygulanmadı diye saklar
+    Object.assign(k.panel.arsiv.at(-1)!, { uygulanmayan: [[10, 'hizmet']] });
+    await fis(4, 'mal_kabul', [[3, 30]]);
+    veritabaniniDondur(don);
+    saatIleriydi(saat * 60 * 60_000);
+    k.ilerle(10 * 60_000);
+    await say(21, [[3, sayilan]], dakika < 0 ? { an: ilk } : {});
+    for (const b of seferler) {
+      await geriGetir([b]);
+      k.ilerle();
+    }
+    expect(k.db.select().from(k.schema.stockMoves).all().filter((m) => m.ref === '3')).toEqual([]);
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([30, 7]);
+  });
+
   it('saat ileriyken sayılmış, sonra düzelmiş: sayımın okutmasından sonraki mal kabul geri gelince sayılanın üstüne eklenir', async () => {
     await fis(2, 'mal_kabul', [[3, 10]]);
     const don = k.kaydet();

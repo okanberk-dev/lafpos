@@ -115,16 +115,23 @@ function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): 
   const duran = sirali.filter((b) => kasada.has(b.id));
   const etkin = new Map(d.hareketler.flatMap((m) => (m.effectiveAt !== null && m.ref !== null ? [[m.ref, m.effectiveAt]] : [])));
   const ayrintilar = new Map(belgeler.map((b) => [b.panelDocId, b.detail]));
-  /** Belgenin etkin anlarının yazıldığı fark. Geri getirilmiş belgede uygulandığı anın farkından başka olabilir */
+  /** Belgenin etkin anlarının yazıldığı fark; hareketi (sayımda ayrıntısı) yoksa NaN */
   const etkinFark = (b: ArsivBelgesi) => {
-    const o = arsivdenOku(b);
-    const [panel, kasa] = o?.tur === 'sayim' ? [o.bitti, ayrintilar.get(b.id)?.bitti] : [o?.onaylandi, etkin.get(String(b.id))];
-    return panel == null || kasa === undefined ? farki(b) : panel - kasa;
+    const [panel, kasa] = b.tur === 'sayim' ? [b.bitti, ayrintilar.get(b.id)?.bitti] : [b.onaylandi, etkin.get(String(b.id))];
+    return typeof panel === 'string' && kasa !== undefined ? Date.parse(panel) - kasa : NaN;
   };
-  /** `kayma`: etkin anların yazıldığı fark ile defterde o yerde okunduğu farkın arası; saat dönemleri doğruysa 0 */
-  const saati = (b: ArsivBelgesi) => ({ fark: farki(b), kayma: saatler.length ? etkinFark(b) - donemFarki(kasada.get(b.id)!) : 0 });
+  const etkinli = duran.filter((b) => Number.isFinite(etkinFark(b)));
+  const enYakin = (l: ArsivBelgesi[], an: number) => l.reduce<ArsivBelgesi | null>((x, b) => (x && Math.abs(panelAni(x) - an) <= Math.abs(panelAni(b) - an) ? x : b), null);
+  /**
+   * `kayma`: etkin anların yazıldığı fark ile defterde o yerde okunduğu farkın arası; saat dönemleri doğruysa 0. Uygulandığı
+   * an geri getirilmiş belgede başka dönemin saatiyle olabilir: etkin anı olmayan belgede en yakın etkin anlı belgeninki
+   */
+  const saati = (b: ArsivBelgesi) => {
+    const e = enYakin(etkinli, panelAni(b));
+    return { fark: farki(b), kayma: saatler.length ? (e ? etkinFark(e) : farki(b)) - donemFarki(kasada.get((e ?? b).id)!) : 0 };
+  };
   const yakinSaat = (an: number) => {
-    const y = duran.reduce<ArsivBelgesi | null>((x, b) => (x && Math.abs(panelAni(x) - an) <= Math.abs(panelAni(b) - an) ? x : b), null);
+    const y = enYakin(duran, an);
     return y ? saati(y) : bugun;
   };
   const out = new Map<number, KonanYer>();
