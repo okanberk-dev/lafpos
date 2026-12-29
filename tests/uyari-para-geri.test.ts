@@ -200,6 +200,50 @@ describe('Müşteriye geri verilen para ikinci kez sorulmaz', () => {
     expect(await uyarisi(f.id)).toBeUndefined();
   });
 
+  it('aynı kaleme iki fiş düşerse kalemin değerinden fazlası işlenmez: fazlası öbür müşteriye yazılmaz, sıra önemli değildir', async () => {
+    for (const ilkOnce of [true, false]) {
+      const o = await adisyon(1, 1);
+      const pay = o.total / 2;
+      const [a, b] = [await gecOdendi(o, [kalemi(o, 0)]), await gecOdendi(o, [kalemi(o, 0)])];
+      const [once, sonra] = ilkOnce ? [a, b] : [b, a];
+      odendi(once);
+      await anladim(once);
+      expect((await elle(o.id, pay)).status).toBe(200);
+      odendi(sonra);
+      expect(await uyarisi(sonra.id), String(ilkOnce)).toMatchObject({ tutar: pay, islenecek: 0 });
+      expect((await elle(o.id, pay)).status).toBe(409);
+    }
+    // Aynı satırda iki müşterinin malı: iki fişin de yeri vardır
+    const iki = await adisyon(2);
+    const [x, y] = [await gecOdendi(iki, [kalemi(iki, 0)]), await gecOdendi(iki, [kalemi(iki, 0)])];
+    odendi(y);
+    await anladim(y);
+    expect((await elle(iki.id, iki.total / 2)).status).toBe(200);
+    odendi(x);
+    expect(await uyarisi(x.id)).toMatchObject({ tutar: iki.total / 2, islenecek: iki.total / 2 });
+    await anladim(x);
+    expect((await elle(iki.id, iki.total / 2)).status).toBe(200);
+    expect((await oku(iki.id)).status).toBe('kapali');
+    // İlkinden yalnız bir kısmı işlendiyse öbüründen kalemin kalanı işlenir
+    const o = await adisyon(3, 1);
+    const pay = (o.total / 4) * 3;
+    const [a, b] = [await gecOdendi(o, [kalemi(o, 0, 3)]), await gecOdendi(o, [kalemi(o, 0, 3)])];
+    odendi(b);
+    await anladim(b);
+    expect((await elle(o.id, 5000)).status).toBe(200);
+    odendi(a);
+    expect(await uyarisi(a.id)).toMatchObject({ tutar: pay, islenecek: pay - 5000 });
+    await anladim(a);
+    expect((await oku(o.id)).elle).toMatchObject({ tutar: pay - 5000 });
+    expect((await elle(o.id, pay - 5000)).status).toBe(200);
+    expect(await uyarisi(a.id)).toMatchObject({ tutar: 5000, islenecek: 0 });
+    expect(await uyarisi(b.id)).toMatchObject({ tutar: pay - 5000, islenecek: 0 });
+    await anladim(a);
+    await anladim(b);
+    expect((await ode(o.id, o.total - pay, 'nakit', { items: [kalemi(o, 1)] })).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
   it('iki fişten biri sorulurken öbürünün iptal edilen parası unutulmaz: sırası gelince o da işlenir', async () => {
     const o = await adisyon(2);
     const eski = await gecOdendi(o);

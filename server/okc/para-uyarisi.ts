@@ -222,7 +222,7 @@ function k301Durumu(t: Tx | DB, orderId: string): Map<string, K301Durumu> {
   const gecerli = new Map(odemeler.map((p) => [p.id, kalemAdetleri(p.items ?? [])]));
   const kalemsizOdeme = new Set(odemeler.filter((p) => !p.items?.length).map((p) => p.id));
   const geriVerilen = (r: (typeof fisler)[number]) => !!(r.result as FisUyarisi).uyariOnay?.kapali || elleNotu(r.result).some((e) => e.soz);
-  for (const r of [...fisler.filter((x) => !geriVerilen(x)), ...fisler.filter(geriVerilen)]) {
+  const sirali = [...fisler.filter((x) => !geriVerilen(x)), ...fisler.filter(geriVerilen)].map((r) => {
     const s = r.result as FisUyarisi;
     const elle = elleNotu(s).filter((e) => !e.soz && (e.id == null || gecerli.has(e.id)));
     const fiste: FisKalemi[] = [];
@@ -238,6 +238,11 @@ function k301Durumu(t: Tx | DB, orderId: string): Map<string, K301Durumu> {
       }
       if (qty > 0) fiste.push({ itemId, qty });
     }
+    // Kalem seçilmeden işlenen tutar da fişin ödenmemiş kalemlerini karşılamıştır
+    const tutarla = elle.reduce((a, e) => a + (e.id != null && kalemsizOdeme.has(e.id) ? e.tutar : 0), 0);
+    return { r, s, elle, fiste, tutarla };
+  });
+  for (const [sira, { r, s, elle, fiste, tutarla }] of sirali.entries()) {
     // Bölünemeyen satırda adet payları ödenme sırasına göre kuruş oynar: bu kadar fark beklenmez, geri de verilmez
     const kurus = r.items.reduce((a, i) => a + i.qty, 0) * birimAdimi(paraKesri());
     let hepsi = Math.max(0, (s.uyariTutar ?? r.amount) - elle.reduce((a, e) => a + e.tutar, 0));
@@ -245,13 +250,18 @@ function k301Durumu(t: Tx | DB, orderId: string): Map<string, K301Durumu> {
     // Geri verildi denen kısım beklenmez, ama yeri varsa söylenir
     const soz = Math.min(hepsi, elleNotu(s).reduce((a, e) => a + (e.soz ? e.tutar : 0), 0));
     const kalan = hepsi - soz;
-    // Parası bitmiş fiş yer tutmaz: kalemi sıradaki fişe kalır
-    const { tutar, kalemler } = hepsi > 0 ? siganKalemler(totals, lines, fiste) : { tutar: 0, kalemler: [] };
+    // Parası geri verilip bitmiş fiş yer tutmaz: kalemi sıradaki fişe kalır
+    const { tutar, kalemler } = hepsi > 0 || tutarla > 0 ? siganKalemler(totals, lines, fiste) : { tutar: 0, kalemler: [] };
     // Fişin kalem taşımayan kısmı (servis bedeli) kalemlerle birlikte sığar; satır tutarları yoksa (eski sepet) bilinmez
     const kalemsiz = r.items.every((i) => i.amount != null) ? Math.max(0, r.amount - r.items.reduce((a, i) => a + i.amount!, 0)) : 0;
-    // Kalem seçilmeden işlenen tutar da fişin ödenmemiş kalemlerini karşılamıştır: düşmezse fişin fazlası öbür müşteriye yazılırdı
-    const tutarla = elle.reduce((a, e) => a + (e.id != null && kalemsizOdeme.has(e.id) ? e.tutar : 0), 0);
-    const deger = Math.max(0, tutar + (kalemler.length ? kalemsiz : 0) - tutarla);
+    // Tutarla karşılanan kısım düşer; sırası sonra gelen fişin aynı kaleme işlediği de, satırda ona yetecek adet kalmadıysa.
+    // Düşmezse fazlası öbür müşteriye yazılırdı
+    const yetmez = (k: FisKalemi) => {
+      const line = fiste.some((f) => f.itemId === k.itemId) ? lines.find((l) => l.id === k.itemId) : undefined;
+      return !!line && line.qty - line.paidQty < k.qty;
+    };
+    const baskasi = sirali.slice(sira + 1).reduce((a, x) => a + (x.tutarla > 0 && x.fiste.some(yetmez) ? x.tutarla : 0), 0);
+    const deger = Math.max(0, tutar + (kalemler.length ? kalemsiz : 0) - tutarla - baskasi);
     const yer = Math.min(bos, hepsi - deger <= kurus && kalemler.length ? hepsi : Math.min(hepsi, deger));
     const sigan = Math.min(yer, kalan);
     const geri = soz > 0 && yer - kalan > kurus ? yer - kalan : 0;
