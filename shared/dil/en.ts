@@ -6664,7 +6664,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'magaza.entegre.panelMenu.istenen': 'The Asil admin panel wants to send the whole product list. While the day is closed and nothing blocks it, the till switches by itself (after a backup); use “{dene}” to look first, or “{gec}” to switch at once while the day is closed',
   'magaza.entegre.panelMenu.istenenKilit': 'The Asil admin panel wants to send the whole product list. The till won’t switch by itself because the products were taken from the website again here: use “{gec}” while the day is closed',
   'magaza.entegre.panelMenu.kaldirilan': 'Taken off this branch’s product list: {kaldirilan}; past sales and reports are kept',
-  'magaza.entegre.panelMenu.gecisNot': 'When a product changes in the Asil admin panel, the till takes it within 10 minutes; not while the day is closed, then once when it opens. Products from the website still sync from the website',
+  'magaza.entegre.panelMenu.gecisNot': 'When a product changes in the Asil admin panel, the till takes it within 10 minutes; while the day is closed only if a stock document is waiting for a product that is not on the till, otherwise once when the day opens. Products from the website still sync from the website',
   'magaza.entegre.panelMenu.panelNotSite': 'Products, names, prices and VAT come from the Asil admin panel. The website only gives sold-out status and options; online orders work as before',
   'magaza.entegre.gecis.baslik': 'Taking the products from the panel',
   'magaza.entegre.gecis.nedenIstenmedi': 'This branch’s product source isn’t set to “Asil admin panel” in the Asil admin panel yet',

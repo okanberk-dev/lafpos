@@ -29,6 +29,7 @@ import { signedFetch } from '../lib/signature';
 import { writeMenuKipi } from '../lib/surum';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
+import { urunuEksikBelgeVar } from '../services/stok-saati';
 import { siteLinked, siteSigned } from './laffogato-link';
 import { anahtarTanimsiz } from './lafmaliyet';
 import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
@@ -1353,18 +1354,22 @@ export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelM
 /**
  * Şimdi çekim gerekiyor mu; gerekiyorsa nedeni. Hiçbir istek atmaz. Sırasıyla: panel bağlı, kip `karma` ya da `panel`, son bağlantı
  * yanıtında `menu` alanı var (yoksa panel eski), gün açık, geri çekilme süresi doldu, son istekten 60 sn geçti; sonra
- * kasa yeniden başladı, gün açıldı, şubenin fiyat anı geldi ya da bağlantı yanıtının işareti uygulanandan farklı
+ * kasa yeniden başladı, gün açıldı, şubenin fiyat anı geldi ya da bağlantı yanıtının işareti uygulanandan farklı. Gün
+ * kapalıyken yalnız ürünü kasada olmayan stok belgesi beklerken ve yalnız işaret için
  */
 export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | 'tetik' | null {
   if (!panelMenuBagli()) return null;
   const d = oku();
   if (kipOf(d) === 'site' || !d.alan || bilinmeyenKip(d)) return null;
-  if (!getOpenDay(db)) return null;
+  const isaretDegisti = !!d.isaret && d.isaret !== d.uygulanan && d.isaret !== d.gorulen;
+  const gunAcik = !!getOpenDay(db);
+  if (!gunAcik && !(isaretDegisti && urunuEksikBelgeVar())) return null;
   if (now < (d.retryAt ?? 0) || now - sonIstekAt < PANEL_MENU_MIN_MS) return null;
+  if (!gunAcik) return 'isaret';
   if (!surecEsitlendi) return 'yeniden-baslama';
   if (gunBekliyor) return 'gun-acilisi';
   if (d.nextPriceAt && now >= d.nextPriceAt) return 'fiyat-ani';
-  if (d.isaret && d.isaret !== d.uygulanan && d.isaret !== d.gorulen) return 'isaret';
+  if (isaretDegisti) return 'isaret';
   if (tetikBekliyor && tetikKarsilandi(d, tetikBekliyor)) tetikBekliyor = null;
   if (tetikBekliyor) return 'tetik';
   return null;
