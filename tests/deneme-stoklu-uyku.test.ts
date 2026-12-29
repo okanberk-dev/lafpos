@@ -35,7 +35,7 @@ async function ret(istek: () => Promise<{ status: number; json: { code: string }
 
 describe('panel seviye 3: konuşulan seviye 3', () => {
   it('belgesi olan mağaza: yeni yol ve gün silme panel_eski, eski istek sayfa_eski; hiçbir satır değişmez, devir istekleri gitmez', async () => {
-    expect([STOK_BELGE_SEVIYESI, STOK_DEVIR_SEVIYESI]).toEqual([4, 4]);
+    expect([STOK_BELGE_SEVIYESI, STOK_DEVIR_SEVIYESI]).toEqual([5, 4]);
     await k.gunAc();
     await k.fis(1, 'mal_kabul', [[3, 20]]);
     await k.satis([[3, 2]]);

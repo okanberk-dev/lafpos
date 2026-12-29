@@ -28,13 +28,13 @@ function kasaSaati(ms: number) {
   vi.setSystemTime(panelSaati + kayma);
 }
 
-const panel = { isaret: 100, belgeler: [] as unknown[], bildirimler: [] as { yol: string; govde: Record<string, unknown> }[] };
+const panel = { isaret: 100, v: 1, belgeler: [] as unknown[], bildirimler: [] as { yol: string; govde: Record<string, unknown> }[] };
 const gercekFetch = globalThis.fetch;
 async function sahtePanel(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
   const simdi = new Date(panelSaati).toISOString();
-  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: 1 } }, { headers: { date: new Date(panelSaati).toUTCString() } });
-  if (url.pathname === '/api/panel/pos/stok/belgeler') return Response.json({ v: 1, sube: 'marina', simdi, isaret: String(panel.isaret), belgeler: panel.belgeler, acik: [] });
+  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } }, { headers: { date: new Date(panelSaati).toUTCString() } });
+  if (url.pathname === '/api/panel/pos/stok/belgeler') return Response.json({ v: Number(url.searchParams.get('v')), sube: 'marina', simdi, isaret: String(panel.isaret), belgeler: panel.belgeler, acik: [] });
   if (url.pathname.startsWith('/api/panel/pos/stok/belge/')) {
     panel.bildirimler.push({ yol: url.pathname.split('/').pop()!, govde: JSON.parse(String(init?.body)) });
     return Response.json({ ok: true, simdi, tekrar: false });
@@ -178,6 +178,27 @@ describe('kasadaki tek ürün panelde iki ürünün kodunu taşıyor', () => {
     expect(bakiye(id)).toBe(10);
     expect(bildirilen(s.id, 'uygulandi')).toMatchObject([{ uygulanan: [], uygulanmayan: [[X[0], 'urun_yok']] }]);
     expect(ayrinti(s.id)).toMatchObject({ satirlar: [], reddedilen: [[Y[0], id, y, null]], uygulanmayan: [[X[0], id]] });
+  });
+
+  it.each([
+    [4, 'urun_yok'],
+    [5, 'ortak_kod'],
+  ])('uygulanmayan satırın nedeni konuşulan seviyeye göre: %i → %s', async (seviye, neden) => {
+    panel.v = seviye;
+    try {
+      const { X, Y, s, ilk, sonuc } = await kur('tam', 3, 5);
+      await onayla(s, sonuc, [X, -2, ilk], [Y, 1, ilk]);
+      expect(bildirilen(s.id, 'uygulandi')).toMatchObject([{ v: seviye, uygulanan: [], uygulanmayan: [[X[0], neden], [Y[0], neden]] }]);
+      // Kasada karşılığı olmayan ürünün nedeni değişmez
+      const baska = await urunAc();
+      const t = yeniSayim();
+      const yok: Kod = [99_000 + seviye, null, `YOK-${seviye}`];
+      const r = await sor(t, [baska.X, 1, ilk]);
+      await onayla(t, r.set(yok, [0, 2]), [baska.X, 1, ilk], [yok, 2, ilk]);
+      expect(bildirilen(t.id, 'uygulandi')).toMatchObject([{ uygulanan: [[baska.X[0], 1]], uygulanmayan: [[yok[0], 'urun_yok']] }]);
+    } finally {
+      panel.v = 1;
+    }
   });
 
   it('sonuç ile onay arasında kod düzeltildiyse sayım bir kez yeniden hesaplanır, ürün kendi adediyle yazılır', async () => {

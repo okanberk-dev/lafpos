@@ -11,7 +11,7 @@
  * bekleme nedeni `depo_yok`); panel bunları yalnız konuşulan seviye 3 ve üstündeyken verir, kasa da yalnız o seviyede yazar.
  * 4: denemenin devri (`uygulananlar` ve `gecis` uçları); belge listesi ve öbür bildirimler seviye 3'teki gibidir
  */
-export const STOK_BELGE_SEVIYESI = 4;
+export const STOK_BELGE_SEVIYESI = 5;
 /** İç depoların ve depo transferinin geldiği seviye: altında `depolar` okunmaz, depolu belge `seviye` ile bekler */
 export const STOK_DEPO_SEVIYESI = 3;
 /**
@@ -19,6 +19,8 @@ export const STOK_DEPO_SEVIYESI = 3;
  * Kasa ile panelin ikisi de bu seviyeyi bilmedikçe kasa bu uçlara gitmez
  */
 export const STOK_DEVIR_SEVIYESI = 4;
+/** `uygulanmayan` nedenlerine `ortak_kod`un eklendiği seviye: altında aynı satır `urun_yok` ile gider */
+export const STOK_ORTAK_KOD_SEVIYESI = 5;
 
 export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis', 'transfer'] as const;
 export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
@@ -27,8 +29,8 @@ export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
 export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim', 'depo_yok'] as const;
 export type StokBeklemeNedeni = (typeof STOK_BEKLEME_NEDENLERI)[number];
 
-/** `uygulandi` bildiriminde uygulanmayan satırın nedeni */
-export const STOK_UYGULANMAMA_NEDENLERI = ['urun_yok', 'hizmet'] as const;
+/** `uygulandi` bildiriminde uygulanmayan satırın nedeni (`ortak_kod` seviye 5'ten: kodu başka bir panel ürününde de var) */
+export const STOK_UYGULANMAMA_NEDENLERI = ['urun_yok', 'hizmet', 'ortak_kod'] as const;
 export type StokUygulanmamaNedeni = (typeof STOK_UYGULANMAMA_NEDENLERI)[number];
 
 /** Çıkış belgesinin nedenleri (`numune` seviye 2'den); tanınmayan değer `seviye` ile bekler */

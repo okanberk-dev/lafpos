@@ -211,7 +211,7 @@ describe('mağaza kasası', () => {
     panel.istekler = [];
   });
 
-  it('sorguda stok=4 (kasanın seviyesi; konuşulan seviye panelinkiyle 1); işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
+  it('sorguda stok=5 (kasanın seviyesi; konuşulan seviye panelinkiyle 1); işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
     const { getOpenDay } = await import('../server/services/orders');
     expect(getOpenDay(client.db)).toBeFalsy();
     panel.stok = { isaret: '1', v: 1 };
@@ -219,7 +219,7 @@ describe('mağaza kasası', () => {
     const r = await soru();
     expect(r.cekildi).toBe(true);
     const bq = panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q;
-    expect(bq.get('stok')).toBe('4');
+    expect(bq.get('stok')).toBe('5');
     const lq = listeIstekleri()[0]!.q;
     expect(lq.get('sube')).toBe('marina');
     expect(lq.get('v')).toBe('1');
@@ -877,11 +877,11 @@ describe('mağaza kasası', () => {
     expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1203, uygulanan: [[7702, -3]], uygulanmayan: [], bakiyeler: [[7702, 0]] });
   });
 
-  it('seviye 2 (S-14): kasa stok=4 bildirir; panel v=2 derse liste ve gövdeler v=2, numune çıkışı öbür çıkışlar gibi uygulanır; bilinmeyen neden seviye ile bekler', async () => {
+  it('seviye 2 (S-14): kasa stok=5 bildirir; panel v=2 derse liste ve gövdeler v=2, numune çıkışı öbür çıkışlar gibi uygulanır; bilinmeyen neden seviye ile bekler', async () => {
     const { STOK_BELGE_SEVIYESI, STOK_CIKIS_NEDENLERI } = await import('@shared/stok-belgesi');
-    expect(STOK_BELGE_SEVIYESI).toBe(4);
+    expect(STOK_BELGE_SEVIYESI).toBe(5);
     expect([...STOK_CIKIS_NEDENLERI]).toEqual(['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'numune', 'diger']);
-    expect(sb.stokSorgusu()).toBe('4');
+    expect(sb.stokSorgusu()).toBe('5');
     panel.istekler = [];
     const once = bakiye(ids.nevresim);
     panel.sayfalar = [[malKabul(1301, [[9001, BARKOD.nevresim, null, 2]], { tur: 'cikis', neden: 'numune' }), malKabul(1302, [[9001, BARKOD.nevresim, null, 1]], { tur: 'cikis', neden: 'hediye' })]];
@@ -889,7 +889,7 @@ describe('mağaza kasası', () => {
     panel.stok = { isaret: String(++isaretSayaci), v: 2 };
     await soru();
     await gonder();
-    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('4');
+    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('5');
     expect(listeIstekleri().at(-1)!.q.get('v')).toBe('2');
     expect(hareketler(ids.nevresim).filter((m) => m.ref === '1301').map((m) => [m.type, m.qty])).toEqual([['cikis', -2]]);
     expect(hareketler(ids.nevresim).filter((m) => m.ref === '1302')).toEqual([]);
@@ -1034,7 +1034,7 @@ describe('sözleşme uyumu: §4l koddakiyle aynı (panelin kopyası docs/MAGAZA-
     const satir = bolum.split('\n').find((x) => x.startsWith('| `neden` |'));
     expect(satir).toBeTruthy();
     expect([...satir!.split('|')[2]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1])).toEqual([...STOK_CIKIS_NEDENLERI]);
-    expect(bolum).toContain(`Sözleşme seviyesi bugün ${STOK_BELGE_SEVIYESI}'tür`);
+    expect(bolum).toContain(`Sözleşme seviyesi bugün ${STOK_BELGE_SEVIYESI}'tir`);
     // Gövdenin `v`'si bugünkü seviyeye kadar her seviyede (seviye artınca bu cümle de güncellenir)
     const ortak = bolum.split('\n').find((x) => x.startsWith('- **Gövdenin ortak alanları:**'));
     expect(ortak).toContain(`\`v\` (konuşulan sözleşme seviyesi: 1 … ${STOK_BELGE_SEVIYESI})`);

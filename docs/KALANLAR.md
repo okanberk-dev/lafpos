@@ -390,12 +390,6 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 - Tahsilat iptali (KS33, 0.77.0) yalnız aynı gün: kapanmış günün tahsilatı için yol yok; yeniden açılan (Z'si panele
   gitmiş) gün yeniden açık sayılır, tahsilatı iptal edilir ve gövde düzeltmeyle yeniden gider. Kafede kapalı (sahibin
   kararı, aşağıda).
-- Sayım, iki panel ürününün kodunu taşıyan tek kasa ürünü (0.139.1; docs/03 §4l "Aynı kasa ürününe düşen satırlar"): sayım artık
-  onaylanır, farkı yazılamayan ürünün satırları uygulanmaz. Kalan: panel o satıra "Uygulanmadı: kasada karşılığı yok" yazar; asıl
-  neden kodun iki üründe olmasıdır. Kendi adıyla yazmak panelin sözleşmesini değiştirir (panel `uygulanmayan`'da yalnız `urun_yok`
-  ve `hizmet` kabul eder, başkasını 400 ile reddeder), bu yüzden yapılmadı. Tarif: panel
-  `ortak_kod` nedenini kabul edip metnini yazar ve bunu yeni belge seviyesiyle duyurur; kasa nedeni yalnız konuşulan seviye
-  yetince gönderir (server/services/stok-belgesi.ts `uygulamaKarari`).
 - Sayım ve kasanın saati (0.139.1; docs/03 §4l "Saat ve sıra"). Kalan:
   - Kasa farkı on dakikada bir ölçer. Saat iki ölçümün arasında, aradan daha kısa bir süre değiştiyse ya da değiştirilip geri
     getirildiyse yalnız o arada yapılmış satışın yeri kesin değildir. İnternet yokken ölçüm de yoktur:

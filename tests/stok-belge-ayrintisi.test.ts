@@ -250,7 +250,7 @@ describe('sayımın ayrıntısı', () => {
     const okuma = hizmet.belgeOku({ id: 99, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'tam', bitti: iso(Date.now()), egitim, sayilmayanlar: 'degistirme', satirlar: [] });
     if (!okuma.ok || okuma.belge.durum !== 'onaylandi') throw new Error('okunamadı');
     const b = okuma.belge;
-    const k = client.tx((t) => hizmet.uygulamaKarari(t, b, { fark: 0, simdi: Date.now(), egitim }));
+    const k = client.tx((t) => hizmet.uygulamaKarari(t, b, { fark: 0, simdi: Date.now(), egitim, seviye: 5 }));
     expect(k).toMatchObject({ tur: 'uygula', ayrinti: { reddedilen: null } });
   });
 });
@@ -311,7 +311,7 @@ describe('kasanın yazdığı kayıt yeniden hesaba yeter', () => {
     for (const [id, now] of [[59, an], [58, an], [57, an - 60 * DK]] as const)
       client.tx((t) => {
         const b = okuma(id);
-        const k = hizmet.uygulamaKarari(t, b, { fark: 0, simdi: now, egitim });
+        const k = hizmet.uygulamaKarari(t, b, { fark: 0, simdi: now, egitim, seviye: 5 });
         if (k.tur !== 'uygula') throw new Error('uygulanmadı');
         expect(hizmet.belgeyiUygula(t, new Effects(), b, k, { v: 3, sube: 'marina', kasa: 'k', egitim, fark: 0 }, now)).toBe(true);
       });
@@ -352,7 +352,7 @@ it('10.000 ürünlük tam sayımın ayrıntısı 1 MB altında', () => {
   });
   if (!okuma.ok || okuma.belge.durum !== 'onaylandi') throw new Error('okunamadı');
   const b = okuma.belge;
-  const k = tx((t) => hizmet.uygulamaKarari(t, b, { fark: 0, simdi: an, egitim }));
+  const k = tx((t) => hizmet.uygulamaKarari(t, b, { fark: 0, simdi: an, egitim, seviye: 5 }));
   if (k.tur !== 'uygula') throw new Error('uygulanmadı');
   expect(k.ayrinti!.satirlar).toHaveLength(n);
   expect(JSON.stringify(k.ayrinti).length).toBeLessThan(1_000_000);
