@@ -2680,7 +2680,12 @@ If-None-Match: "41.1796436000"
   değişince (§2.3; sinyal 20 sn'de bir, kip `karma` ya da `panel` iken gün açıkken sipariş, karaoke ve menü eşitlemesi
   kapalı olsa da okunur); (6) **Tetik B:** AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni ve
   kasanın uyguladığından farklıysa (kasa itmede şubesini `menuSube` ile söyler; satış sürerken en sık 15 sn, boşta gün
-  açıkken 5 dk; `docs/07-UZAKTAN-ERISIM.md` §4 "Menü işareti"). İstekler arası en az 60 sn. **Gün kapalıyken çekilmez.**
+  açıkken 5 dk; `docs/07-UZAKTAN-ERISIM.md` §4 "Menü işareti"). İstekler arası en az 60 sn. **Gün kapalıyken çekilmez;
+  tek istisna** mağaza kasasında ürünü kasada olmayan stok belgesidir (§4l): belge `urun_yok` ile beklerken ya da biten
+  sayımın sonucu hesaplanmadan önce (1) gün kapalıyken de geçerlidir, işaret başına bir kez, aynı 60 sn ve aynı başarısızlık
+  beklemesiyle. Ürünler inince bekleyen belge yeniden denenir, sayımın sonucu onlarla hesaplanır; mağazada kimsenin bir
+  şeye basması gerekmez (`tests/stok-belgesi-gun-kapali.test.ts`). Öbür başlangıçlar gün kapalıyken yine yok; böyle belge
+  yokken, kafe kasasında ve kip `site` iken gece hiç istek gitmez.
   Kod: `server/sync/panel-menu.ts` › `panelMenuTetik`; taşıyıcılar `server/sync/laffogato-orders.ts` (sinyal) ve
   `server/sync/cloud.ts` (itme). Tetiklerin kuralları:
   - **İşaret başına bir kez, koşullu:** A'nın ilk görülen değeri yalnız kaydedilir (kasa yeniden başlayınca zaten bir kez
@@ -4112,8 +4117,8 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 - **Gövdenin ortak alanları:** her POST'ta `v` (konuşulan sözleşme seviyesi: 1 … 5), `sube`, `kasa`. Olaylar dışında `anahtar`
   (8–80 karakter, `[A-Za-z0-9_-]`): kasa kaydı açarken üretir, her denemede aynıdır. Panel tekrarı her denetimden önce
   yanıtlar (`tekrar: true`). Aynı belge, sürüm ve bildirim türüne farklı anahtarla gelen ikinci bildirim de `tekrar: true`
-  alır; ilk yazılan geçer. `durum`'da tekrar ölçüsü belge, sürüm ve `neden`dir: aynı sürüme başka nedenle gelen durum
-  yazılır ve öncekinin yerine geçer.
+  alır; ilk yazılan geçer. `durum`'da tekrar ölçüsü belge, sürüm, `neden` ve `sayi`dır: aynı sürüme başka nedenle ya da aynı
+  nedenin başka sayısıyla (ürünlerin bir kısmı indi) gelen durum yazılır ve öncekinin yerine geçer.
 - Her 200 yanıtı panelin saatini taşır: `simdi`. Kasa yalnız 200 ve `ok: true`'yu başarı sayar.
 - Bütün alanların "yokken" kuralı kendi tablosundadır; zorunlu alan yoksa panel 400 `invalid` döner, `field` o alandır.
 - **Sınırlar:** liste yanıtı en çok 1 MB (sıkıştırmasız); sonuç, uygulandı ve özet gövdesi en çok 1 MB, durum 4 KB,
@@ -4219,7 +4224,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 | sonuç, durum, uygulandı, özet | `egitim` | boolean | kasanın deneme kipi | 400 `invalid` (gerçek güne karışmasın diye varsayılan yok) |
 | `sonuc` | `satirlar` | `[perakendeId, beklenen, fark, hareketGordu]` dizisi | sayılan ve kasada karşılığı olan her ürün; `hareketGordu` 0 ya da 1 | 400 `invalid` (boş dizi olabilir) |
 | `sonuc` | `sayilmayanlar` | `[perakendeId, beklenen]` dizisi | kapsamda olup sayılmayan, perakende kimliği yazılmış, birimi kesirli olmayan ve bitiş anında beklenen sıfır olmayan kasa ürünleri | 400 `invalid` (boş dizi olabilir) |
-| `sonuc` | `kasadaYok` | perakende kimliği dizisi | kasada karşılığı bulunmayan sayılan ürünler | boş dizi |
+| `sonuc` | `kasadaYok` | perakende kimliği dizisi | kasada karşılığı bulunmayan sayılan ürünler (önce ürün listesine bakılır: "Sıklık") | boş dizi |
 | `sonuc` | `disarida` | tam sayı | kapsamda olup sonuca giremeyen stoklu kasa ürünü sayısı (perakende kimliği yok ya da birimi kesirli) | `0` |
 | `durum` | `durum` | `bekliyor` | belge kasada bekliyor | 400 `invalid` |
 | `durum` | `neden` | `yeniden_hesap`, `egitim_degisti`, `urun_yok`, `onceki_belge`, `seviye`, `bicim` | aşağıdaki tablo | 400 `invalid` |
@@ -4481,8 +4486,10 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 - **Belge listesi:** kendi zamanlayıcısı yok. Bağlantı yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret
   başına bir kez; yanıtta `devam` varsa aynı turda sonraki sayfa (sayfa başına bir) ve işaret ancak son sayfa işlenince
   "işlendi" sayılır. Ayrıca kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge
-  varken panel menüsü uygulanınca ve gün açılınca birer kez. Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra
-  bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
+  varken panel menüsü uygulanınca ve gün açılınca birer kez (o sırada süren tur varsa bitince; kasa arada kapansa da açılınca).
+  Biten sayımın sonucu hesaplanmadan önce, sayılan bir ürün kasada yoksa ve menü işareti uygulanandan farklıysa ürün listesi
+  bir kez çekilir (§4e; süren çekim beklenir); alınamazsa ya da ürün yine yoksa sonuç `kasadaYok` ile yazılır, liste için
+  bekletilmez. Başarısızlıkta (bu yeniden denemede de) aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
   Stok açılınca (en sık 60 sn; saatlik beklemeye ve `Retry-After`'a uyar) ve "Panelden belgeleri al" ile (en sık 30 sn;
   saatlik beklemeyi aşar, çünkü anahtar ya da şube düzeltilmiş olabilir; `Retry-After`'ı aşmaz). Gün kapalıyken de (gece
   sayımı).
@@ -4694,7 +4701,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
-| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
+| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken yalnız ürünü kasada olmayan stok belgesi (`urun_yok`) beklerken ve öyle bir sayımın sonucu hesaplanmadan önce, bağlantı sorusunun işareti için, yoksa hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi. Panel yanıt veremediyse dönüşünde bekleyenler bir kez hemen (iki dönüş arası en az 5 dk; dönüş var olan isteklerin yanıtından anlaşılır, §4.2a); kesintide turda yalnız en eski gün sorulur, bekleyen gün sayısı isteği artırmaz (§4.2) | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle. Siteye bağlı olmayan ürünler aynı istekte (`v=2`, §4.1) | yok |
 | lafmaliyet malzeme listesi (§4.14) | yalnız Yönetim › Mal girişi açılınca (tembel), en sık 5 dakikada bir; "Listeyi yenile" en sık 15 saniyede bir; fatura kalemi uyarısı aynı istekte (`v=2`); kendiliğinden hiç; bağlantı yoksa hiç | yok |

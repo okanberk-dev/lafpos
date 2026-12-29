@@ -1195,6 +1195,19 @@ export interface NetAddressDTO {
   url: string;
 }
 
+/** Kasa bilgisayarının ağ adresi değişti (server/lib/adres-takip.ts): tabletler `eski`yi biliyor */
+export interface AgAdresiDegisimi {
+  eski: string;
+  yeni: string;
+  at: number;
+}
+
+/** Tabletlerin bağlanacağı adres (`GET /ag/adres`, oturumu olan herkes); kasa ağda görünmüyorsa `url` null */
+export interface AgAdresiDTO {
+  url: string | null;
+  degisim: AgAdresiDegisimi | null;
+}
+
 export interface NetworkInfoDTO {
   hostname: string;
   port: number;

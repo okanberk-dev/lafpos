@@ -628,7 +628,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   yalnız Ayarlar › Gün sonu ve Z'de kapanış saati girilince, kural kasadaki kartla ortak `shared/closing.ts`), **gün sonu
   lafmaliyet'e gitmedi** (`lafmaliyet`; kapanışta gövde kurulamadı ya da lafmaliyet kalıcı reddetti, gün ve neden için bir
   kez, yeniden gönderme yolu "Kasa › Geçmiş günler › Z › Gönder"; ya da gün 12 saattir gidemiyor: kesinti başına bir kez,
-  3 günü geçerse bir kez daha (kasanın kapalı olduğu süre sayılmaz), yalnız 10:00 ile 21:00 arasında; ayrı anahtarı yok, `docs/03-ENTEGRASYON.md` §4.11); güncelleme
+  3 günü geçerse bir kez daha (kasanın kapalı olduğu süre sayılmaz), yalnız 10:00 ile 21:00 arasında; ayrı anahtarı yok, `docs/03-ENTEGRASYON.md` §4.11), **kasa
+  bilgisayarının ağ adresi değişti** (`ag`; değişiklik başına bir kez, ayrı anahtarı yok, `docs/05-KASA-BILGISAYARI.md` §5); güncelleme
   sorununu (eski sürüme dönüş) Merkez nabızdan kendisi görür. Eşikler ve aç/kapa kasada Yönetim › Ağ ve uzaktan erişim
   › Telefon bildirimleri (kapatmak ya da eşiği yükseltmek yalnız patron); internet yokken olay kuyrukta bekler (en çok
   20, 24 saat). Başlıkta şube ("Büyük iptal · L'Affogato Marina", kasa yazar); kasa dükkân kimliğini de gönderir

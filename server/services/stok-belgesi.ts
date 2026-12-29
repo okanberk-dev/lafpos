@@ -400,6 +400,13 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
   return out;
 }
 
+/** Biten sayımın sonucu henüz yazılmadı ve sayılan bir ürünün kasada karşılığı yok: sonuçtan önce ürün listesine bakılır */
+export function sayimdaEksikUrun(t: Tx, b: StokBelgesi): boolean {
+  if (b.durum !== 'kasada' || sonucYazildi(t, b)) return false;
+  const h = urunHaritasi(t);
+  return b.satirlar.some((s) => !esle(h, s));
+}
+
 /** Sayımın kapsamında olup sayılmayan (`sayilan` dışındaki) stoklu ürünler; depo sayımında yalnız o depoda bakiyesi olanlar */
 function sayilmayanUrunler(t: Tx, b: { depo: number | null; kapsam: 'tam' | 'bolum'; kapsamUrunler: readonly number[] }, h: UrunHaritasi, sayilan: ReadonlySet<string>): KasaUrunu[] {
   const kapsamUrunler = new Set(b.kapsamUrunler);
