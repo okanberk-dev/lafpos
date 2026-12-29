@@ -1296,6 +1296,13 @@ for (const t of tutulan) {
 checkLinks(ps('kisayollar'), 'kısayol tutulurken');
 if (existsSync(eskiAdli)) fail('açık tutulan eski adlı kısayol silinmedi');
 if (geciciler().length) fail(`geçici kısayol kaldı: ${geciciler().join(', ')}`);
+// Betiğin iletisi günlüğe Türkçe harfleriyle geçer (kasadaki Windows'un konsolu UTF-8 değildir). Hiçbir kısayol yazılmaz
+const olmayan = 'C:\\asilpos-yok\\ığüşöçİĞÜŞÖÇ.exe';
+const denemeListesi = join(tmpdir(), `asilpos-harf-${process.pid}.json`);
+writeFileSync(denemeListesi, JSON.stringify([{ klasor: 'CommonPrograms', ad: 'ığüşöç.lnk', hedef: olmayan }]));
+const harfli = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(INSTALL, 'app', 'kisayollar.ps1'), '-Liste', denemeListesi, '-Kur'], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+rmSync(denemeListesi, { force: true });
+if (harfli.status !== 1 || !harfli.stdout.includes(`HATA 1: hedef yok: ${olmayan}`)) fail(`kısayol betiğinin iletisinde Türkçe harfler bozuk (kod ${harfli.status}): ${harfli.stdout} ${harfli.stderr}`);
 console.log(`  kısayollar ${esliykenSn} sn'de yazıldı (kasa kısayolu 8 sn, eski adlısı 14 sn tutuldu); eski adlı ve kalıntı yok`);
 step('F2c. Temiz kurulum kasa bilgisayarı modunu açar: işaret alınır, sunucu bekçisi makine bölümünü uygular');
 // Program klasörü yoktu (F1): kurulum yeni-kurulum işaretini bıraktı; sunucu açılışta aldı (ayar yoktu, kasanın geçmişi yok)

@@ -24,6 +24,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
 
+## 0.141.1 (29 Aralık 2026)
+
+- Bilgisayara kısayol yazılamazsa kasanın günlüğünde kısayolun adı ve nedeni artık Türkçe harfleriyle okunur; harfler bozuk
+  çıkıyordu.
+
 ## 0.141.0 (29 Aralık 2026)
 
 - Modem kasa bilgisayarına yeni ağ adresi verirse kasa bunu kendisi söyler: giriş yapılmış kasa ekranlarının üstünde sarı bir
