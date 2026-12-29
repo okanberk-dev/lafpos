@@ -37,6 +37,7 @@ export const UYARI_KODLARI = {
   'K-203': { duzey: 'uyari', kim: 'personel', hataKaydi: 'hayir', teknik: '401: oturum süresi doldu, kapatıldı ya da kişinin PIN\'i veya rolü değişti' },
   'K-204': { duzey: 'hata', kim: 'personel', hataKaydi: 'hayir', teknik: '403: kişinin rolünde bu işin yetkisi yok' },
   'K-205': { duzey: 'hata', kim: 'personel', hataKaydi: 'hayir', teknik: 'Bağlantı yokken bekletilen kalemler gidince sunucu reddetti (4xx); kalemler bu cihazdaki sepete döndü' },
+  'K-206': { duzey: 'uyari', kim: 'personel', hataKaydi: 'hayir', teknik: 'Kasa bilgisayarının yerel ağ adresi son bilinenden farklı; eski adresle açılan cihazlar bağlanamaz' },
   'K-301': { duzey: 'dur', kim: 'personel', hataKaydi: 'evet', teknik: 'Yazarkasa ödemeyi bildirdi, kasadaki kayıt işlemi hata verdi; fiş `hata` durumunda, sonucu fişte saklı' },
   'K-302': { duzey: 'dur', kim: 'personel', hataKaydi: 'hayir', teknik: 'Yazarkasa fişi eksik ödemeyle kapattı; eksik tutarın kalemleri açık kaldı' },
   'K-303': { duzey: 'dur', kim: 'personel', hataKaydi: 'hayir', teknik: 'Cihaza gönderme isteği yanıt almadı: sepet cihaza gitmiş, kart çekilmiş olabilir' },

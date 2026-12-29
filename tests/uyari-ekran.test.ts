@@ -46,6 +46,16 @@ const dil = (d: 'tr' | 'en') => {
 };
 const ciz = (x: ReactElement, yol = '/masalar') => renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [yol] }, x)));
 
+describe('kasa bilgisayarının adresi değişti satırı', () => {
+  it('kodunu yazar: arayan kişi K-206 der, Yardım bulur', async () => {
+    const { AgAdresiSeridi } = await import('@/components/AgAdresiSeridi');
+    qc.setQueryData(['ag', 'adres'], { url: 'http://198.51.100.31:4000', degisim: { eski: '198.51.100.24', yeni: '198.51.100.31', at: 1 } });
+    expect(ciz(createElement(AgAdresiSeridi))).toContain('Kasa bilgisayarının ağ adresi değişti; tablet ve telefonlar bağlanamayabilir. (K-206)');
+    qc.setQueryData(['ag', 'adres'], { url: 'http://198.51.100.31:4000', degisim: null });
+    expect(ciz(createElement(AgAdresiSeridi))).toBe('');
+  });
+});
+
 describe('bildirim ve sayfa hatası', () => {
   it('kodlu bildirimde kod metnin içinde ve Kopyala var; kodsuz bildirim önceki gibi', async () => {
     const { ToastItem } = (await load('src/lib/toast.tsx')) as { ToastItem: FC<Record<string, unknown>> };

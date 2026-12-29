@@ -8149,7 +8149,6 @@ export const tr = {
   'ag.kurulum.uzaktan': 'AsilPOS Uzaktan: kasa bilgisayarının ayarlarına {adres} ve {anahtar} yazın; Vercel’de aynı anahtar ve bir parola tanımlanır.',
   'ag.kurulum.ayrinti': 'Ayrıntı: {belge}',
   // Kasa bilgisayarının ağ adresi değişti (server/lib/adres-takip.ts): kabuğun üstündeki satır ve karekod penceresi
-  'ag.degisti.serit': 'Kasa bilgisayarının ağ adresi değişti; tablet ve telefonlar bağlanamayabilir.',
   'ag.degisti.goster': 'Yeni karekodu göster',
   'ag.degisti.baslik': 'Tablet ve telefonları yeniden bağlayın',
   'ag.degisti.neden': 'Modem kasa bilgisayarına yeni adres verdi ({eski} → {yeni}). Satışlar ve kayıtlar yerinde; yalnız öteki cihazlar eski adresi arıyor',
@@ -10921,6 +10920,10 @@ export const tr = {
   'uyariKod.K205.yap': 'Ürünler adisyonun sepetinde. Nedenine bakıp yeniden gönderin.',
   'uyariKod.K205.metin': 'Bekleyen sipariş kabul edilmedi: {neden}. Ürünler adisyonun sepetine geri kondu.',
   'uyariKod.K205.yerli': '{yer}: bekleyen sipariş kabul edilmedi. {neden}. Ürünler sepete geri kondu.',
+  'uyariKod.K206.baslik': 'Kasa bilgisayarının ağ adresi değişti',
+  'uyariKod.K206.neden': 'Modem kasa bilgisayarına yeni adres verdi. Satışlar ve kayıtlar yerinde; öteki cihazlar eski adresi arıyor.',
+  'uyariKod.K206.yap': 'Kasa ekranının üstündeki sarı satıra dokunun, çıkan karekodu bağlanamayan tablet ve telefonlarla okutun.',
+  'uyariKod.K206.metin': 'Kasa bilgisayarının ağ adresi değişti; tablet ve telefonlar bağlanamayabilir.',
   'uyariKod.K301.baslik': 'Ödeme cihazda alındı, adisyona yazılamadı',
   'uyariKod.K301.neden': 'Yazarkasa ödemeyi aldı; kasa programı bu ödemeyi adisyona yazarken hata verdi.',
   'uyariKod.K301.yap': 'Yeniden almayın. Yönetici cihazın fişine bakıp Anladım\'a dokunsun, sonra aynı tutarı "Başka yoldan aldım" ile işlesin.',
