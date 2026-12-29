@@ -25,7 +25,7 @@ let bd: typeof import('../server/sync/baglanti-dagitim');
 let ayar: typeof import('../server/lib/settings');
 
 /** Panelin stok ucu: belgeler, işaret, `ag` (liste gelmez) ve `sayfa2` (liste iki sayfa, ikincisi söz tutulunca gelir) */
-const stok = { isaret: 0, belgeler: [] as unknown[], ag: false, v: 1, sayfa2: null as Promise<void> | null };
+const stok = { isaret: 0, belgeler: [] as unknown[], ag: false, sayfa2: null as Promise<void> | null };
 let yollar: string[] = [];
 /** Panele giden sayım sonuçlarının gövdeleri; menü yanıtı `menuBekle` tutulunca gelir */
 let sonuclar: { belge: number; satirlar: [number, number, number, number][]; kasadaYok: number[] }[] = [];
@@ -44,13 +44,13 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
     return menu.fetch(input as never, init);
   }
   if (yol === 'stok/belge/sonuc') sonuclar.push(JSON.parse(String(init?.body)));
-  if (yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, menu: { isaret: menu.isaret(), kaynak: menu.kaynak }, stok: { isaret: String(stok.isaret), v: stok.v } });
+  if (yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, menu: { isaret: menu.isaret(), kaynak: menu.kaynak }, stok: { isaret: String(stok.isaret), v: 1 } });
   if (yol === 'stok/belgeler') {
     if (stok.ag) throw new TypeError('fetch failed');
     const sonraki = url.searchParams.has('devam');
     const devam = stok.sayfa2 && !sonraki ? { devam: 'p1' } : {};
     if (sonraki) await stok.sayfa2;
-    return Response.json({ v: stok.v, ...(stok.v >= 3 ? { depolar: [] } : {}), sube: 'marina', simdi: an, isaret: String(stok.isaret), belgeler: sonraki ? [] : stok.belgeler, acik: [], ...devam });
+    return Response.json({ v: 1, sube: 'marina', simdi: an, isaret: String(stok.isaret), belgeler: sonraki ? [] : stok.belgeler, acik: [], ...devam });
   }
   return Response.json({ ok: true, simdi: an, tekrar: false });
 }
@@ -116,7 +116,7 @@ beforeEach(async () => {
   ilerle(24 * 60 * DK);
   for (const [who, pin] of Object.entries(PINS)) await h.login(who, pin);
   Object.assign(menu, { ag: false, zorla: null, kaynak: 'panel' });
-  Object.assign(stok, { ag: false, sayfa2: null, v: 1 });
+  Object.assign(stok, { ag: false, sayfa2: null });
   ayar.setSyncState('panel.menu', { kip: 'panel', kipAt: simdi, alan: true, istenen: 'panel' });
   satista(1);
   await pm.panelMenuEsitle({ now: simdi - 4 * DK });
@@ -254,79 +254,6 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
     await soru();
     await soru();
     expect([say('menu'), say('stok/belgeler'), sonuclar.length]).toEqual([0, 0, 1]);
-  });
-
-  // Bağlantı sorusu on dakikada bir: ürünü ekleyip sayımı bitirip hemen kasaya bakan, menü işaretinden önce gelir
-  it('"Panelden belgeleri al"da kasa yeni menü işaretini duymamış olsa da liste bir kez çekilir, ürün sonuçta sayılır', async () => {
-    const bas = () => h.ok('mudur', 'POST', '/stock/belgeler/al');
-    satista(1, no(11));
-    panelde(sayim(no(1), no(11)));
-    ilerle(2 * DK);
-    await bas();
-    await durul();
-    await sb.stokBelgeKuyrugunuGonder();
-    expect(say('menu')).toBe(1);
-    expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [[no(11), 0, 4, 0]], kasadaYok: [] }]);
-    ilerle(2 * DK);
-    await bas();
-    await durul();
-    await soru();
-    expect([say('menu'), sonuclar.length]).toEqual([1, 1]);
-  });
-
-  it('Yönetim › Stok açılınca ürün listesi istenmez: yeni işaret duyulmadıysa sonuç beklemeden gider', async () => {
-    satista(1, no(11));
-    panelde(sayim(no(1), no(11)));
-    ilerle(2 * DK);
-    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
-    await durul();
-    expect([say('menu'), sonucKaydi(no(1))]).toEqual([0, [no(11)]]);
-  });
-
-  it('"Panelden belgeleri al"da son istekten 60 saniye geçmediyse ya da kip site ise sayım için istek yok, sonuç beklemeden gider', async () => {
-    await pm.panelMenuEsitle({ now: simdi });
-    satista(1, no(11));
-    panelde(sayim(no(1), no(11)));
-    yollar = [];
-    ilerle(31_000);
-    await h.ok('mudur', 'POST', '/stock/belgeler/al');
-    await durul();
-    expect([say('menu'), sonucKaydi(no(1))]).toEqual([0, [no(11)]]);
-
-    ayar.setSyncState('panel.menu', { ...ayar.getSyncState<object>('panel.menu'), kip: 'site' });
-    panelde(sayim(no(2), no(12)));
-    ilerle(2 * DK);
-    await h.ok('mudur', 'POST', '/stock/belgeler/al');
-    await durul();
-    expect([say('menu'), sonucKaydi(no(2))]).toEqual([0, [no(12)]]);
-  });
-
-  it('sonucu yazılmayacak sayım için ürün istenmez: ürünü eksik mal kabul beklerken Yönetim › Stok açıldıkça istek yok, basınca ürünler o mal kabul için gelir', async () => {
-    panelde(malKabul(no(1), no(11)), sayim(no(2), no(12)));
-    for (let i = 0; i < 3; i++) {
-      ilerle(61_000);
-      await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
-      await durul();
-    }
-    expect([say('menu'), bekleyen()]).toEqual([0, [[no(1), 'urun_yok'], [no(2), 'onceki_belge']]]);
-    for (let i = 1; i <= 2; i++) {
-      ilerle(65_000);
-      const d = await h.ok<{ urunler: unknown }>('mudur', 'POST', '/stock/belgeler/al');
-      expect([d.urunler, say('menu')]).toEqual([{ durum: 'yenilendi', islenen: [], kalan: [no(1)] }, i]);
-    }
-  });
-
-  it('sayımın deposu kasada yoksa sonucu yazılmaz, ekranın açılışı ürün istemez', async () => {
-    // Depolu belge sözleşme seviyesi 3'te: kasa seviyeyi bağlantı sorusundan öğrenir
-    stok.v = 3;
-    await soru(0);
-    panelde({ ...sayim(no(1), no(11)), depo: 77 });
-    for (let i = 0; i < 2; i++) {
-      ilerle(61_000);
-      await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
-      await durul();
-    }
-    expect([say('menu'), bekleyen()]).toEqual([0, [[no(1), 'depo_yok']]]);
   });
 
   it('işaret uygulananla aynıysa istek yok, sonuç bugünkü gibi hemen gider', async () => {

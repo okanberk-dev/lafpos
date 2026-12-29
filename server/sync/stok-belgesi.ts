@@ -99,7 +99,7 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  *   sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim › Stok açılınca
  *   (en sık 60 sn; saatlik bekleme ve Retry-After sürerken istek yok) ve "Panelden belgeleri al" (en sık 30 sn; saatlik
  *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). O basışta `urun_yok` ile bekleyen belge kaldıysa
- *   ürün listesi de yenilenir ve belgeler yeniden alınır ("Ürünleri yenile" aynı işin belge listesiz başlayanı,
+ *   ürün listesi de yenilenir ve belgeler bir kez daha alınır ("Ürünleri yenile" aynı işin belge listesiz başlayanı,
  *   `stokUrunleriniYenile`); ürün listesi yalnız bu iki basışta istenir. Kendi zamanlayıcısı yoktur:
  *   dakikalık iş yalnız vakti gelmiş yeniden denemeye ve giden kutusuna bakar.
  * - **Sıra:** aynı listede önce onaylı mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar. Mal kabul, çıkış ya
@@ -569,17 +569,16 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     }
     is.saatiOlc(liste);
     const okunan = liste.belgeler.map((x) => belgeOku(x, v));
-    // Sayfanın depoları belgelerinden önce, tek işlemde (belgenin depo kimliği aynı yanıtın depolarındadır)
-    const depolar = liste.depolar;
-    if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
-    const eksik = is.eksikUrunluSayim(okunan);
-    if (eksik !== 'yok') {
-      await sayimdanOnceUrunler(eksik === 'sonuclanir' && opts.neden === 'elle');
+    if (is.sayimdaEksikUrunVar(okunan)) {
+      await sayimdanOnceUrunler();
       if (oku().sifirlama !== d.sifirlama) {
         is.bitir(false);
         return { ...sonuc, cekildi: false, neden: 'deneme bitti' };
       }
     }
+    // Sayfanın depoları belgelerinden önce, tek işlemde (belgenin depo kimliği aynı yanıtın depolarındadır)
+    const depolar = liste.depolar;
+    if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
     is.sayfa(okunan);
     sonuc.sayfa = sayfa + 1;
     isaret = liste.isaret;
@@ -670,19 +669,9 @@ class Islem {
     console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=bekliyor neden=${neden}${sayi !== null ? ` sayi=${sayi}` : ''}`);
   }
 
-  /**
-   * Sayfada sayılan ürünü kasada olmayan biten sayım. `bekler`: ürünü ya da deposu kasada olmayan belge yüzünden sonucu bu
-   * turda yazılmayacak; sonucu yazılmayan sayım her turda yeniden geldiğinden her basış onun için de ürün listesi isterdi
-   */
-  eksikUrunluSayim(okunan: ReturnType<typeof belgeOku>[]): 'yok' | 'bekler' | 'sonuclanir' {
-    const belgeler = okunan.flatMap((x) => (x.ok && !this.denemede.has(x.belge.id) ? [x.belge] : []));
-    return tx((t) => {
-      const sayimlar = belgeler.filter((b) => sayimdaEksikUrun(t, b));
-      if (!sayimlar.length) return 'yok';
-      const o = { fark: this.fark, simdi: Date.now(), egitim: trainingMode(), harita: urunHaritasi(t), saat: this.saat };
-      const malBekler = this.urunYok > 0 || belgeler.some((b) => b.durum !== 'kasada' && b.tur !== 'sayim' && !uygulanmis(t, b.id) && uygulamaKarari(t, b, o).tur === 'bekle');
-      return malBekler || sayimlar.every((b) => bilinmeyenDepolar(t, b) > 0) ? 'bekler' : 'sonuclanir';
-    });
+  /** Sayfada sonucu hesaplanacak bir sayımın sayılan ürünü kasada yok mu */
+  sayimdaEksikUrunVar(okunan: ReturnType<typeof belgeOku>[]): boolean {
+    return okunan.some((x) => x.ok && x.belge.durum === 'kasada' && !this.denemede.has(x.belge.id) && tx((t) => sayimdaEksikUrun(t, x.belge)));
   }
 
   /** Bir sayfanın belgeleri: önce mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar */
