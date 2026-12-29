@@ -25,6 +25,7 @@ const BILDIRIMLER: { title: string; body: string; en: [string, string]; kafe?: s
   { title: 'Kasa fazla: KES 500', body: 'Gün sonu: beklenen KES 12,000, sayılan KES 12,500', en: ['Till over: KES 500', 'End of day: expected KES 12,000, counted KES 12,500'] },
   { title: 'Pavo gün sonu alınamadı', body: 'Cihaz yanıt vermedi. Yönetim › Yazarkasa POS\'tan yeniden deneyin', en: ['The Pavo end of day couldn’t be taken', 'The device didn’t reply. Try again from Admin › Fiscal POS'] },
   { title: 'Pavo gün sonu belirsiz', body: 'Cihaz 90 sn içinde yanıt vermedi. Yönetim › Yazarkasa POS\'tan yeniden deneyin', en: ['The Pavo end of day isn’t clear', 'The device didn’t reply within 90 s. Try again from Admin › Fiscal POS'] },
+  { title: 'Pavo %10 KDV’li satışı reddetti', body: 'Kod 224. Vergi kaydındaki faaliyet kodlarına bakın, sonra Pavo desteğini arayın; adımlar kasada Yönetim › Yazarkasa POS’ta', en: ['Pavo refused a sale with 10% VAT', 'Code 224. Check the activity codes in the tax registration, then call Pavo support; the steps are on the till, in Admin › Fiscal POS'] },
   { ...YAKLASIYOR, en: ['30 min to closing', 'Closing 21:00 · end of day not taken yet (Z 7)'] },
   { ...GECTI, en: ['Past closing time', 'Closing 21:00 · the day is still open (Z 7)'] },
   { title: 'İnternet 25 dakika yoktu', body: '14:05 ile 14:30 arası; satış sürdü, bekleyenler gönderiliyor', en: ['Internet was down for 25 minutes', 'From 14:05 to 14:30; sales carried on and what was waiting is being sent'] },

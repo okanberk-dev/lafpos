@@ -9,6 +9,7 @@ import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { EN_UZUN_BEKLEME_MS, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
 import { arsivAyrintilariniYaz, ayrintisizSayimlar, gecisAnlariniDuzelt, gecisBildirildi, type GecisKaydi, gecisKaydiMi, type GecisSorunu, siradakiGecis, sorunOku, sorunVar, STOK_DEVIR_HEDEF, uygulandiKuyrukta } from '../services/stok-devir';
+import { saatOlcumuYaz } from '../services/stok-saati';
 import { httpErrorText, networkErrorText, PANEL_DENEYIN, retryAfterMs, yanlisSubeMetni } from './lafmaliyet';
 
 /**
@@ -123,7 +124,11 @@ export async function arsiviOku(b: DevirBaglami, ids: readonly number[] | null, 
     if (o.v !== STOK_DEVIR_SEVIYESI || typeof o.sube !== 'string' || subeEtiketi(o.sube) !== subeEtiketi(b.sube) || !Number.isFinite(simdi) || !Array.isArray(o.belgeler)) {
       return { ok: false, metin: 'Asil yönetim panelinin belge arşivi beklenen biçimde değil', bekle: SAATLIK_MS };
     }
-    sayfa(o.belgeler, saatFarki(simdi, istekAni, Date.now()));
+    const yanitAni = Date.now();
+    const fark = saatFarki(simdi, istekAni, yanitAni);
+    // Geri getirilen belge defterin bugünkü saatine göre yerleşir: saat son sorudan beri değiştiyse burada görülür
+    saatOlcumuYaz({ fark, pay: Math.max(0, yanitAni - istekAni) / 2 }, false);
+    sayfa(o.belgeler, fark);
     devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
     if (!devam) return { ok: true };
   }

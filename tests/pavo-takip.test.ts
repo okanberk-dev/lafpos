@@ -433,6 +433,34 @@ describe.skipIf(!openssl)('kasa cihazı ağda kendisi bulur', () => {
     });
   });
 
+  /**
+   * Marina'nın kod 224'ü (29 Aralık 2026) adres aramasından gelebilir mi. En kötü hâl: iki Pavo'nun sertifikası aynı ve
+   * `/Ping` seri no'ya bakmıyor (Pavo'nun belgesi `/Ping`'i denetimden muaf tutar): kasa öbür cihaza geçer. O cihaz da her
+   * satışı, oranı ne olursa olsun, seri no'dan reddeder; faaliyet kodu denetimine gelmez. Sahada %20'li satış geçiyordu
+   */
+  it('aynı sertifikalı başka Pavo’ya geçilse de satış orada KDV’den değil seri no’dan reddedilir, %20’li de', async () => {
+    await device.tasi(UZAK);
+    const baska = await startFakePavo({ tls: cert, host: '127.0.0.3', port, serial: 'PAV860000777' });
+    const { db, schema } = await import('../server/db/client');
+    const oranlar = db.select({ id: schema.products.id, kdvRate: schema.products.kdvRate }).from(schema.products).all();
+    try {
+      baska.pingSerisiz = true;
+      baska.kdvRed = { oran: 10 };
+      await deneme();
+      expect((await m.durum()).pavo).toMatchObject({ url: baska.url, arama: { sonuc: 'bulundu' } });
+      for (const kdvRate of [10, 20]) {
+        db.update(schema.products).set({ kdvRate }).run();
+        const r = await m.gonder((await m.adisyon()).id);
+        expect(r.json.error).toBe('Yazarkasaya gönderilemedi: Seri numarası eşleşmiyor (kod 2001)');
+      }
+      expect(baska.sales.size).toBe(0);
+    } finally {
+      const { eq } = await import('drizzle-orm');
+      for (const o of oranlar) db.update(schema.products).set({ kdvRate: o.kdvRate }).where(eq(schema.products.id, o.id)).run();
+      await baska.close();
+    }
+  });
+
   it('bilinen adresi aynı sertifikalı başka bir Pavo aldı: Bağlantıyı dene cihazı yeni adresinde bulur', async () => {
     const eski = device.url;
     const url = await device.tasi('127.0.0.4');

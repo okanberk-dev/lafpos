@@ -10,6 +10,7 @@ import type { AvailabilityResultDTO } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
 import { type MenuKipi, menudenKaldirildi, panelMagazaUrunu, panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
+import type { PavoKdvRet } from '@shared/pavo-kdv-ret';
 import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
@@ -763,7 +764,7 @@ function ProductDrawer({
   // Panelin mağaza ürünü (KP-22a): altı alan panelden gelir, çekmecede salt okunur ve istekte gönderilmez (sunucu da kilitler)
   const magazaPanelden = magaza && fromPanel && !!product && panelMagazaUrunu(product);
   const t = useMagazaT();
-  const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
+  const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu; kdvRet?: PavoKdvRet[] }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
   const [tried, setTried] = useState(false);
@@ -793,6 +794,7 @@ function ProductDrawer({
     listPrice: product?.listPrice != null ? String(product.listPrice / 100).replace('.', ',') : '',
     attributes: (product?.attributes ?? []).map((n) => ({ ...n })),
   }));
+  const ret = product && f.kdvRate !== product.kdvRate ? okc.data?.kdvRet?.find((r) => r.suruyor && r.oran === product.kdvRate) : undefined;
   const nameError = !f.name.trim() ? t('urunler.adGerekli') : null;
   const priceError = synced ? null : !parseTL(f.price || '0') ? (paraKesri() > 0 ? t('urunler.fiyatGerekliKesirli') : t('urunler.fiyatGerekli', { ornek: tlPlain(8500) })) : null;
   // Mağaza bilgileri: liste fiyatı satış fiyatından küçük olamaz (sunucu da denetler); nitelikte ad ve değer birlikte, ad tekil
@@ -987,6 +989,12 @@ function ProductDrawer({
               {oranUyarisi(f.kdvRate, okc.data?.kisim) && (
                 <Notice tone="warn" className="text-[13px] sm:col-span-2 [overflow-wrap:anywhere]">
                   {sunucuMetni(etkinDil(), oranUyarisi(f.kdvRate, okc.data?.kisim))}
+                </Notice>
+              )}
+              {/* Pavo bu oranı reddederken oran değiştiriliyor: kayıt engellenmez, fişe yanlış oran yazılacağı söylenir */}
+              {ret && (
+                <Notice tone="warn" className="text-[13px] sm:col-span-2">
+                  {t('urunler.form.kdvRet', { oran: ret.oran })}
                 </Notice>
               )}
               <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label={t('urunler.form.hizmet')} hint={karaokeAcik ? t('urunler.form.hizmetKaraoke') : t('urunler.form.hizmetMagaza')} className="sm:col-span-2" />

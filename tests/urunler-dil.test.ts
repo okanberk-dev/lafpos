@@ -155,6 +155,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['urunler.form.adBoy', 'boşsa AD BOY'],
   ['urunler.form.panelAdiOrnek', 'Ör. LATTE'],
   ['urunler.form.kategoriden', 'Kategoriden'],
+  ['urunler.form.kdvRet', 'Pavo %{oran} KDV’li satışı reddetti. Ürünün doğru oranı %{oran} ise değiştirmek fişe yanlış oran yazar; değiştirirseniz sorun çözülünce geri alın'],
   ['urunler.form.porsiyon', 'Günlük porsiyon'],
   ['urunler.form.porsiyonIpucu', 'boşsa sınırsız'],
   ['urunler.form.secenekGruplari', 'Seçenek grupları'],

@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.137.0 (28 Aralık 2026)
+## 0.140.0 (29 Aralık 2026)
 
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
@@ -20,6 +20,36 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
+## 0.139.1 (29 Aralık 2026)
+
+- Mağaza: kasadaki tek ürün Asil yönetim panelinde iki ayrı ürünün koduyla kayıtlıysa sayım artık her onayda geri dönmez. O
+  ürünün farkı kesin hesaplanamıyorsa yalnız onun satırları uygulanmadı görünür ve adedi değişmez, sayımın kalanı uygulanır; kodu
+  düzeltip ürünü yeniden sayın.
+- Mağaza: sayım sürerken kasanın saati ileri ya da geri alınırsa mal kabul, çıkış ve satış sayımın doğru tarafında kalır; deneme
+  satışları sonradan silinince ve eksik belgeler geri getirilince de. Yalnız saatin değiştiği sırada, kasa panele yeniden
+  ulaşana kadar (internet varken en çok on dakika) yapılan satış ayrı düşebilir.
+- Merkez'den güncelleme gönderince çıkan yazı doğrusunu söyler: gün kapalıysa hemen, açıksa gün sonunda kurulur. Beklemeden kurmak
+  için kasada Yönetim › Ayarlar ve yedek › Şimdi güncelle'ye basılır.
+
+## 0.139.0 (29 Aralık 2026)
+
+- Pavo bir KDV oranını reddedince (kod 224) kasiyer kısa bir cümle ve altında cihazın kendi sözünü görür; fişin kesilmediği yalnız
+  cihaza sorulup görülünce yazılır.
+- Yönetim › Yazarkasa POS ve Genel bakış reddi gösterir: ilk ret, son başarılı satış, kaç ürünü etkilediği, sırayla ne yapılacağı ve
+  Pavo desteğine gönderilecek hazır metin. O oranla ilk satış geçince kendiliğinden kalkar; patrona günde en çok bir bildirim gider.
+- Ret sürerken ürünün KDV oranı değiştirilirse fişe yanlış oran yazılacağı söylenir; ret bitince geri alınmamış ürünler listelenir.
+
+## 0.138.0 (29 Aralık 2026)
+
+- Yönetim › Yazarkasa POS'ta "KDV gruplarını cihazdan oku": Pavo'ya tanımlı KDV gruplarını sorar ve yanıtını olduğu gibi
+  gösterir, kopyalanır. Satışa ve ayarlara dokunmaz; cihaz bu isteği tanımıyorsa onu da yazar.
+
+## 0.137.0 (29 Aralık 2026)
+
+- Pavo bir satışı reddedince cihazın yanıtının tamamı saklanır: Yönetim › Yazarkasa POS › Cihazın son yanıtları'nda görünür,
+  "Yanıtı kopyala" ile Pavo desteğine gönderilir. Kişi ve kart bilgisi gizlenir; reddedilen son beş satış kasa yeniden
+  başlasa da durur.
 
 ## 0.136.0 (28 Aralık 2026)
 
