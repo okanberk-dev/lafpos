@@ -1,7 +1,8 @@
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { type DB, db, schema, type Tx } from '../db/client';
-import { setSyncState } from '../lib/settings';
+import { getSyncState, setSyncState } from '../lib/settings';
 import { donemsizOlcum, donemsizSon, type SaatDonemi, saatOlcumu } from './stok-belge-hesap';
+import { stokAcik } from './stok';
 import { defterSonu } from './stok-belgesi';
 
 /**
@@ -23,6 +24,12 @@ interface SaatKaydi {
 }
 
 const kayit = (t: Tx | DB): SaatKaydi => (t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, STOK_BELGE_DURUMU)).get()?.value ?? {}) as SaatKaydi;
+
+/** Ürünü kasada olmadığı için (`urun_yok`) bekleyen panel belgesi var mı; stok tutmayan kasada (kafe) hep yok */
+export function urunuEksikBelgeVar(): boolean {
+  const d = getSyncState<{ bekleyenler?: { neden: string }[] }>(STOK_BELGE_DURUMU);
+  return !!d?.bekleyenler?.some((b) => b.neden === 'urun_yok') && stokAcik(db);
+}
 
 const donemsiz = (d: SaatKaydi) => d.saatFarki != null && d.saatFarki !== d.saatlerFarki;
 

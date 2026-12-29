@@ -309,7 +309,9 @@ const buildNow = () => installedVersion().build ?? null;
 /** Bu tur listeyi çekmeli mi (bütçe: sözleşme › Sıklık) */
 function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
   if (!d.alan || !d.panelIsaret) return 'panel stok işareti göndermedi';
-  const gerek = (d.panelIsaret !== d.islenen && d.panelIsaret !== d.islenenBaglanti) || d.islenenBuild !== buildNow() || d.islenenV !== konusulan(d);
+  // Ürün bekleyen belgenin yeniden denemesi (menü, gün) listeyi alamadıysa işaret işlenmiş olsa da aynı beklemeyle sürer
+  const yarida = !!d.urunYok && !!d.hataTuru;
+  const gerek = yarida || (d.panelIsaret !== d.islenen && d.panelIsaret !== d.islenenBaglanti) || d.islenenBuild !== buildNow() || d.islenenV !== konusulan(d);
   const zamanli = d.hataTuru === 'saatlik' || d.hataTuru === 'hiz';
   const vakit = vaktiGeldi(d.sonraki ?? 0, now);
   switch (neden) {
@@ -387,8 +389,12 @@ async function devirTuru(elle: boolean, now = Date.now()): Promise<void> {
   await eksikleriKarsilastir(b, elle, now).catch((e) => console.error('[stok belgesi] belgeler karşılaştırılamadı:', e instanceof Error ? e.message : e));
 }
 
-/** `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
+/**
+ * `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden
+ * çeker. Süren tur belgeyi ürünler inmeden denemiş olabilir: önce o biter, belge hâlâ bekliyorsa yenisi başlar
+ */
 export function stokBelgeTetik(neden: 'menu' | 'gun'): void {
+  if (calisan) return void calisan.then(() => stokBelgeTetik(neden));
   try {
     if (!hazir() || !oku().urunYok) return;
   } catch {
