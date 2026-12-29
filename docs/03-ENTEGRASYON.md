@@ -4481,10 +4481,10 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 - **Belge listesi:** kendi zamanlayıcısı yok. Bağlantı yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret
   başına bir kez; yanıtta `devam` varsa aynı turda sonraki sayfa (sayfa başına bir) ve işaret ancak son sayfa işlenince
   "işlendi" sayılır. Ayrıca kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge
-  varken panel menüsü uygulanınca ve gün açılınca birer kez (o sırada süren tur varsa bitince). Biten sayımın sonucu hesaplanmadan
-  önce, sayılan bir ürün kasada yoksa ve menü işareti uygulanandan farklıysa ürün listesi bir kez çekilir (§4e; süren çekim
-  beklenir); alınamazsa ya da ürün yine yoksa sonuç beklemeden `kasadaYok` ile gider. Başarısızlıkta (bu yeniden
-  denemede de) aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
+  varken panel menüsü uygulanınca ve gün açılınca birer kez (o sırada süren tur varsa bitince; kasa arada kapansa da açılınca).
+  Biten sayımın sonucu hesaplanmadan önce, sayılan bir ürün kasada yoksa ve menü işareti uygulanandan farklıysa ürün listesi
+  bir kez çekilir (§4e; süren çekim beklenir); alınamazsa ya da ürün yine yoksa sonuç `kasadaYok` ile yazılır, liste için
+  bekletilmez. Başarısızlıkta (bu yeniden denemede de) aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
   Stok açılınca (en sık 60 sn; saatlik beklemeye ve `Retry-After`'a uyar) ve "Panelden belgeleri al" ile (en sık 30 sn;
   saatlik beklemeyi aşar, çünkü anahtar ya da şube düzeltilmiş olabilir; `Retry-After`'ı aşmaz). Gün kapalıyken de (gece
   sayımı).

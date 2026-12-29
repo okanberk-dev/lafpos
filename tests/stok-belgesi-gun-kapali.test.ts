@@ -263,11 +263,22 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
     expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [], kasadaYok: [no(11)] }]);
   });
 
-  it('ürünü kasada olan ya da sonucu gitmiş sayım için istek yok', async () => {
+  it('ürünü kasada olan sayım için istek yok', async () => {
     satista(1, no(11));
     panelde(sayim(no(1), 1));
     await soru();
     expect([say('menu'), sonuclar.length]).toEqual([0, 1]);
+  });
+
+  it('sonucu gitmiş sayım yeniden listelenince, menü işareti değişmiş olsa da istek yok', async () => {
+    panelde(sayim(no(1), no(11)));
+    await soru();
+    expect([say('menu'), sonuclar.length]).toEqual([0, 1]);
+    satista(1, no(12));
+    stok.isaret++;
+    yollar = [];
+    await soru();
+    expect([say('menu'), say('stok/belgeler'), sonuclar.length]).toEqual([0, 1, 1]);
   });
 
   for (const [ad, ariza] of [
