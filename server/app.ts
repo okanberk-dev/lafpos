@@ -25,6 +25,8 @@ import { displayPublicRoutes, displayRoutes } from './routes/display';
 import { pavoEodRunning } from './okc/providers/pavo';
 import { okcPublicRoutes, okcRoutes } from './routes/okc';
 import { platformRoutes } from './routes/platforms';
+import { adresKullanildi } from './lib/adres-takip';
+import { agRoutes } from './routes/ag';
 import { asistanRoutes } from './routes/asistan';
 import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
@@ -156,6 +158,17 @@ export function createApp() {
     // (`private, no-cache`; server/routes/urunler.ts), değişmediyse 304 ve liste inmez. Maliyetli liste `no-store` kalır
     if (c.req.path === '/api/urunler' && (c.res.status === 200 || c.res.status === 304) && c.res.headers.get('cache-control') === URUNLER_ONBELLEK) return;
     c.header('cache-control', 'no-store');
+  });
+  // Ağdaki cihazın kasaya bağlandığı adres: kasanın adresi değişince tabletlerin bildiği adres budur (lib/adres-takip.ts).
+  // Takip isteği düşürmez; tarayıcı demosunda soket yoktur
+  app.use('/api/*', (c, next) => {
+    const soket = (c.env as { incoming?: { socket?: { localAddress?: string; remoteAddress?: string } } } | undefined)?.incoming?.socket;
+    try {
+      adresKullanildi(soket?.localAddress, soket?.remoteAddress);
+    } catch (e) {
+      console.error('[ağ] adres kaydı', e);
+    }
+    return next();
   });
   app.use('/api/*', authMiddleware);
   // Satış/ödeme yazmaları sayılır: güncelleme satış sürerken kurulmaz (lib/mesgul.ts)
@@ -322,6 +335,7 @@ export function createApp() {
   app.route('/api/exchanges', degisimRoutes);
   app.route('/api/urunler', urunRoutes);
   app.route('/api/asistan', asistanRoutes);
+  app.route('/api/ag', agRoutes);
   app.route('/api', posRoutes);
   app.all('/api/*', (c) => c.json({ error: 'Böyle bir uç yok', code: 'not_found' }, 404));
 

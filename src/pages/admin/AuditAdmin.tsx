@@ -105,6 +105,7 @@ const ACTION_LABEL: Record<string, string> = {
   'item.void': 'Kalem iptali',
   'item.zayi': 'Zayi',
   'kasa.bakim': 'Kasa penceresi bakımı',
+  'ag.adres': 'Kasanın ağ adresi',
   'kitchen.undo': 'Hazır geri alındı',
   'menu.baglandi': 'Ürün panele bağlandı',
   'menu.category': 'Kategori',

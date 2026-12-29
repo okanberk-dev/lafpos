@@ -173,6 +173,13 @@ export interface StokDevirDurumuDTO {
   oncekiSube?: { sayi: number; subeler: string[] };
 }
 
+/**
+ * Ürünü kasada olmayan belge için ürün listesinin elle yenilenmesi. `yenilendi`: o basışta işlenen belgeler ve ürünü yine
+ * kasada olmayanlar (belge listesi yeniden alınamadıysa ikisi de boş); `bekle`: liste az önce istendi, yenilemeye kalan süre;
+ * `hata`: ürünler alınamadı, belgelerin alınmasını etkilemez
+ */
+export type StokUrunYenilemeDTO = { durum: 'yenilendi'; islenen: number[]; kalan: number[] } | { durum: 'bekle'; bekleMs: number } | { durum: 'hata'; hata: string };
+
 /** GET /api/stock/belgeler */
 export interface StokBelgeDurumuDTO {
   /** Panel bağlantısı tanımlı ve şube seçili */
@@ -198,6 +205,8 @@ export interface StokBelgeDurumuDTO {
   arsiv?: { sayi: number; hata: string };
   /** Yalnız panelde bu kasanın uyguladığı görünüp kasada bulunmayan belge varken: belge numaraları (server/sync/stok-eksik.ts) */
   eksik?: number[];
+  /** Yalnız "Panelden belgeleri al" ve "Ürünleri yenile" yanıtında, ürünü kasada olmayan belge varken */
+  urunler?: StokUrunYenilemeDTO;
 }
 
 // ─── Eksik belgeleri geri getirme (server/services/stok-geri-getir.ts) ──────

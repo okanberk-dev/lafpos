@@ -4,10 +4,37 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.140.1 (29 Aralık 2026)
+## 0.141.1 (29 Aralık 2026)
 
 - Bilgisayara kısayol yazılamazsa kasanın günlüğünde kısayolun adı ve nedeni artık Türkçe harfleriyle okunur; harfler bozuk
   çıkıyordu.
+
+## 0.141.0 (29 Aralık 2026)
+
+- Modem kasa bilgisayarına yeni ağ adresi verirse kasa bunu kendisi söyler: giriş yapılmış kasa ekranlarının üstünde sarı bir
+  satır çıkar, dokununca tablet ve telefonların okutacağı yeni karekod açılır; patronun telefonuna da haber gider. Eski adres
+  geri gelirse satır kendiliğinden kalkar.
+- Müşteriye dönük tablet için yazan adres artık kasanın ağdaki adresidir ve karekoduyla görünür; kasa bilgisayarında tablette
+  açılmayan bir adres yazıyordu.
+
+## 0.140.0 (29 Aralık 2026)
+
+- Mağaza: Yönetim › Stok'taki "Panelden belgeleri al" artık bekleyen belgenin eksik ürünlerini de getirir, belge aynı basışta
+  işlenir; gün kapalıyken de.
+- Mağaza: ürünü eksik belgenin satırında kaç ürünün kasada olmadığı ve "Ürünleri yenile" düğmesi görünür. Basmak zorunlu
+  değildir, ürünler kendiliğinden de gelir. Yenilemeden sonra da gelmeyen ürün için nereye bakılacağını yazar.
+
+## 0.139.3 (29 Aralık 2026)
+
+- Mağaza: biten sayımda henüz kasada olmayan bir ürün varsa kasa, sonucu hesaplamadan önce yeni ürünleri Asil yönetim
+  panelinden kendiliğinden alır; gün kapalıyken de. Ürünler alınamazsa sayım yine beklemeden sonuçlanır.
+- Mağaza: kasa yeni ürünleri aldıktan hemen sonra kapanırsa, açılınca bekleyen belgeyi yine kendiliğinden işler.
+
+## 0.139.2 (29 Aralık 2026)
+
+- Mağaza: ürünü henüz kasada olmayan mal kabul, stok çıkışı ya da transfer beklerken kasa yeni ürünleri gün kapalıyken de Asil
+  yönetim panelinden kendiliğinden alır, belge ve onu bekleyen sayımlar kendiliğinden işlenir. Kasada düğmeye basmak ya da gün
+  açmak gerekmez.
 
 ## 0.139.1 (29 Aralık 2026)
 

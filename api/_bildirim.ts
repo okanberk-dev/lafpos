@@ -191,7 +191,7 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
   return sent;
 }
 
-const KINDS = new Set(['iptal', 'ikram', 'kasa-farki', 'internet', 'guncelleme', 'pavo', 'kapanis', 'lafmaliyet', 'deneme']);
+const KINDS = new Set(['iptal', 'ikram', 'kasa-farki', 'internet', 'ag', 'guncelleme', 'pavo', 'kapanis', 'lafmaliyet', 'deneme']);
 
 export async function bildirim(req: Request, path: string, deps: BildirimDeps): Promise<Response> {
   // Sayfanın sorusu: bildirim kurulu mu, açık anahtar (gizli değil)

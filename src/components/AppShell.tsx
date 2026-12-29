@@ -29,6 +29,7 @@ import { toast } from '@/lib/toast';
 import { useReadyAlerts } from '@/lib/readyAlert';
 import { useWakeLock } from '@/lib/wakelock';
 import { useInstallOffer } from '@/lib/pwa';
+import { AgAdresiSeridi } from './AgAdresiSeridi';
 import { ClosingReminder } from './ClosingReminder';
 import { CommandPalette } from './CommandPalette';
 import { InternetBadge, InternetStrip } from './InternetBadge';
@@ -686,6 +687,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               <DenemeFinish onClose={closeFinish} />
             </Suspense>
           )}
+          <AgAdresiSeridi />
           <LicenseStrip />
           {/* Uzakta iki ve daha çok şube: şube şeridi her ekranın üstünde, her boyda (telefonda da; tek şubede yok) */}
           {REMOTE && <RemoteShopBar />}

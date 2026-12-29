@@ -12,19 +12,19 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 29 Aralık 2026 (0.139.0'a kadar her şey ana dalda; 0.139.1 bu dalda).
+Son güncelleme: 29 Aralık 2026 (0.141.1'e kadar her şey ana dalda).
 
 ## 0. Şu anki durum (29 Aralık 2026)
 
-- **Yarım işler:** 27–28 Aralık oturumundan kalan kasa işleri (uyarıların açık anlatılması, adres değişikliği) panel deposunda
-  `docs/planlar/kalan/devir/BENIOKU.md`'de: dalları, bulguları ve sırası.
+- **Yarım işler:** 27–28 Aralık oturumundan kalan kasa işleri (uyarıların açık anlatılması, fiş yazıcısının uyarısı) panel
+  deposunda `docs/planlar/kalan/devir/BENIOKU.md`'de: dalları, bulguları ve sırası. Adres değişikliği 0.141.0'da bitti.
 - **Pavo %10 KDV'yi reddetti, sonra yeniden geçti (Marina, 29 Aralık 2026):** %10'luk satış aynı gün saat 13.44'te, kasa
   0.136.0'dayken yeniden geçti; neyin değiştiği bilinmiyor. Öncesinde eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor,
   AsilPOS'tan gelen %10 kod 224 ile dönüyordu; yeniden eşleştirmek çözmedi. Kasanın isteği 0.80.0'dan beri aynı. Yinelerse: reddedilen
   satışın tam yanıtı (0.137.0, Yönetim › Yazarkasa POS › Cihazın son yanıtları), "KDV gruplarını cihazdan oku" yanıtı (0.138.0) ve
   karttaki hazır metin (0.139.0) Pavo'ya gider. Denetim Pavo'nundur, satış isteği değiştirilmez (docs/04-YAZARKASA.md §8.7). Uzaktan'ın ürün
   formunda ret uyarısı yok.
-- **Main ve kanal:** main 0.139.1 (29 Aralık 2026; sayım onayının iki seyrek açığı, Merkez'in güncelleme yazısı); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.141.1 (29 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).

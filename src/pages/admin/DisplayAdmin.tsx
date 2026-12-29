@@ -11,6 +11,7 @@ import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/Cust
 import { QrCode } from '@/components/QrCode';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
+import { useTabletKoku } from '@/lib/ag-adresi';
 import { errorMessage, get, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { useKapi } from '@/lib/profilKapisi';
@@ -383,7 +384,10 @@ export default function DisplayAdmin() {
       setSaving(false);
     }
   };
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  // Tablete yazılacak adres: kasa bilgisayarında localhost değil, ağdaki adres (ağ yoksa bu ekranınki: ikinci monitörde
+  // açılır, tablet için nedeni altında yazar)
+  const tabletKoku = useTabletKoku();
+  const origin = tabletKoku ?? window.location.origin;
   // Telefonda bildirim (kaydedilemedi) yapışkan şeridin üstünde durur: boyu html'de --action-bar-h (lib/toast.tsx;
   // Roller ve adisyondaki gibi). Şerit sökülünce silinir
   const measureActionBar = useCallback((el: HTMLDivElement | null) => {
@@ -617,6 +621,7 @@ export default function DisplayAdmin() {
           <ol className="list-decimal space-y-1.5 pl-4">
             <li>
               {parcala(t('musteriEkraniAyar.kurulum.adres'), { parca: <span className={CODE}>{origin}{screenUrl}</span> })}
+              {tabletKoku === null && <p className="mt-1 text-pretty">{t('musteriEkrani.agYok')}</p>}
             </li>
             <li>{kafe ? t('musteriEkraniAyar.kurulum.yansit') : t('musteriEkraniAyar.kurulum.yansitMagaza')}</li>
             <li>
