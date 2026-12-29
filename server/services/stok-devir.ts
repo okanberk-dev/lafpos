@@ -6,6 +6,7 @@ import type { StokSayimAyrintisi } from '../db/schema';
 import { ulidAni } from '../lib/ids';
 import { beklenenAdetler, belgeleriSirala, type Defter } from './stok-sayim-duzelt';
 import { kasaAnina } from './stok-belge-hesap';
+import { saatDonemleri } from './stok-saati';
 import { belgeOku, type BildirimKaydi, esle, GERI_GETIRME_EYLEMI, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 
 /**
@@ -287,7 +288,7 @@ export const ayrintisizSayimlar = (t: Tx): number[] =>
 /** Defter, belgelerin ayrıntısı okunmadan */
 function defteriOku(t: Tx): Defter {
   const belgeler = t.select({ panelDocId: D.panelDocId, kind: D.kind, appliedAt: D.appliedAt, sira: D.sira }).from(D).all();
-  return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })) };
+  return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })), saatler: saatDonemleri(t) };
 }
 
 interface Silme {

@@ -11,6 +11,7 @@ import { AlertTriangle, ChevronRight, Cloud, Globe, HardDrive, Info, MonitorSmar
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 import { tl, tlShort } from '@shared/money';
+import { type PavoKdvRet, pavoRetMetni } from '@shared/pavo-kdv-ret';
 import { fmtTime } from '@shared/time';
 import { visibleSections } from '@/components/admin/sections';
 import { Badge, Card, CARD, EmptyState, IconBox, type KpiCell, KpiStrip, KpiStripSkeleton, PageHeader, type Tone, TONE_SOFT } from '@/components/admin/ui';
@@ -38,7 +39,7 @@ interface SyncStatus {
     since: number | null;
     lastOkAt: number | null;
     lastError: string | null;
-    pending: { lafmaliyet: number; site: number; cloud: number; reports?: number; total: number };
+    pending: { lafmaliyet: number; mal?: number; malRed?: number; site: number; cloud: number; reports?: number; total: number };
     sent: { at: number; count: number } | null;
   };
   /** `durdu`: Uzaktan'ın kullanılabilir anahtarı kalmadı (özet, rapor ve bulut yedeği gitmiyor) */
@@ -50,6 +51,8 @@ interface SyncStatus {
     lastError: { message: string; at: number } | null;
     /** Menünün cihazda karşılığı olmayan KDV oranları (yoksa eski sunucu) */
     kisim?: { issues: { rate: number; state: string; message: string | null }[] };
+    /** Pavo'nun reddettiği KDV oranları, kod 224 (yoksa eski sunucu) */
+    kdvRet?: PavoKdvRet[];
   };
 }
 
@@ -58,7 +61,7 @@ interface SyncStatus {
  * kayıt bekliyor", dönünce "Bekleyenler gönderildi")
  */
 function internetRow(n: SyncStatus['internet'], t: Ceviri, dil: Dil) {
-  const parts = [n.pending.lafmaliyet ? t('genel.internet.panel', { gun: n.pending.lafmaliyet }) : '', n.pending.site ? t('genel.internet.site', { sayi: n.pending.site }) : '', n.pending.cloud ? t('genel.internet.uzaktanOzeti') : '', n.pending.reports ? t('genel.internet.uzaktanRaporu', { gun: n.pending.reports }) : ''].filter(Boolean).join(' · ');
+  const parts = [n.pending.lafmaliyet ? t('genel.internet.panel', { gun: n.pending.lafmaliyet }) : '', n.pending.mal ? t('genel.internet.mal', { sayi: n.pending.mal }) : '', n.pending.site ? t('genel.internet.site', { sayi: n.pending.site }) : '', n.pending.cloud ? t('genel.internet.uzaktanOzeti') : '', n.pending.reports ? t('genel.internet.uzaktanRaporu', { gun: n.pending.reports }) : ''].filter(Boolean).join(' · ');
   const base = { key: 'internet', icon: <Wifi className="size-4" />, label: t('genel.internet.ad') };
   if (n.state === 'yok') {
     const ne = n.since ? t('genel.internet.denBeri', { saat: fmtTime(n.since) }) : t('genel.internet.baglantiYok');
@@ -184,6 +187,8 @@ export default function OverviewAdmin() {
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
   if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: sunucuMetni(dil, s.lafmaliyet.lastError) ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
+  // Panelin reddettiği mal girişi kendiliğinden gitmez. Ne yapılacağı nedene göre değişir (bazen yeniden girilmez): Son girişler’de yazar
+  if (s?.internet.pending.malRed) attention.push({ key: 'mal-red', tone: 'warning', title: t('genel.dikkat.malRed', { sayi: s.internet.pending.malRed }), detail: t('genel.dikkat.malRedDetay'), to: to('/yonetim/mal-girisi') });
   if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: sunucuMetni(dil, s.online.soldOutPush.lastError) ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: t('genel.dikkat.siteReddetti', { sayi: s.online.soldOutPush.rejected }), detail: t('genel.dikkat.siteReddettiDetay'), to: integration });
   // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
@@ -192,7 +197,28 @@ export default function OverviewAdmin() {
       attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: t('genel.dikkat.kdv', { oran: k.rate }), detail: sunucuMetni(dil, k.message) ?? '', to: to('/yonetim/yazarkasa') });
     }
   }
-  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${sunucuMetni(dil, s.okc.lastError.message)} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
+  // Pavo'nun reddettiği oran (kod 224) ve ret bitince oranı geri alınmamış ürünler; süren ret ikinci kez "son hata" olarak yazılmaz
+  const kdvRet = s?.okc.kdvRet ?? [];
+  for (const r of kdvRet) {
+    if (r.suruyor)
+      attention.push({
+        key: `kdv-ret-${r.oran}`,
+        tone: 'danger',
+        title: t('genel.dikkat.kdvRet', { oran: r.oran }),
+        detail: t('genel.dikkat.kdvRetDetay', { ilk: tarihSaat(r.ilkRet, dil), son: r.sonBasarili != null ? tarihSaat(r.sonBasarili, dil) : t('yazarkasa.kdvRet.kayitYok'), sayi: r.urunSayisi }),
+        to: to('/yonetim/yazarkasa'),
+      });
+    else if (r.cevrilen.length)
+      attention.push({
+        key: `kdv-geri-${r.oran}`,
+        tone: 'warning',
+        title: t('genel.dikkat.kdvGeri', { sayi: r.cevrilen.length }),
+        detail: t('genel.dikkat.kdvGeriDetay', { urunler: r.cevrilen.map((p) => p.name).join(', '), oran: r.oran }),
+        to: to('/yonetim/menu'),
+      });
+  }
+  const retYazildi = kdvRet.some((r) => r.suruyor) && pavoRetMetni(s?.okc.lastError?.message);
+  if (s?.okc.lastError && !retYazildi) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${sunucuMetni(dil, s.okc.lastError.message)} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
   if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: t('genel.dikkat.gunKapali'), detail: t('genel.dikkat.gunKapaliDetay'), to: can('kasa.gun') ? '/kasa' : undefined });
   // Uyarıların ilk altısı burada; fazlası denetim kaydında
   const moreAlerts = d && d.alerts.length > 6 && audit ? d.alerts.length : 0;

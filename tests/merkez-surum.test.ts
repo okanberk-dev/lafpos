@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KOMUT_TURLERI, KONTROL_SURUM, type KontrolDurumu, type KontrolPaneli, type UyeRolu } from '../shared/kontrol';
 import { kalmaEngeli, type SurumKaydi, uzaktanSurumBilgisi } from '../shared/surum-donusu';
-import { tr } from '../shared/dil';
+import { cevir, type Degerler, type DilAnahtari, en, tr } from '../shared/dil';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -189,6 +189,22 @@ describe('Merkez dükkân penceresinin düzeni (DESIGN.md: pencere kalıbı)', (
     expect(dialog).toContain(`<Label className="mb-0">{t('merkez.guncelleme')}</Label>`);
     // Eski, payı olmayan etiket kalıbı kalmadı
     expect(dialog).not.toMatch(/mb-1\.5 text-\[13px\] font-medium text-ink-2/);
+  });
+});
+
+describe("Merkez'den gönderilen güncellemenin sonucu yazısı", () => {
+  // Gönderilen sürüm kasada sorulmaz (tests/merkez.test.ts "Merkez'den gönderilen sürüm kasiyere sorulmaz")
+  it.each([
+    ['tr', '2 dükkâna gönderildi; gün kapalıysa hemen, açıksa gün sonunda kurulur. Beklemeden kurmak için kasada: Yönetim › Ayarlar ve yedek › Şimdi güncelle'],
+    ['en', 'Sent to 2 of the shops; it installs right away if the day is closed, otherwise after the end of day. To install without waiting, at the till: Admin › Settings and backup › Update now'],
+  ] as const)('ne zaman kurulacağını ve hemen kurmanın yolunu söyler, kasada sorulacağını söylemez (%s)', async (dil, metin) => {
+    const { sentText } = (await import(/* @vite-ignore */ join(root, 'src/pages/MerkezPage.tsx'))) as { sentText: (r: { istenen: number }, t: (a: DilAnahtari, d?: Degerler) => string) => string };
+    expect(sentText({ istenen: 2 }, (a, d) => cevir(dil, a, d))).toBe(metin);
+  });
+  it('yazının andığı ekran adları sözlüktekilerle aynı', () => {
+    for (const [sozluk, yonetim] of [[tr, 'Yönetim'], [en, 'Admin']] as const) {
+      expect(sozluk['merkez.sonuc.gonderildi']).toContain(`${yonetim} › ${sozluk['yonetim.bolum.ayarlar.ad']} › ${sozluk['ayarlar.surum.simdi']}`);
+    }
   });
 });
 

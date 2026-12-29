@@ -223,7 +223,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     question: 'Do sales stop if the internet goes down?',
     answer: (c) => {
       const list = ['sales', ...(kapiAcik('masa', c.profil) ? ['tables'] : []), 'payments', ...(kapiAcik('yazarkasa', c.profil) ? ['Pavo'] : [])];
-      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day to the Asil admin panel,${siteVar(c) ? ' Sold out for the website,' : ''} the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
+      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day${kapiAcik('malGirisi', c.profil) ? ' and goods received entries' : ''} to the Asil admin panel,${siteVar(c) ? ' Sold out for the website,' : ''} the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
     },
   },
   yazarkasa: {
@@ -263,7 +263,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   lafmaliyet: {
     question: 'What is sent to the Asil admin panel?',
     answer: (c) =>
-      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day.${siteVar(c) ? ' Online orders paid on the website don’t go into the sales list.' : ''} Without internet the record waits and is sent later; if the day is reopened and closed, or counted again, the same day is sent again. ${
+      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day.${siteVar(c) ? ' Online orders paid on the website don’t go into the sales list.' : ''} If there is no internet or the panel isn’t answering, the record waits on the till and is sent by itself later; if the day is reopened and closed, or counted again, the same day is sent again. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? `The status is in ${ad('nav.yonetim.ad', 'yonetim.bolum.entegrasyon.ad')}.` : `The sales list is in ${ad('nav.raporlar.ad', 'rapor.sekme.aktarim')}.`
       }`,
   },

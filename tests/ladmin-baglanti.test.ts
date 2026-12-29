@@ -51,6 +51,8 @@ afterAll(() => {
   h.cleanup();
 });
 
+/** Her test yeni ve daha eski bir gün kurar: önceki testin bekleyen günü sırada öne geçmez */
+let n = 0;
 async function mod() {
   const { db, schema } = await import('../server/db/client');
   const { eq } = await import('drizzle-orm');
@@ -58,7 +60,6 @@ async function mod() {
   const settings = await import('../server/lib/settings');
   const { ulid } = await import('../server/lib/ids');
   const internet = await import('../server/lib/internet');
-  let n = 0;
   const insertDay = () => {
     const id = ulid();
     const at = Date.now() - 3600_000;
@@ -154,6 +155,8 @@ describe('gün sonu gönderimi', () => {
       [{ status: 409, body: { error: 'wrong_branch', sube: 'tuzla', expected: 'marina' } }, 'bu kasa "tuzla" şubesine ayarlı, Asil yönetim paneli yalnız "marina" şubesini alıyor'],
       [{ status: 400, body: { error: 'invalid', field: 'lines.0.qty' } }, "AsilPOS'u ve Asil yönetim panelini güncelleyip"],
     ];
+    // Bu kasa henüz hiç kabul edilmemiş gibi: önceki testlerin 200'leri not_configured'ı "belki" yapardı
+    (await import('../server/lib/panel-durumu')).resetPanelDurumu();
     for (const [reply, text] of cases) {
       replies.push(reply);
       const { row } = await m.sendOnce(m.insertDay().id);
@@ -171,7 +174,7 @@ describe('gün sonu gönderimi', () => {
     expect(networkErrorText(refused)).toBe("Asil yönetim paneline ulaşılamadı: bağlantı kurulamadı (internet) [ECONNREFUSED]");
     const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
     expect(networkErrorText(dns)).toContain('adres bulunamadı');
-    expect(networkErrorText(new DOMException('aborted', 'TimeoutError'))).toBe('Asil yönetim paneli zamanında yanıt vermedi');
+    expect(networkErrorText(new DOMException('aborted', 'TimeoutError'))).toBe('Asil yönetim paneli zamanında yanıt vermedi; bekleyen kayıtlar kasada durur, panel açılınca kendiliğinden gider');
     expect(networkErrorText(new TypeError('fetch failed'))).toMatch(/^Asil yönetim paneline ulaşılamadı/);
     expect(networkErrorText(new Error('beklenmeyen'))).toBe('beklenmeyen');
   });

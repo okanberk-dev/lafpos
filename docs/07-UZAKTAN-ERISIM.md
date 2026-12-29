@@ -627,14 +627,16 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   dönünce süresiyle), Pavo gün sonu alınamadı, **kapanış saati** (`kapanis`; kapanışa 30 dakika kala gün hâlâ açıksa;
   yalnız Ayarlar › Gün sonu ve Z'de kapanış saati girilince, kural kasadaki kartla ortak `shared/closing.ts`), **gün sonu
   lafmaliyet'e gitmedi** (`lafmaliyet`; kapanışta gövde kurulamadı ya da lafmaliyet kalıcı reddetti, gün ve neden için bir
-  kez, yeniden gönderme yolu "Kasa › Geçmiş günler › Z › Gönder"; ayrı anahtarı yok, `docs/03-ENTEGRASYON.md` §4.11), **kasa
+  kez, yeniden gönderme yolu "Kasa › Geçmiş günler › Z › Gönder"; ya da gün 12 saattir gidemiyor: kesinti başına bir kez,
+  3 günü geçerse bir kez daha (kasanın kapalı olduğu süre sayılmaz), yalnız 10:00 ile 21:00 arasında; ayrı anahtarı yok, `docs/03-ENTEGRASYON.md` §4.11), **kasa
   bilgisayarının ağ adresi değişti** (`ag`; değişiklik başına bir kez, ayrı anahtarı yok, `docs/05-KASA-BILGISAYARI.md` §5); güncelleme
   sorununu (eski sürüme dönüş) Merkez nabızdan kendisi görür. Eşikler ve aç/kapa kasada Yönetim › Ağ ve uzaktan erişim
   › Telefon bildirimleri (kapatmak ya da eşiği yükseltmek yalnız patron); internet yokken olay kuyrukta bekler (en çok
   20, 24 saat). Başlıkta şube ("Büyük iptal · L'Affogato Marina", kasa yazar); kasa dükkân kimliğini de gönderir
   (`dukkan`), bildirime dokununca o şubenin paneli açılır (`/patron?sube=`; eski kasada `/patron`). Kapanış bildirimi kuyruğa girmez: gün başına bir kez (yeniden açılan günde bir kez daha), metni gittiği
   an yazılır; internet yoksa dakika turunda (gidemezse en sık 5 dakikada bir) o anki durumla yeniden denenir, gün o
-  arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
+  arada kapandıysa hiç gitmez. Uzun süre gidemeyen gün
+  sonunun haberi de kuyruğa girmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der
   (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Üyelik açıkken bildirim yalnız sahibi yazılı ve o an
   ortamda sahip olan aboneliğe gider (0.93.0); sahiplikten çıkanın aboneliği ilk bildirimde silinir. 0.93.0 öncesi

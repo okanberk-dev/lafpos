@@ -24,6 +24,7 @@ import {
   simulatorComplete,
   simulatorLock,
   simulatorRecent,
+  readPavoTaxGroups,
   testProvider,
   tokenx,
   verifyDeviceEod,
@@ -185,6 +186,12 @@ okcRoutes.post('/eod/verify', async (c) => {
 okcRoutes.post('/test', async (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
   return c.json(await testProvider());
+});
+
+/** Pavo: cihazın KDV gruplarını sorar (yalnız liste isteği); uç yoksa cihazın yanıtı aynen döner */
+okcRoutes.post('/pavo/kdv-gruplari', async (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  return c.json(await readPavoTaxGroups());
 });
 
 /** Pavo eşleştirmesi: cihazda onay ekranı açılır (kasiyer onaylayana dek, en çok 2 dk) */

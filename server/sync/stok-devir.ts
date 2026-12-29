@@ -9,7 +9,8 @@ import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { EN_UZUN_BEKLEME_MS, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
 import { arsivAyrintilariniYaz, ayrintisizSayimlar, gecisAnlariniDuzelt, gecisBildirildi, type GecisKaydi, gecisKaydiMi, type GecisSorunu, siradakiGecis, sorunOku, sorunVar, STOK_DEVIR_HEDEF, uygulandiKuyrukta } from '../services/stok-devir';
-import { httpErrorText, networkErrorText, retryAfterMs, yanlisSubeMetni } from './lafmaliyet';
+import { saatOlcumuYaz } from '../services/stok-saati';
+import { httpErrorText, networkErrorText, PANEL_DENEYIN, retryAfterMs, yanlisSubeMetni } from './lafmaliyet';
 
 /**
  * Denemenin devri: istekler (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"; mesajın kurulması ve arşivden ayrıntı
@@ -114,16 +115,20 @@ export async function arsiviOku(b: DevirBaglami, ids: readonly number[] | null, 
     try {
       res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, b.sureMs);
     } catch (e) {
-      return { ok: false, metin: networkErrorText(e), bekle: ARSIV_BEKLE_MS };
+      return { ok: false, metin: networkErrorText(e, PANEL_DENEYIN), bekle: ARSIV_BEKLE_MS };
     }
     if (res.status === 429) return { ok: false, metin: HIZ_METNI, bekle: hizBeklemesi(res.headers), hiz: true };
-    if (res.status !== 200) return { ok: false, metin: yanlisSubeMi(res.status, res.json) ? yanlisSubeMetni(res.json) : httpErrorText(res.status, res.json), bekle: res.status >= 500 && res.status !== 503 ? ARSIV_BEKLE_MS : SAATLIK_MS };
+    if (res.status !== 200) return { ok: false, metin: yanlisSubeMi(res.status, res.json) ? yanlisSubeMetni(res.json) : httpErrorText(res.status, res.json, PANEL_DENEYIN), bekle: res.status >= 500 && res.status !== 503 ? ARSIV_BEKLE_MS : SAATLIK_MS };
     const o = (res.json && typeof res.json === 'object' ? res.json : {}) as Record<string, unknown>;
     const simdi = typeof o.simdi === 'string' ? Date.parse(o.simdi) : NaN;
     if (o.v !== STOK_DEVIR_SEVIYESI || typeof o.sube !== 'string' || subeEtiketi(o.sube) !== subeEtiketi(b.sube) || !Number.isFinite(simdi) || !Array.isArray(o.belgeler)) {
       return { ok: false, metin: 'Asil yönetim panelinin belge arşivi beklenen biçimde değil', bekle: SAATLIK_MS };
     }
-    sayfa(o.belgeler, saatFarki(simdi, istekAni, Date.now()));
+    const yanitAni = Date.now();
+    const fark = saatFarki(simdi, istekAni, yanitAni);
+    // Geri getirilen belge defterin bugünkü saatine göre yerleşir: saat son sorudan beri değiştiyse burada görülür
+    saatOlcumuYaz({ fark, pay: Math.max(0, yanitAni - istekAni) / 2 }, false);
+    sayfa(o.belgeler, fark);
     devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
     if (!devam) return { ok: true };
   }

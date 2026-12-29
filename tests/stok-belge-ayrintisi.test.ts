@@ -163,19 +163,18 @@ describe('sayımın ayrıntısı', () => {
     expect(belge(11).sira).toBe(once);
     expect(s.detay).toMatchObject({ kaynak: 'kasa', yer: null, acilis: false, kapsam: 'tam', kapsamUrunler: [], sayilmayanlar: 'sifirla' });
     yakin(s.detay.bitti, s.bitti);
-    expect(s.detay.satirlar.map((r) => r.slice(0, 3))).toEqual([[1, u[1], 6], [3, u[3], 19]]);
-    yakin(s.detay.satirlar[0]![3], s.okutma(0));
-    yakin(s.detay.satirlar[1]![3], s.okutma(2));
+    expect(s.detay.satirlar.map((r) => r.slice(0, 3))).toEqual([[3, u[3], 19]]);
+    yakin(s.detay.satirlar[0]![3], s.okutma(2));
     expect(s.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, u[1], 3], [4, u[4], 1], [77, null, null]]);
-    yakin(s.detay.reddedilen![0]![3], s.okutma(1));
-    expect(s.detay.uygulanmayan).toEqual([[10, u[10]]]);
+    // Aynı ürünün öbür satırı reddedildiğinden 1 de uygulanmaz
+    expect([...s.detay.uygulanmayan].sort((a, b) => a[0] - b[0])).toEqual([[1, u[1]], [10, u[10]]]);
     // 8 kimliksiz, 9 kesirli: sıfırlanmaz. 6 ve 7: sıfırlanacak bir şeyleri yoktu, listede değiller
     expect(testUrunleri(s.detay.disarida)).toEqual([u[8]!, u[9]!].sort());
     // Bitiş anı sıfırlanan ürünün hareketinin anıdır, ilk okutma sayılanınki
     const satir = (k: number) => hareketler().find((m) => m.ref === '11' && m.productId === u[k])!;
     expect([satir(5).qty, satir(5).effectiveAt]).toEqual([-7, s.detay.bitti]);
-    expect([satir(1).qty, satir(1).effectiveAt]).toEqual([-1, s.detay.satirlar[0]![3]]);
-    expect([bakiye(u[1]!), bakiye(u[4]!), bakiye(u[8]!)]).toEqual([9, 5, 3]);
+    expect([satir(3).effectiveAt, satir(1)]).toEqual([s.detay.satirlar[0]![3], undefined]);
+    expect([bakiye(u[1]!), bakiye(u[4]!), bakiye(u[8]!)]).toEqual([10, 5, 3]);
   });
 
   it('panele giden uygulandı gövdesinde ve Yönetim › Stok yanıtında ayrıntı yok', async () => {
@@ -192,7 +191,7 @@ describe('sayımın ayrıntısı', () => {
   it('stok koduyla eşlenen satır tek başına reddedilince ürünü yine bilinir; sıfırlama ona dokunmaz', async () => {
     const s = await say(12, [[2, 9], [3, 19]], { sifirla: true, red: [2] });
     expect(s.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, u[1], 9]]);
-    expect(bakiye(u[1]!)).toBe(9);
+    expect(bakiye(u[1]!)).toBe(10);
   });
 
   it('eski sürümün hesapladığı sonuçta koduyla eşlenen satırın ürünü yazmaz: ayrıntı bunu işaretler, eklenen sıfırlama satırı kesin sayılmaz', async () => {
@@ -223,15 +222,14 @@ describe('sayımın ayrıntısı', () => {
     expect(x.sifirlanan.filter((s) => s.productId === u[1])).toMatchObject([{ belge: 42, kesin: false }]);
   });
 
-  it('sonuç kaydı silinmiş, grubu duran sayım: grubun reddedilen satırları yazılır, listenin eksik olduğu işaretlenir', async () => {
+  it('sonuç kaydı silinmiş, grubu duran sayım: reddedilenler bilinmiyor yazılır, ürüne yine dokunulmaz', async () => {
     // 1 ve 2 aynı ürün; 2 ve 4 reddedildi. 4 numara satılıp bitmiş: bitişte beklenen 0
     await liste({ id: 44, surum: 1, tur: 'cikis', durum: 'onaylandi', onaylandi: iso(saat + 1_000), onaylayan: 'Onaylayan', neden: 'numune', satirlar: [[4, null, null, bakiye(u[4]!)]] });
     expect(bakiye(u[4]!)).toBe(0);
     const O = client.schema.outbox;
     const sil = (id: number) => void client.db.delete(O).where(eq(O.dedupeKey, `sonuc:${id}:1`)).run();
     const s = await say(45, [[1, 6], [2, 3], [4, 1]], { sifirla: true, red: [2, 4], sonuctanSonra: sil });
-    expect(s.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, u[1], 3]]);
-    expect(s.detay.reddedilenEksik).toBe(true);
+    expect([s.detay.reddedilen, s.detay.uygulanmayan]).toEqual([null, [[1, u[1]]]]);
     // Reddedildiği yazılmamış 4 numaraya eklenecek satır "rafa bakılmalı" diye döner
     const d = { hareketler: hareketler().map((m) => (m.ref === '44' ? { ...m, type: 'satis' as const, ref: 'satis-44' } : m)), belgeler: [belge(45)] };
     const x = duzelt.sayimlariDuzelt(d, { silinen: d.hareketler.filter((m) => m.ref === 'satis-44').map((m) => m.id) });

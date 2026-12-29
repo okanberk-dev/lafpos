@@ -942,8 +942,9 @@ Kasa yeni sürümü kendisi alır; sahibin anahtar ya da ayar girmesi gerekmez.
 
 ### Kasada seçim: Şimdi güncelle ya da Gün sonunda güncelle
 
-Yeni sürüm indirilip gün açıkken beklediğinde kasada (gün açıp kapatan ya da ayar yetkisi olan kişiye) bir pencere çıkar
-(`src/components/UpdateOffer.tsx`, `GET/POST /api/admin/guncelleme/teklif|secim`):
+Kasanın kendi bulduğu yeni sürüm indirilip gün açıkken beklediğinde kasada (gün açıp kapatan ya da ayar yetkisi olan kişiye)
+bir pencere çıkar (`src/components/UpdateOffer.tsx`, `GET/POST /api/admin/guncelleme/teklif|secim`). Merkez'den gönderilen
+sürümde çıkmaz (aşağıda).
 
 - **Şimdi güncelle:** AsilPOS bir dakika kadar kapanıp kendiliğinden açılır. **Satış ya da ödeme sürerken kurulmaz**
   (`server/lib/mesgul.ts`: işlenen satış/ödeme isteği, son 5 saniyedeki yazma, yazarkasada bekleyen sepet, cihazda süren
@@ -956,8 +957,13 @@ Yeni sürüm indirilip gün açıkken beklediğinde kasada (gün açıp kapatan 
   sonu başladıysa güncelleyici onun bitmesini bekler (en çok 3 dk; 5 dk'da bir yeniden sorar), sonra kurar.
 
 Seçim sürüme bağlıdır (yeni sürümde yeniden sorulur) ve Merkez'e nabızla bildirilir: panelde her dükkânın durumu
-**Güncel / Kasada seçim bekliyor / Gün sonunda kurulacak / Sorun çıktı** olarak görünür. Uzaktan › Merkez ›
-**Güncellemeyi şimdi gönder** kasaya en geç 5 dakikada ulaşır ve aynı pencereyi çıkarır (gün kapalıysa hemen kurulur).
+**Güncel / Kasada seçim bekliyor / Gün sonunda kurulacak / Sorun çıktı** olarak görünür.
+
+**Merkez'den gönderilen sürüm kasada sorulmaz.** Uzaktan › Merkez › **Güncellemeyi şimdi gönder**, dükkânın "Şimdi
+güncelle"si ve "Otomatik" kasaya en geç 5 dakikada ulaşır; gün kapalıysa hemen, açıksa gün sonunda kurulur
+(`server/sync/merkez.ts` `effectiveUpdateChoice`; kasada o sürüm için daha önce seçim yapıldıysa o geçerli). Gün açıkken
+beklemeden kurmak isteyen patron kasada **Yönetim › Ayarlar ve yedek › Şimdi güncelle**'ye basar.
+
 Zorunlu test: `e2e/flows.mjs` "Şimdi güncelle: kasa yeni sürümle açılınca aynı masa ve aynı sepetle devam eder".
 
 ### Güncellemeden sonraki ilk açılış yeni sürümle (27 Kasım 2026 düzeltmesi)
@@ -1022,6 +1028,13 @@ Kasa yerel sunucudur: satış, masa, ödeme ve Pavo internetsiz çalışır; aç
   gönderilir: lafmaliyet, site, Uzaktan özeti ve online sipariş çekimi (kendi bütçesiyle). İki dönüş eşitlemesi
   arasında en az 5 dakika (AGENTS.md kural 6). Tam bir kez: gönderimler kendi sırasıyla (aynı anda iki kez
   çalışmaz), gönderilen satır `sentAt` alır, kalıcı reddedilen kayıt yeniden denenmez (`tests/internet-donusu.test.ts`).
+- Asil yönetim paneli dönünce de böyledir (28 Aralık 2026): internet varken panel yanıt veremediyse bekleyen gün sonları,
+  mal girişleri ve stok bildirimleri panelin ilk iyi yanıtından sonra bir kez hemen gider (aynı 5 dakikalık pay; siteye ve
+  Uzaktan'a istek gitmez). Gün sonları gün sırasıyla gider, en eskisi önce. Bir gün sonu 12 saattir gidemiyorsa patronun
+  telefonuna gündüz tek bir haber gelir, üç günü geçerse bir kez daha (`docs/03-ENTEGRASYON.md` §4.2, §4.2a, §4.11; `tests/panel-kesintisi.test.ts`,
+  `tests/panel-gun-sirasi.test.ts`).
+- Bekleyen kayıt sayısına mal girişleri de girer; Asil yönetim panelinin reddettiği mal girişi kendiliğinden gitmediği için
+  girmez, Genel bakış'ta "Dikkat"te ayrı yazar; Mal girişi › Son girişler'de "Reddedilenleri gördüm" denince kalkar.
 - Durum alanında (üst çubuk) "İnternet yok · N kayıt bekliyor", hepsi gidince yarım saat "Bekleyenler gönderildi";
   her şey yolundayken ve dış bağlantı kurulmamış kasada rozet yok. Yönetim › Genel bakış › Sistem sağlığı'nda
   "İnternet" satırı ve her sistemin son başarılı gönderimi (site menüsü, online siparişler, lafmaliyet, AsilPOS

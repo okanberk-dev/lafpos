@@ -30,6 +30,7 @@ import { writeMenuKipi } from '../lib/surum';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
 import { siteLinked, siteSigned } from './laffogato-link';
+import { anahtarTanimsiz } from './lafmaliyet';
 import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
 import { boyKapali } from './menu-ikiz';
 import { type BaglananUrun, baglandiMetni, barkodlaBaglanacaklar, type BozukAlan, cakismaDenetimi, cakismaIzi, type KodCakismasi, magazaFarki, magazaIziOf, magazaKodlariniDagit, magazaUyarisi, type PanelMagazaAlanlari, panelMagazaOku } from './panel-magaza';
@@ -1100,6 +1101,9 @@ function sonuclandi() {
   gunBekliyor = false;
 }
 
+/** Panel yanıt veremeyince menünün akıbeti */
+const MENU_BEKLER = 'kasa son menüyle sürüyor, panel açılınca menü yeniden alınacak';
+
 function durumHatasi(res: { status: number; json: unknown; headers?: Headers }, now: number, sube: string, hedef: string | null): PanelMenuSonucu {
   const body = nesne(res.json) ?? {};
   const s = res.status;
@@ -1118,7 +1122,13 @@ function durumHatasi(res: { status: number; json: unknown; headers?: Headers }, 
     const beklenen = typeof body.expected === 'string' && /^[\w-]{1,24}$/.test(body.expected) ? body.expected : null;
     return hata(now, `${PANEL_ADI} bu kasayı başka şubenin kasası olarak tanıyor (kasa: ${sube}${beklenen ? `, panel: ${beklenen}` : ''}); menü uygulanmadı. Bağlantı bilgileri’ndeki panel anahtarı bu şubenin olmalı`, s);
   }
-  if (s === 503) return hata(now, `${PANEL_ADI}nde bu şubenin kasa anahtarı tanımlı değil; menü alınamadı, kasa son menüyle sürüyor`, s);
+  if (s >= 500) {
+    // "Anahtar tanımlı değil" yalnız panel bu kasayı hiç kabul etmediyse söylenir; tanıdığı kasaya bu kodu kendi arızasında da
+    // verir (server/sync/lafmaliyet.ts `panelKasayiTanidi`)
+    if (anahtarTanimsiz(s, res.json)) return hata(now, `${PANEL_ADI}nde bu şubenin kasa anahtarı tanımlı değil; menü alınamadı, kasa son menüyle sürüyor`, s);
+    if (body.error === 'not_configured') return hata(now, `${PANEL_ADI} şu an yanıt veremiyor ya da bu kasanın anahtarı panelden kaldırıldı; ${MENU_BEKLER}`, s);
+    return hata(now, `${PANEL_ADI} şu an yanıt vermiyor (HTTP ${s}); ${MENU_BEKLER}`, s);
+  }
   if (s === 400) {
     // İstek biçimi kabul edilmedi: aynı işaret için yeniden denenmez
     sonuclandi();
@@ -1198,15 +1208,17 @@ function istek(d: Durum, sube: string, after: string | null, opts: PanelMenuSece
 
 type Yanit = Awaited<ReturnType<typeof signedFetch>>;
 /** Menü ucundan listenin tamamı (sayfalarıyla) ya da neden alınamadığı. Durum yazmaz */
-type Alinan = { tur: 'liste'; liste: PanelMenuListesi } | { tur: '304' } | { tur: 'durum'; res: Yanit } | { tur: 'ag' } | { tur: 'hata'; hata: string };
+type Alinan = { tur: 'liste'; liste: PanelMenuListesi } | { tur: '304' } | { tur: 'durum'; res: Yanit } | { tur: 'ag'; sure: boolean } | { tur: 'hata'; hata: string };
+/** Yanıt süresi doldu: internet var, panel yanıt vermiyor */
+const sureDoldu = (e: unknown) => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
 
 async function listeyiAl(d: Durum, sube: string, opts: PanelMenuSecenekleri, kosullu: boolean): Promise<Alinan> {
   let res: Yanit;
   try {
     res = await istek(d, sube, null, opts, kosullu);
-  } catch {
+  } catch (e) {
     // Hata nesnesi iletiye girmez (adres taşıyabilir)
-    return { tur: 'ag' };
+    return { tur: 'ag', sure: sureDoldu(e) };
   }
   if (res.status === 304) return { tur: '304' };
   if (res.status !== 200) return { tur: 'durum', res };
@@ -1218,8 +1230,8 @@ async function listeyiAl(d: Durum, sube: string, opts: PanelMenuSecenekleri, kos
     let r: Yanit;
     try {
       r = await istek(d, sube, liste.nextAfter, opts, kosullu);
-    } catch {
-      return { tur: 'ag' };
+    } catch (e) {
+      return { tur: 'ag', sure: sureDoldu(e) };
     }
     if (r.status !== 200) return { tur: 'durum', res: r };
     const s = panelMenuOku(r.json, sube);
@@ -1256,6 +1268,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   // Oran listesi uygulanan işaretinkinden farklıysa (KP-6a) ya da mağaza kasasında o liste mağaza alanlarıyla okunmadıysa
   // (KP-22a) koşulsuz: işaret aynı olsa da liste yeniden değerlendirilir
   const alinan = await listeyiAl(d, sube, opts, vergiUyar(d) && magazaUyar(d));
+  if (alinan.tur === 'ag' && alinan.sure) return hata(now, `${PANEL_ADI} şu an yanıt vermiyor; ${MENU_BEKLER}`);
   if (alinan.tur === 'ag') return hata(now, `${PANEL_ADI}ne ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak`);
   if (alinan.tur === 'hata') return hata(now, alinan.hata, 200);
   if (alinan.tur === 'durum') return durumHatasi(alinan.res, now, sube, hedef);
@@ -1738,6 +1751,7 @@ export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKi
 
 /** Menü ucunun alınamama nedeni, geçiş düğmelerinin iletisi için (durum yazmaz) */
 function alinamadi(a: Exclude<Alinan, { tur: 'liste' } | { tur: '304' }>, sube: string): HttpError {
+  if (a.tur === 'ag' && a.sure) return new HttpError(502, `${PANEL_ADI} şu an yanıt vermiyor; hiçbir şey değişmedi, birkaç dakika sonra yeniden deneyin`, 'panel_yanit');
   if (a.tur === 'ag') return new HttpError(502, `${PANEL_ADI}ne ulaşılamadı; rapor çıkarılamadı, hiçbir şey değişmedi`, 'panel_ulasilamadi');
   if (a.tur === 'hata') return new HttpError(502, `${a.hata}; hiçbir şey değişmedi`, 'panel_yanit');
   const s = a.res.status;
@@ -1745,6 +1759,7 @@ function alinamadi(a: Exclude<Alinan, { tur: 'liste' } | { tur: '304' }>, sube: 
   if (s === 429) return new HttpError(429, `${PANEL_ADI} çok sık soruldu; bir dakika sonra yeniden deneyin`, 'panel_hiz');
   if (s === 401) return new HttpError(502, `${PANEL_ADI} kasanın anahtarını kabul etmedi; Yönetim › Bağlantı bilgileri’ni denetleyin`, 'panel_anahtar');
   if (s === 409) return new HttpError(502, `${PANEL_ADI} bu kasayı başka şubenin kasası olarak tanıyor (kasa: ${sube})`, 'panel_sube');
+  if (s >= 500 && !anahtarTanimsiz(s, a.res.json)) return new HttpError(502, `${PANEL_ADI} şu an yanıt vermiyor (HTTP ${s}); hiçbir şey değişmedi, birkaç dakika sonra yeniden deneyin`, 'panel_yanit');
   return new HttpError(502, `${PANEL_ADI} menüyü veremedi (HTTP ${s}); hiçbir şey değişmedi`, 'panel_yanit');
 }
 

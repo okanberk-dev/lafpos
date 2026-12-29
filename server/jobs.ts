@@ -23,7 +23,7 @@ import { onPanelMenuDayClosed, onPanelMenuDayOpened, resetPanelMenu } from './sy
 import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
-import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
+import { afterDayClosed, bekleyenGunHaberi, flushOutbox } from './sync/lafmaliyet';
 import { stokBelgeKuyrugunuGonder, stokBelgeTetik, stokBelgeTuru, stokOzetiGunSonu } from './sync/stok-belgesi';
 import { stokKuyrugunuGonder } from './sync/stok-girisi';
 import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
@@ -498,6 +498,8 @@ export function startJobs() {
   };
   adresTiki();
   timers.push(setInterval(adresTiki, 60_000));
+  // Gün sonu uzun süredir panele gidemiyorsa patronun telefonuna (gündüz, kesinti başına en çok iki kez; istek yalnız haber varken)
+  timers.push(setInterval(() => void bekleyenGunHaberi().catch((e) => console.error('[bildirim] bekleyen gün sonu', e)), 60_000));
   // İnternet dönüşü: bekleyenler beklemeden bir kez gider; internet yokken dakikada bir TCP denemesi (HTTP yok)
   timers.push(...startCatchUp());
   // WAL'deki işlemler beş dakikada bir ana dosyaya yazılır: veritabanı dosyasını kopyalayan son satışları da alır

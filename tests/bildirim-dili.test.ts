@@ -3,7 +3,7 @@ import { type BildirimDeps, bildirimAdresi, broadcast, type Notice, setPushSende
 import { adresBildirimi } from '../server/lib/adres-takip';
 import { signedHeaders } from '../server/lib/signature';
 import { closingNoticeText } from '../server/sync/bildirim';
-import { pushRejectNotice } from '../server/sync/lafmaliyet';
+import { bekleyenGunMetni, pushRejectNotice } from '../server/sync/lafmaliyet';
 import type { Dil } from '../shared/dil';
 import { REDIS_ONEKI, VERCEL_ALANI } from '../shared/eski-adlar';
 import { bildirimMetni } from '../shared/sunucu-metni';
@@ -26,6 +26,7 @@ const BILDIRIMLER: { title: string; body: string; en: [string, string]; kafe?: s
   { title: 'Kasa fazla: KES 500', body: 'Gün sonu: beklenen KES 12,000, sayılan KES 12,500', en: ['Till over: KES 500', 'End of day: expected KES 12,000, counted KES 12,500'] },
   { title: 'Pavo gün sonu alınamadı', body: 'Cihaz yanıt vermedi. Yönetim › Yazarkasa POS\'tan yeniden deneyin', en: ['The Pavo end of day couldn’t be taken', 'The device didn’t reply. Try again from Admin › Fiscal POS'] },
   { title: 'Pavo gün sonu belirsiz', body: 'Cihaz 90 sn içinde yanıt vermedi. Yönetim › Yazarkasa POS\'tan yeniden deneyin', en: ['The Pavo end of day isn’t clear', 'The device didn’t reply within 90 s. Try again from Admin › Fiscal POS'] },
+  { title: 'Pavo %10 KDV’li satışı reddetti', body: 'Kod 224. Vergi kaydındaki faaliyet kodlarına bakın, sonra Pavo desteğini arayın; adımlar kasada Yönetim › Yazarkasa POS’ta', en: ['Pavo refused a sale with 10% VAT', 'Code 224. Check the activity codes in the tax registration, then call Pavo support; the steps are on the till, in Admin › Fiscal POS'] },
   { ...YAKLASIYOR, en: ['30 min to closing', 'Closing 21:00 · end of day not taken yet (Z 7)'] },
   { ...GECTI, en: ['Past closing time', 'Closing 21:00 · the day is still open (Z 7)'] },
   { title: 'İnternet 25 dakika yoktu', body: '14:05 ile 14:30 arası; satış sürdü, bekleyenler gönderiliyor', en: ['Internet was down for 25 minutes', 'From 14:05 to 14:30; sales carried on and what was waiting is being sent'] },
@@ -35,6 +36,8 @@ const BILDIRIMLER: { title: string; body: string; en: [string, string]; kafe?: s
   { ...pushRejectNotice(422, { error: 'bad', field: 'z.vat' }, GOVDE), en: ['The Asil admin panel refused the end of day (Z 3)', 'Mon, 2 Nov: the day’s data wasn’t accepted (HTTP 422, bad: z.vat). Update AsilPOS and the panel, then send it again with Till › Past days › Z › Send'] },
   { title: 'Gün sonu Asil yönetim paneline gitmedi (Z 3)', body: '2 Kas Pzt: gün kapandı ama gövde kurulamadı (fetch failed). Kasa › Geçmiş günler › Z › Gönder ile yeniden deneyin, sürerse destekle görüşün', en: ['The end of day didn’t reach the Asil admin panel (Z 3)', 'Mon, 2 Nov: the day was closed but its data couldn’t be put together (fetch failed). Try again with Till › Past days › Z › Send, and contact support if it continues'] },
   { ...adresBildirimi({ eski: '192.0.2.10', yeni: '192.0.2.77', at: 0 }), en: ['The till computer’s network address changed', 'Tablets and phones can’t reach the till at the old address (192.0.2.10). Scan the new QR code on the till screen; the new address is 192.0.2.77'] },
+  { ...bekleyenGunMetni('2026-11-02', 1, null), en: ['The end of day can’t reach the Asil admin panel', 'Mon, 2 Nov: the end of day is waiting on the till. Nothing is lost, the till keeps trying by itself. Open the panel on your phone: if it doesn’t open, contact support; if it does, send again with Till › Past days › Z › Send'] },
+  { ...bekleyenGunMetni('2026-11-02', 4, 3), en: ['The end of day hasn’t reached the Asil admin panel for 3 days', 'Mon, 2 Nov: 4 ends of day are waiting on the till since this day. Nothing is lost, the till keeps trying by itself. Open the panel on your phone: if it doesn’t open, contact support; if it does, send again with Till › Past days › Z › Send'] },
   { title: 'Kasa eski sürümde', body: '3 gündür eski sürümde (0.120.0; son sürüm 0.123.0). Gün kapalıyken kurulur; olmazsa Merkez’de “Şimdi güncelle”', en: ['Till is on an old version', 'On an old version for 3 days (0.120.0; latest version 0.123.0). It installs while the day is closed; if it doesn’t, use “Update now” in Merkez'] },
   { title: 'Kasa eski sürümde', body: '1 gündür eski sürümde (bilinmiyor; son sürüm 0.123.0). Merkez’de güncelleme gönderilmedi', en: ['Till is on an old version', 'On an old version for 1 day (version unknown; latest version 0.123.0). The update hasn’t been sent from Merkez'] },
   { title: 'Güncelleme sorunu', body: 'Yeni sürüm kurulamadı; eski sürüm çalışıyor', en: ['Update problem', 'The new version couldn’t be installed; the old version is running'] },

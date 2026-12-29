@@ -34,6 +34,15 @@ export interface FakePavo {
    * bozulmuş cihazın 73'ü), satış hakkında bir şey söylemez
    */
   saleResultReply: Record<string, unknown> | null;
+  /** `/GetSaleResult` yanıtsız kalır, öbür uçlar yanıt verir */
+  saleResultSilent: boolean;
+  /**
+   * Bu KDV oranlı kalemi olan her `/CompleteSale`'i kod 224 ile hemen reddeder (Marina, 29 Aralık 2026); null: hepsini alır.
+   * Sayı 224'ün `ErrorCode`'da sayı mı metin mi geldiği sahada görülmedi, ikisi de denenir
+   */
+  kdvRed: { oran: number; kod?: string | number } | null;
+  /** `/Ping` seri no'ya bakmaz (Pavo'nun belgesi `/Ping`'i `TransactionHandle` denetiminden muaf tutar) */
+  pingSerisiz: boolean;
   /** Bundan sonraki istekler yanıtsız kalır (bağlantı açık, cevap yok) */
   silent: boolean;
   /**
@@ -55,6 +64,8 @@ export interface FakePavo {
   eslesmeRed: boolean;
   /** `/PaymentMediators`'ın `Data`'sı (biçimi belgesiz; farklı biçimler denenir) */
   mediatorsData: unknown;
+  /** KDV gruplarını listeleyen uç: yalnız `yol` tanınır, `data` döner; null: N86'nın bilmediği uca verdiği gövdesiz 404 */
+  kdvGrubu: { yol: string; data: unknown } | null;
   /** `ok` gün sonunun yanıtı bu kadar gecikir (bankalara bağlanan cihaz) */
   eodDelayMs: number;
   /** Kapanmış batch'ler (son gün sonu en sonda) */
@@ -84,6 +95,9 @@ const deviceTime = (ms: number) => {
 
 const ok = (extra: Record<string, unknown> = {}) => ({ HasError: false, HasAbondon: false, ErrorCode: null, Message: 'İşlem başarılı', ...extra });
 const err = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ HasError: true, HasAbondon: false, ErrorCode: code, Message: message, ...extra });
+
+/** Cihazın kod 224 cümlesi (Marina'nın ekranında göründüğü gibi) */
+export const naceRet = (oran: number) => `NACE faaliyet kodunuza göre %${oran}.0 KDV ile satış yapamazsınız.`;
 
 export async function startFakePavo(opts: { serial?: string; tls?: { key: string; cert: string }; host?: string; port?: number } = {}): Promise<FakePavo> {
   const serial = opts.serial ?? 'PAV860000001';
@@ -151,6 +165,9 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     requests: [],
     nextSaleReply: null,
     saleResultReply: null,
+    saleResultSilent: false,
+    kdvRed: null,
+    pingSerisiz: false,
     silent: false,
     eodMode: 'ok',
     eodDelayMs: 0,
@@ -158,6 +175,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     pingHttpStatus: null,
     pingMesgulken: false,
     eslesmeRed: false,
+    kdvGrubu: null,
     mediatorsData: [{ Mediator: 1, Name: 'Nakit' }, { Mediator: 2, Name: 'Kredi Kartı' }],
     batches: [],
     addCardTransaction(amount) {
@@ -223,6 +241,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
       res.writeHead(device.pingHttpStatus);
       return res.end();
     }
+    if (path === '/Ping' && device.pingSerisiz) return send(res, ok({ Message: 'Pong' }));
     const h = (body.TransactionHandle ?? {}) as { SerialNumber?: string; Fingerprint?: string; TransactionSequence?: number; TransactionDate?: string };
     if (h.SerialNumber !== serial) return send(res, err('2001', 'Seri numarası eşleşmiyor'));
     const at = Date.parse(h.TransactionDate ?? '');
@@ -238,6 +257,11 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
     if (typeof h.TransactionSequence !== 'number' || h.TransactionSequence <= lastSeq) return send(res, err('2004', 'İşlem sıra numarası geçersiz'));
     lastSeq = h.TransactionSequence;
 
+    if (/TaxGroup/.test(path)) {
+      if (device.kdvGrubu?.yol === path) return send(res, ok({ Data: device.kdvGrubu.data }));
+      res.writeHead(404);
+      return void res.end();
+    }
     if (path === '/PaymentMediators') return send(res, ok({ Data: device.mediatorsData }));
     if (path === '/CompleteSale') {
       const sale = body.Sale as Record<string, unknown>;
@@ -249,6 +273,11 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
         if (reply.HasError) device.sales.get(orderNo)!.state = 'failed';
         return send(res, reply);
       }
+      const red = device.kdvRed;
+      if (red && (sale.AddedSaleItems as { TaxGroupCode: string }[]).some((i) => i.TaxGroupCode === `KDV${red.oran}`)) {
+        device.sales.get(orderNo)!.state = 'failed';
+        return send(res, { HasError: true, HasAbondon: false, ErrorCode: red.kod ?? 224, Message: naceRet(red.oran), Data: null });
+      }
       busy = true;
       waiting.set(orderNo, (reply) => {
         waiting.delete(orderNo);
@@ -258,6 +287,7 @@ export async function startFakePavo(opts: { serial?: string; tls?: { key: string
       return;
     }
     if (path === '/GetSaleResult') {
+      if (device.saleResultSilent) return;
       if (device.saleResultReply) return send(res, device.saleResultReply);
       const orderNo = String((body.Sale as { OrderNo?: string } | undefined)?.OrderNo ?? '');
       const sale = device.sales.get(orderNo);

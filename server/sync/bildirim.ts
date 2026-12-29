@@ -24,7 +24,7 @@ import { remoteShop } from './merkez';
  * bilgisayarının ağ adresi değişti (`ag`, lib/adres-takip.ts; ayrı anahtarı yok), gün
  * sonunda kasa farkı (eşik üstü), uzun internet kesintisi (dönünce, süresiyle), Pavo gün sonu alınamadı, kapanış
  * saatine 30 dakika kala gün hâlâ açık (`closingNoticeTick`), gün sonu lafmaliyet'e gitmedi (`lafmaliyet`: gövde
- * kurulamadı ya da kalıcı ret; ayrı anahtarı yok, sync/lafmaliyet.ts). Güncelleme sorununu Merkez nabızdan kendisi görür. Ayar
+ * kurulamadı, kalıcı ret ya da uzun süredir bekliyor; ayrı anahtarı yok, sync/lafmaliyet.ts). Güncelleme sorununu Merkez nabızdan kendisi görür. Ayar
  * Yönetim › Ağ ve uzaktan erişim › Telefon bildirimleri; AsilPOS Uzaktan kurulu değilse hiçbir şey gitmez. İnternet
  * yokken olay kuyrukta bekler (en çok 20, bir günden eskisi düşer; kasa farkı ve gün sonu gitmedi öncelikli, 7 gün)
  * ve internet dönünce gider (kapanış bildirimi
@@ -157,6 +157,15 @@ export async function notify(n: Omit<Notice, 'at'> & { at?: number }): Promise<v
   const { kept, dropped } = trimQueue([...loadQueue(), notice]);
   setSyncState(QUEUE, kept);
   noteDropped(dropped, 'kuyruk doldu');
+}
+
+/**
+ * Kuyruğa girmeyen bildirim (kapanış hatırlatması gibi): gidemezse false döner, çağıran sonra o anki durumla yeniden
+ * dener. Kuyruk gece boşalabildiği ve bekleyen haber bayatladığı için saati ve durumu önemli olan haber böyle gider
+ */
+export async function anlikBildirim(n: Omit<Notice, 'at' | 'id'>): Promise<boolean> {
+  if (!notifyReady()) return false;
+  return (await send({ ...n, id: randomUUID(), at: Date.now() })) !== 'bekle';
 }
 
 let flushing: Promise<number> | null = null;

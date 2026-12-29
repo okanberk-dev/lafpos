@@ -155,7 +155,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['ag.bildirim.kapanis', 'Kapanış saati yaklaşınca'],
   ['ag.bildirim.kapanisIpucu', 'kapanışa 30 dakika kala gün hâlâ açıksa (kapanış {saat}); gün başına bir kez'],
   ['ag.bildirim.kapanisYok', 'Ayarlar ve yedek › Gün sonu ve Z\'de kapanış saati girilince çalışır'],
-  ['ag.bildirim.panel', 'Gün sonu Asil yönetim paneline gitmezse (gövde kurulamadı ya da reddedildi) her zaman bildirilir'],
+  ['ag.bildirim.panel', 'Gün sonu Asil yönetim paneline gitmezse (gövde kurulamadı, reddedildi ya da 12 saattir gidemiyor) her zaman bildirilir'],
   ['ag.bildirim.dene', 'Deneme bildirimi gönder'],
   ['ag.bildirim.bekliyor', '{sayi} bildirim internet bekliyor'],
   ['ag.bildirim.denemeGitti', 'Deneme bildirimi gönderildi'],

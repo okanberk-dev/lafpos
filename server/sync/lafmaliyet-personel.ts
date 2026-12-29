@@ -5,7 +5,7 @@ import { env } from '../env';
 import { HttpError } from '../lib/http';
 import { signedFetch } from '../lib/signature';
 import { subeGerekli } from '../lib/sube';
-import { lafmaliyetConfigured, lazyErrorText, networkErrorText } from './lafmaliyet';
+import { lafmaliyetConfigured, lazyErrorText, networkErrorText, PANEL_DENEYIN } from './lafmaliyet';
 
 /**
  * Personel bağlantısı (lafmaliyet → AsilPOS; docs/03-ENTEGRASYON.md §4.8). AsilPOS kullanıcısı lafmaliyet'in personel
@@ -72,7 +72,7 @@ async function fetchStaff(sube: string): Promise<LadminStaffList> {
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   } catch (e) {
-    throw unavailable(`Asil panelinin personel listesi alınamadı: ${networkErrorText(e)}`);
+    throw unavailable(`Asil panelinin personel listesi alınamadı: ${networkErrorText(e, PANEL_DENEYIN)}`);
   }
   if (res.status === 409 && (res.json as { error?: unknown } | null)?.error === 'wrong_branch') {
     const expected = String((res.json as { expected?: unknown }).expected ?? '?');

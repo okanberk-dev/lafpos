@@ -389,7 +389,12 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    Cihazı ağda bul, Adres ve seri no, Eşleştirme, Bağlantı ve ödeme araçları, sonra **Fiş yazıcısı** (§9.2 adım 6; 28
    Kasım 2026). Yazıcı adımı yazarkasa adımları yarım kalsa da değerlendirilir ve kurulumun sonucunu değiştirmez.
 4. İlk satışı küçük tutarla deneyin: cihaz gerçek e-Arşiv belgesi keser. "Cihazın son yanıtları" (yönetim
-   sayfasının altında) yanıtın alanlarını gösterir; tanınmayan biçim orada görünür.
+   sayfasının altında) yanıtın alanlarını gösterir; tanınmayan biçim orada görünür. **Hatalı yanıt tam durur** (0.137.0):
+   `Errors`, `Data` ve belgesiz alanlar girintili JSON olarak görünür ve "Yanıtı kopyala" ile kopyalanır. Cihazın istediği
+   alanın adı `Message`'da değil orada olabilir. Alan adları hep kalır; kişi, kart, cihaz ve anahtar alanlarının değeri
+   gizlenir, öbür değerler hata kaydının maskesinden geçer (`server/okc/cihaz-yaniti.ts`). Reddedilen son beş satışın yanıtı
+   kalıcıdır (`sync_state` `pavo.retler`, seri no'ya bağlı): sonraki sorgular ve kasanın yeniden başlaması silmez.
+   Test: `tests/pavo-yanit.test.ts`.
 5. **Gün sonu (banka)** kartı: "Gün kapanınca cihazda gün sonu al" varsayılan açık; AsilPOS gün sonundan hemen sonra
    cihaz bankalardaki kart işlemlerini kapatır (§8.5). Cihazın kendi menüsünden gün sonu alınıyorsa kapatın. İlk
    kurulumda "Cihazda gün sonu al" ile bir kez elle deneyin.
@@ -503,6 +508,15 @@ entegratörün açık kodu); banka gün sonu (`/PerformEOD`, `/PrintEODCopy`) ve
    cihaza gönderilmesi.
 5. Masada ödeme (cihazın açık hesap listesi) desteği.
 6. Banka gün sonunun VUK 507 cihazında (N86) da aynı uçla alındığı; boş batch'te gün sonunun yanıtı.
+7. Cihaza tanımlı KDV gruplarını (kod, oran, bağlı faaliyet kodu) okuyan uç ve biçimi. Belgede görülmedi. Yönetim ›
+   Yazarkasa POS › **KDV gruplarını cihazdan oku** (0.138.0) üç adı sırayla sorar (`/TaxGroups`, `/GetTaxGroups`,
+   `/TaxGroupList`; `KDV_GRUBU_UCLARI`, server/okc/pavo.ts). Adlar kalemin `TaxGroupCode` alanından **türetildi, kaynağı
+   yok**. İstek yalnız yönetici düğmeye basınca, gövdesiz (yalnız zarf) gider; N86 bilmediği uca gövdesiz HTTP 404 döner.
+   Yanıt olduğu gibi gösterilir, satışın grubu (`KDV{oran}`) buna göre kendiliğinden değişmez. Ucun gerçek adı öğrenilince
+   liste onunla değişir. Test: `tests/pavo-kdv-grup.test.ts`.
+8. **Kod 224** (§8.7): cihazda tanımlı faaliyet kodları ve her birinin KDV oranları; denetim harici satışta ve cihazın kendi
+   ekranında aynı mı, yalnız ana faaliyet koduna mı bakıyor. Satış isteğinde faaliyet kodu (NACE) alanı olduğunu gösteren bir
+   kaynak yok; varsa adı, yeri ve biçimi.
 
 ### 8.5 Gün sonu (banka)
 
@@ -618,6 +632,65 @@ de değişir (`okcPavoMediatorMethods`: araç no → ödeme türü).
   (Multinet...) yazılır; eşlenmemiş araç bugünkü gibi tahminle işlenmez (§8.3).
 - "Pavo'yu kur" (tek düğme) ve "Bağlantıyı dene" listeyi okur, saklar (`pavo.mediators`) ve boş eşlemeyi kendiliğinden
   doldurur.
+
+### 8.7 Kod 224: Pavo bir KDV oranını reddediyor (29 Aralık 2026)
+
+**Olay (Marina).** Cihaz, AsilPOS'tan gelen %10'lu satışı "NACE faaliyet kodunuza göre %10.0 KDV ile satış yapamazsınız."
+(kod 224) ile reddediyor; %20'li satış geçiyor. Bir gün önce gün sonuna kadar %10 aynı kasadan geçti.
+
+**Aynı gün saat 13.44'te %10'luk satış yeniden geçti;** kasa 0.136.0'daydı. Neyin değiştiği bilinmiyor.
+
+**Bilinen**
+- Kasanın isteği değişmedi: 0.80.0'dan 0.136.0'a 52 sürümün cihaza gönderdiği her şey (eşleştirme, `/Ping`, ödeme araçları,
+  satış, sonuç sorgusu, gün sonu) sahte cihazda birebir aynı. Cümle kodda geçmez, cihazdan gelir.
+- **Denetim Pavo'nundur.** Aynı kalıptaki cümleyi başka bir kasa programının kullanıcıları da alıyor: DİA'nın satış ekranından %0
+  KDV'li satışta "NACE faaliyet kodunuza göre (351+ istisna olmayan diğer) istisnalı satış yapamazsınız". DİA'nın yanıtı: önce
+  işletmenin o oranla satış hakkı var mı bakılır; varsa faaliyet koduna göre tanımlama için Pavo ile iletişime geçilir
+  ([DİA, Pavo bölümü, 19. soru](https://www.diaakademi.com/bilgi-bankasi/okc-yazar-kasa-pos-sss/)). Satış isteğimizde eksik alan
+  olduğunu gösteren bir kaynak yok.
+- Eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor; yeniden eşleştirince AsilPOS'un %10'u yine 224. Denetimin iki
+  yolda neden ayrıldığını Pavo söyleyecek.
+- Adres araması (0.134.0) nedeni değil: kasa başka bir Pavo'ya geçse o cihaz her satışı seri no hatasıyla reddederdi
+  (`tests/pavo-takip.test.ts`).
+
+**Bilinmeyen:** cihazda hangi faaliyet kodlarının tanımlı olduğu, harici satışta yalnız ana koda mı bakıldığı, denetimin neden o
+gün başladığı ve %10'un neden yeniden geçtiği.
+
+**Alanlar için bulunan kaynaklar.** Pavo'nun belgesi kapalı. Aynı mevzuata (VUK 507) göre çalışan iyzico'nun herkese açık belgesi
+aynı alan kümesini kullanır; iki sistemin aynı tabandan geldiği **çıkarımdır**, belgede yazmaz.
+
+| Bizim alanımız | iyzico'daki karşılığı ve anlamı |
+|---|---|
+| `MainDocumentType: 1` | `saleDocumentType`: "Belge tipi. E-Fatura için 1"; başka değer yazmaz |
+| `IsGeneric: false` | `generic`: "Genel ürün bilgisi", örneği false |
+| `UnitCode: C62` | `unitCode`: zorunlu; C62 adet, KGM kilogram |
+| `TaxGroupCode: KDV10` | `taxGroupCode`: "KDV grubu kodu", zorunlu; örnekleri KDV10 ve KDV20 |
+| `RefererApp`, `RefererAppVersion` | `saleAppName`, `saleAppVersion`: satış uygulamasının adı ve sürümü |
+| `PaymentInformations` | `paymentType`: CARD ya da CASH |
+
+Kaynaklar: [satış ve sorgulama](https://docs.iyzico.com/urunler/fiziki-pos-1/terminal-api-entegrasyonu/app-to-app/vuk-507/satis-ve-islem-sorgulama.md),
+[ödeme servisleri](https://docs.iyzico.com/urunler/fiziki-pos-1/terminal-api-entegrasyonu/cloud-to-app/vuk-507-servisleri/odeme-ve-islem-servisleri.md),
+[hata kodları](https://docs.iyzico.com/urunler/fiziki-pos-1/terminal-api-entegrasyonu/hata-kodlari.md). **Hiçbirinde satış
+isteğinde faaliyet kodu alanı yok, 224 de yok.** Pavo'nun sayfası yalnız iki harici satış yolu olduğunu söyler
+([harici satış](https://www.pavo.com.tr/en/harici-satis-entegrasyonu)). Başka kasa programları KDV oranını cihazdan okunan KDV
+kimliğiyle eşler ([Bilnex](https://bilgibankasi.bilnex.com.tr/bilgi-bankasi/pavopay-uygulamasi-entegrasyonu-pavo-n86-pavo-un20-pavo-n96-pavo-n6-pavo-ct20/)).
+
+**Kasada**
+- Kasiyer "Pavo bu satışı reddetti; yöneticiye haber verin" görür, altında cihazın sözü. "Fiş kesilmedi, para çekilmedi" yalnız
+  cihaz sorulup belge olmadığı görülünce yazılır (`reddinSonucu`). Belge çıkarsa sepet bekler.
+- Yönetim › Yazarkasa POS kartı ve Genel bakış satırı: ilk ret, son başarılı satış, geçen oranlar, ürün sayısı, adımlar ve
+  Pavo'ya gönderilecek metin (`pavoyaOkunacak`, shared/pavo-kdv-ret.ts). Kayıt tutulmaz, sepetlerden çıkarılır
+  (server/okc/kdv-ret.ts); o oranla ilk satış geçince kalkar. Patrona günde en çok bir bildirim.
+- Sahibin iki adımı: işyerinin vergi dairesindeki faaliyet kodlarında yeme-içme var mı bakar, yoksa mali müşaviriyle ekletir;
+  sonra Pavo desteğine cihazın seri numarasıyla 224'ü ve cihazda tanımlı faaliyet kodlarını sorar (hazır metin ve tam yanıtla).
+  Yeniden eşleştirmek Marina'da çözmedi, adım değildir. Geçici yol: bağlantıyı Kapalı yapıp fişi cihazda elle %10 ile kesmek.
+- Ret sürerken ürünün oranını değiştirmek engellenmez, uyarılır. Ret bitince oranı geri alınmamış ürünler listelenir.
+
+**Yapılmaz:** satış isteği bu ret için değiştirilmez: %10'lu kalem %20 ile gönderilmez, KDV grubu değiştirilmez, belgede
+görülmeyen alan gönderilmez. GİB'in 555 kodu (KDV oran kontrolüne tabi olmayan satışlar) yansıtma ve demirbaş gibi işler
+içindir, bu denetimi aşmak için kullanılmaz. İşyerinin adı, vergi no'su, faaliyet kodu ve cihazın seri no'su depoya yazılmaz.
+**Pavo bir alan isterse yeri:** `PavoSale` / `PavoSaleItem` (server/okc/pavo.ts) ve `pavoSale` (server/okc/providers/pavo.ts).
+Test: `tests/pavo-kdv-ret.test.ts`.
 
 ## 9. Token kablolu (TokenX Connect Wire, Kasım 2026)
 
