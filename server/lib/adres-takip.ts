@@ -12,15 +12,18 @@ import { isLoopback } from './surum';
  * tabletler eski adrese sormayı sürdürür, kapanıp açılan sayfa hiç yüklenmez; tabletlerin yapabileceği bir şey yoktur,
  * değişikliği yalnız kasa bilir.
  *
- * - **Tabletlerin bildiği adres:** ağdaki bir cihazın kasaya gerçekten bağlandığı adres (`adresKullanildi`, her istekte
+ * - **Tabletlerin bildiği adresler:** ağdaki cihazların kasaya gerçekten bağlandığı adresler (`adresKullanildi`, her istekte
  *   bağlantının kasa tarafındaki ucu). Kart sırasından tahmin edilmez: yazıcıya giden sabit adresli ikinci kart ya da VPN
- *   ilk sırada olabilir. Hiç cihaz bağlanmayan kasada değişiklik de söylenmez.
+ *   ilk sırada olabilir. Hiç cihaz bağlanmayan kasada değişiklik de söylenmez. Kasanın iki kartı da kullanılıyorsa ikisi de
+ *   izlenir; tabletlerin bir haftadır bıraktığı adres sayılmaz.
  * - **Ne zaman bakar:** kasa açılınca ve dakikada bir; yalnız işletim sisteminin kart listesini okur, ağa istek atmaz.
- * - **Değişiklik:** bilinen adres artık hiçbir gerçek kartta yoksa ve yerine aynı yeni adres art arda görüldüyse: aynı
- *   kartta ya da aynı ağda iki tur, başka kartın başka ağındaysa on tur (modem yeniden açılırken yazıcının kartı tek
- *   başına kalır). Kopan kablo (adres yok) ve takılan ikinci kart (eski adres duruyor) değişiklik değildir.
+ * - **Değişiklik:** kullanılan bir adres artık hiçbir gerçek kartta yoksa ve yerine aynı yeni adres art arda görüldüyse:
+ *   aynı kartta, aynı ağda ya da tabletlerin zaten kullandığı öbür adreste iki tur, yeni takılan başka kartta on tur. Eski
+ *   adres dururken yanında olan ama hiçbir tabletin bağlanmadığı kart (yazıcının ağı) yeni adres diye gösterilmez: modem
+ *   kapalıyken tek başına kalır, karekodu tablette açılmaz. Kopan kablo (adres yok) ve takılan ikinci kart (eski adres
+ *   duruyor) değişiklik değildir.
  * - **Sonuç:** denetim kaydı, kasa ekranında yeni karekodlu şerit (src/components/AgAdresiSeridi.tsx) ve patronun
- *   telefonuna bir bildirim (`adresTiki`). Cihazlar geçmeden eski adres geri gelirse şerit kendiliğinden kalkar.
+ *   telefonuna bir bildirim (`adresTiki`). Kaybolan adres geri gelirse şerit kendiliğinden kalkar.
  * - Adres kendiliğinden sabitlenmez: Windows'a elle IP yazmak başka cihazla çakışabilir ya da modem değişince kasayı
  *   internetten koparır. Kalıcısı modemde yapılan sabitlemedir (şerit de bunu söyler).
  */
@@ -29,11 +32,20 @@ const ANAHTAR = 'ag.adres';
 const UYARI_MS = 7 * 86_400_000;
 const AYNI_AGDA_TUR = 2;
 const BASKA_AGDA_TUR = 10;
+const EN_COK = 4;
+/** Kullanım anı her istekte yazılmaz */
+const YAZMA_ARASI_MS = 3_600_000;
 
+interface Kullanilan {
+  adres: string;
+  kart: string;
+  at: number;
+}
 interface Kayit {
-  /** Tabletlerin bildiği adres ve kartı */
-  bilinen: string;
-  kart?: string;
+  /** Tabletlerin bağlandığı adresler, son kullanılan sonda */
+  kullanilan: Kullanilan[];
+  /** Onlar dururken yanlarında olan, hiçbir tabletin bağlanmadığı adresler */
+  yan?: string[];
   degisim?: AgAdresiDegisimi | null;
   /** Telefona haberi giden değişikliğin anı ve haberin gittiği an */
   haberi?: number;
@@ -62,55 +74,69 @@ const tabletAglari = (kartlar = networkInterfaces()) => {
 };
 
 /**
- * Ağdaki bir cihaz kasaya bağlandı: `yerel` bağlantının kasa tarafındaki adresi (server/app.ts, her istek). Bilinen adres
- * yokken saklanır; değişiklik söylendikten sonra yeni adrese geçen ilk cihazla o adres bilinen olur (sonra ilk adrese
- * dönülürse o da değişikliktir). Söylenmemiş değişikliği örtmez: bilgisayar adıyla bağlanan cihaz yeni adresi kendisi bulur
+ * Ağdaki bir cihaz kasaya bağlandı: `yerel` bağlantının kasa tarafındaki adresi (server/app.ts, her istek). Yalnız bu
+ * bilgisayarın gerçek kartındaki adres saklanır. Söylenmemiş değişikliği örtmez: bilgisayar adıyla bağlanan cihaz yeni adresi
+ * kendisi bulur, öbürlerinin adresi listede kalır
  */
-export function adresKullanildi(yerel: string | undefined, uzak: string | undefined, kartlar?: ReturnType<typeof networkInterfaces>) {
+export function adresKullanildi(yerel: string | undefined, uzak: string | undefined, kartlar?: ReturnType<typeof networkInterfaces>, now = Date.now()) {
   if (!yerel || !uzak || isLoopback(uzak)) return;
   const adres = v4(yerel);
   if (bakilan.has(adres) || v4(uzak) === adres || isTailscaleV4(adres)) return;
   bakilan.add(adres);
-  const aglar = tabletAglari(kartlar);
-  const ag = bul(aglar, adres);
-  const kayit = oku();
-  if (!ag || kayit?.bilinen === adres) return;
-  if (!kayit) return setSyncState(ANAHTAR, { bilinen: adres, kart: ag.name } satisfies Kayit);
-  if (!kayit.degisim || bul(aglar, kayit.bilinen)) return;
-  setSyncState(ANAHTAR, { ...kayit, bilinen: adres, kart: ag.name, degisim: { ...kayit.degisim, yeni: adres } } satisfies Kayit);
+  const ag = bul(tabletAglari(kartlar), adres);
+  if (!ag) return;
+  const kayit = oku() ?? { kullanilan: [] };
+  const once = kayit.kullanilan.find((k) => k.adres === adres);
+  if (once && now - once.at < YAZMA_ARASI_MS) return;
+  const kullanilan = [...kayit.kullanilan.filter((k) => k !== once), { adres, kart: ag.name, at: now }].slice(-EN_COK);
+  setSyncState(ANAHTAR, { ...kayit, kullanilan } satisfies Kayit);
 }
 
-export const tabletlerinAdresi = (): string | null => oku()?.bilinen ?? null;
+/** Tabletlerin son bağlandığı adres */
+export const tabletlerinAdresi = (): string | null => oku()?.kullanilan.at(-1)?.adres ?? null;
 
 /** Bir tur. Değişiklik bu turda kesinleştiyse onu verir (bir kez) */
 export function adresTuru(kartlar = networkInterfaces(), now = Date.now()): AgAdresiDegisimi | null {
   bakilan.clear();
   const aglar = tabletAglari(kartlar);
   const kayit = oku();
-  if (!aglar.length || !kayit) {
+  const sonuncu = kayit?.kullanilan.at(-1);
+  if (!aglar.length || !kayit || !sonuncu) {
     aday = null;
     return null;
   }
-  const { degisim, bilinen, kart } = kayit;
-  if (bul(aglar, bilinen)) {
+  const { degisim, kullanilan } = kayit;
+  const kayip = kullanilan.filter((k) => !bul(aglar, k.adres) && sonuncu.at - k.at <= UYARI_MS);
+  const son = kayip.at(-1);
+  if (!son) {
     aday = null;
-    // Cihazlar geçmeden eski adres geri geldi
-    if (degisim?.eski === bilinen) kaydet({ ...kayit, degisim: null }, `Kasa bilgisayarı eski ağ adresine döndü (${bilinen}): tabletler yeniden bağlanır`, 'info');
+    const yan = aglar.map((a) => a.address).filter((x) => !kullanilan.some((k) => k.adres === x));
+    if (degisim) kaydet({ ...kayit, yan, degisim: null }, `Kasa bilgisayarı eski ağ adresine döndü (${degisim.eski}): tabletler yeniden bağlanır`, 'info');
+    else if (yan.join() !== (kayit.yan ?? []).join()) setSyncState(ANAHTAR, { ...kayit, yan } satisfies Kayit);
     return null;
   }
-  // Bu değişiklik söylendi (uyarının süresi dolmuş olsa da yeniden söylenmez)
-  if (degisim?.eski === bilinen && bul(aglar, degisim.yeni)) {
+  // Söylenen değişikliğin süresi doldu, kimse "tamam"a basmadı: tabletler çoktan geçti, kaybolan adres unutulur
+  if (degisim && now - degisim.at > UYARI_MS) {
+    aday = null;
+    const kalan = kullanilan.filter((k) => bul(aglar, k.adres));
+    const yeni = bul(aglar, degisim.yeni);
+    setSyncState(ANAHTAR, { ...kayit, degisim: null, kullanilan: kalan.length || !yeni ? kalan : [{ adres: yeni.address, kart: yeni.name, at: now }] } satisfies Kayit);
+    return null;
+  }
+  const kullanilanAg = bul(aglar, kullanilan.findLast((k) => bul(aglar, k.adres))?.adres);
+  const yakin = aglar.find((a) => a.name === son.kart) ?? aglar.find((a) => agi(a.address) === agi(son.adres)) ?? kullanilanAg;
+  const yeni = (yakin ?? aglar.find((a) => !kayit.yan?.includes(a.address)))?.address;
+  // Yeni adres yok ya da zaten söylendi
+  if (!yeni || degisim?.yeni === yeni) {
     aday = null;
     return null;
   }
-  const yakin = aglar.find((a) => a.name === kart) ?? aglar.find((a) => agi(a.address) === agi(bilinen));
-  const yeni = (yakin ?? aglar[0]!).address;
   aday = { adres: yeni, tur: aday?.adres === yeni ? aday.tur + 1 : 1 };
   if (aday.tur < (yakin ? AYNI_AGDA_TUR : BASKA_AGDA_TUR)) return null;
   aday = null;
-  const son: AgAdresiDegisimi = { eski: bilinen, yeni, at: now };
-  kaydet({ ...kayit, degisim: son }, `Kasa bilgisayarının ağ adresi değişti: ${bilinen} → ${yeni}. Tabletler yeni karekod okutulana kadar bağlanamaz`, 'uyari');
-  return son;
+  const d: AgAdresiDegisimi = { eski: son.adres, yeni, at: now };
+  kaydet({ ...kayit, degisim: d }, `Kasa bilgisayarının ağ adresi değişti: ${d.eski} → ${yeni}. Tabletler yeni karekod okutulana kadar bağlanamaz`, 'uyari');
+  return d;
 }
 
 function kaydet(kayit: Kayit, message: string, severity: 'info' | 'uyari', userId: string | null = null) {
@@ -129,18 +155,24 @@ export function adresDegisimi(now = Date.now()): AgAdresiDegisimi | null {
   return d && now - d.at <= UYARI_MS ? d : null;
 }
 
-/** Tablete yazılacak ya da karekodu okutulacak adres: söylenen yeni adres, yoksa tabletlerin bildiği, o da yoksa ilk kart */
+/** Tablete yazılacak ya da karekodu okutulacak adres: söylenen yeni adres, yoksa tabletlerin son bağlandığı, o da yoksa ilk kart */
 export function tabletUrl(kartlar = networkInterfaces(), now = Date.now()): string | null {
   const aglar = tabletAglari(kartlar);
-  return (bul(aglar, adresDegisimi(now)?.yeni) ?? bul(aglar, oku()?.bilinen) ?? aglar[0])?.url ?? null;
+  const kullanilan = oku()?.kullanilan.findLast((k) => bul(aglar, k.adres));
+  return (bul(aglar, adresDegisimi(now)?.yeni) ?? bul(aglar, kullanilan?.adres) ?? aglar[0])?.url ?? null;
 }
 
-/** "Tabletleri bağladım": yalnız o ekranda görünen adresin uyarısını kapatır (arada yeniden değiştiyse yenisi kalır) */
+/**
+ * "Tabletleri bağladım": yalnız o ekranda görünen adresin uyarısını kapatır (arada yeniden değiştiyse yenisi kalır). Kaybolan
+ * adresler unutulur, tabletler artık yeni adrestedir
+ */
 export function adresGoruldu(yeni: string, userId: string) {
   const kayit = oku();
   if (!kayit?.degisim || kayit.degisim.yeni !== yeni) return;
-  const kart = bul(tabletAglari(), yeni)?.name ?? kayit.kart;
-  kaydet({ ...kayit, bilinen: yeni, kart, degisim: null }, `Kasa bilgisayarının yeni ağ adresi (${yeni}) görüldü: tabletler bağlandı`, 'info', userId);
+  const aglar = tabletAglari();
+  const kart = bul(aglar, yeni)?.name ?? kayit.kullanilan.at(-1)?.kart ?? '';
+  const kullanilan = [...kayit.kullanilan.filter((k) => k.adres !== yeni && bul(aglar, k.adres)), { adres: yeni, kart, at: Date.now() }];
+  kaydet({ ...kayit, kullanilan, degisim: null }, `Kasa bilgisayarının yeni ağ adresi (${yeni}) görüldü: tabletler bağlandı`, 'info', userId);
 }
 
 /** Patronun telefonuna giden haber (api/_bildirim.ts metni alıcının dilinde yazar) */

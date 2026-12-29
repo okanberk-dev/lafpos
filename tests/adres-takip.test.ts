@@ -41,7 +41,7 @@ const yerles = (kartlar: Kartlar, kez = 2) => {
 /** Tablet bu adresle bağlanır (kasanın gördüğü: bağlantının kasa tarafındaki adresi) */
 const baglan = (adres: string, kartlar: Kartlar = wifi(adres)) => {
   takip.adresTuru(kartlar, an);
-  takip.adresKullanildi(adres, TABLET, kartlar);
+  takip.adresKullanildi(adres, TABLET, kartlar, an);
 };
 const kayitlar = async () => (await h.ok<{ action: string; severity: string; message: string }[]>('patron', 'GET', '/admin/audit?limit=200')).filter((a) => a.action === 'ag.adres');
 const durum = (who = 'garson') => h.ok<AgAdresiDTO>(who, 'GET', '/ag/adres');
@@ -128,9 +128,56 @@ describe('kasa bilgisayarının adresi', () => {
     expect(yerles({ ...yazici, ...wifi(A) })).toBeNull();
     expect(yerles({ ...yazici, ...wifi(B) })).toMatchObject({ eski: A, yeni: B });
     expect(takip.tabletUrl({ ...yazici, ...wifi(B) }, an)).toContain(`//${B}:`);
-    // Uzun sürerse söylenir: tabletler gerçekten bağlanamıyor
-    takip.adresKullanildi(B, TABLET, { ...yazici, ...wifi(B) });
-    expect(yerles(yazici, 12)).toMatchObject({ eski: B, yeni: '192.168.123.1' });
+    // Modem uzun süre kapalı: yazıcının ağı tabletlerin ağı değildir, karekodu tablette açılmazdı
+    baglan(B, { ...yazici, ...wifi(B) });
+    expect(yerles(yazici, 30)).toBeNull();
+    expect(yerles({ ...yazici, ...wifi(C) })).toMatchObject({ eski: B, yeni: C });
+    expect(takip.tabletUrl({ ...yazici, ...wifi(C) }, an)).toContain(`//${C}:`);
+  });
+
+  it('kasa yeni takılan başka karta geçtiyse on turda söylenir; sonra asıl kart dönerse doğrusu söylenir', () => {
+    baglan(A);
+    expect(yerles({ Ethernet: [nic(C)] }, 9)).toBeNull();
+    expect(yerles({ Ethernet: [nic(C)] }, 1)).toMatchObject({ eski: A, yeni: C });
+    expect(yerles({ Ethernet: [nic(C)], ...wifi(B) })).toMatchObject({ eski: A, yeni: B });
+    expect(yerles({ Ethernet: [nic(C)], ...wifi(B) }, 20)).toBeNull();
+  });
+
+  it('tabletler iki kartın adresini de kullanıyorsa biri değişince söylenir, öbürü duruyor olsa da', () => {
+    const iki = (kablo: string): Kartlar => ({ ...wifi(A), Ethernet: [nic(kablo)] });
+    baglan(A, iki(B));
+    baglan(B, iki(B));
+    expect(yerles(iki('192.168.1.88'))).toMatchObject({ eski: B, yeni: '192.168.1.88' });
+    expect(takip.tabletUrl(iki('192.168.1.88'), an)).toContain('//192.168.1.88:');
+  });
+
+  it('oynayan kablo: bir tablet Wi-Fi adresine geçse de kablo dönünce şerit kalkar, yeniden kopunca yeniden söylenir', () => {
+    const iki: Kartlar = { ...wifi(A), Ethernet: [nic(B)] };
+    baglan(B, iki);
+    expect(yerles(wifi(A))).toMatchObject({ eski: B, yeni: A });
+    baglan(A);
+    yerles(iki);
+    expect(takip.adresDegisimi(an)).toBeNull();
+    expect(yerles(wifi(A))).toMatchObject({ eski: B, yeni: A });
+  });
+
+  it('kapatılmamış uyarı sıradaki değişikliği örtmez, yeni adresi önce bir cihaz bulsa da', () => {
+    baglan(A);
+    yerles(wifi(B));
+    baglan(B);
+    baglan(C);
+    expect(yerles(wifi(C))).toMatchObject({ eski: B, yeni: C });
+  });
+
+  it('tabletler günler önce bıraktığı adres kaybolunca söylenmez', () => {
+    const iki: Kartlar = { ...wifi(A), Ethernet: [nic(B)] };
+    baglan(B, iki);
+    an += 8 * 86_400_000;
+    baglan(A, iki);
+    expect(yerles(wifi(A), 20)).toBeNull();
+    // Hepsi eskiyse (kafe tatildeydi) söylenir
+    an += 30 * 86_400_000;
+    expect(yerles(wifi(C))).toMatchObject({ eski: A, yeni: C });
   });
 
   it('eski adres geri gelirse uyarı kendiliğinden kalkar; iki kez değişirse tabletlerin bildiği adres anılır', () => {
@@ -145,7 +192,7 @@ describe('kasa bilgisayarının adresi', () => {
   it('tabletler yeni adrese geçtiyse ilk adrese dönüş de değişikliktir, "tamam"a basılmamış ve uyarının süresi dolmuş olsa da', () => {
     baglan(A);
     yerles(wifi(B));
-    takip.adresKullanildi(B, TABLET, wifi(B));
+    baglan(B);
     expect(takip.adresDegisimi(an), 'bir tablet geçti, öbürleri geçmemiş olabilir').not.toBeNull();
     an += 10 * 86_400_000;
     expect(yerles(wifi(B))).toBeNull();
@@ -154,7 +201,7 @@ describe('kasa bilgisayarının adresi', () => {
 
   it('bilgisayar adıyla bağlanan cihaz değişikliği gizlemez', () => {
     baglan(A);
-    takip.adresKullanildi(B, TABLET, wifi(B));
+    baglan(B);
     expect(yerles(wifi(B))).toMatchObject({ eski: A, yeni: B });
   });
 

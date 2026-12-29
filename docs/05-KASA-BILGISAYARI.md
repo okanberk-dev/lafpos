@@ -792,14 +792,14 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
 
 - Aynı ağdaki cihazlar: `http://<kasa-ip>:4000`; adres ve karekod Yönetim › Ağ ve uzaktan erişim'de. Kurulum gerekmez.
 - **Kasanın adresi değişirse** (modem bilgisayara yeni IP verdi; açık tabletler eski adrese sormayı sürdürür, kendileri
-  bulamaz): kasa ağdaki cihazların bağlandığı adresi hatırlar, açılışta ve dakikada bir kendi kart listesine bakar
-  (`server/lib/adres-takip.ts`, ağa istek yok). O adres iki tur üst üste hiçbir gerçek kartta yoksa (yerine yalnız başka
-  kartın başka ağı kaldıysa on tur: modem yeniden açılıyor olabilir) giriş yapılmış bütün kasa ekranlarında "Kasa
+  bulamaz): kasa ağdaki cihazların bağlandığı adresleri hatırlar, açılışta ve dakikada bir kendi kart listesine bakar
+  (`server/lib/adres-takip.ts`, ağa istek yok). Son bir haftada kullanılan bir adres iki tur üst üste hiçbir gerçek kartta
+  yoksa (kasa yeni takılan başka karta geçtiyse on tur) giriş yapılmış bütün kasa ekranlarında "Kasa
   bilgisayarının ağ adresi değişti" satırı çıkar; dokununca yeni karekod açılır, PIN'i olan herkes okutabilir. Denetim
   kaydına yazılır, patronun telefonuna 08.00 ile 23.00 arasında bir bildirim gider (iki haber arası en az 6 saat; gidene dek
-  eski adres dönerse hiç gitmez). "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; tabletler geçmeden eski adres geri
+  eski adres dönerse hiç gitmez). "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; kaybolan adres geri
   gelirse ya da 7 gün geçerse kendiliğinden kalkar. Kopan kablo, eklenen ikinci kart, sanal kart, Tailscale ve VPN
-  değişiklik sayılmaz; hiç tablet bağlanmayan kasada satır çıkmaz.
+  değişiklik sayılmaz; yazıcının kendi ağı gibi hiçbir tabletin bağlanmadığı kart yeni adres diye gösterilmez; hiç tablet bağlanmayan kasada satır çıkmaz.
   Kasa Windows'a sabit IP yazmaz (başka cihazla çakışabilir, modem değişince kasa internetten kopar): kalıcısı modemdeki
   sabitlemedir (§1).
 - Müşteriye dönük tabletin adresi kasa bilgisayarında `localhost` değil kasanın ağdaki adresidir (`src/lib/ag-adresi.ts`):
