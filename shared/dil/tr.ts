@@ -6834,7 +6834,7 @@ export const tr = {
   'magaza.entegre.panelMenu.istenen': 'Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Gün kapalıyken engel yoksa kasa kendisi geçer (önce yedek alır); önce görmek için “{dene}”, hemen geçmek için gün kapalıyken “{gec}”',
   'magaza.entegre.panelMenu.istenenKilit': 'Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasada menü yine siteden alındığı için kasa kendiliğinden geçmez: geçmek için gün kapalıyken “{gec}”',
   'magaza.entegre.panelMenu.kaldirilan': '{kaldirilan} ürün şubenin menüsünden kaldırılmış; geçmiş satışları ve raporları yerinde',
-  'magaza.entegre.panelMenu.gecisNot': 'Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken yalnız ürünü kasada olmayan stok belgesi bekliyorsa alır, yoksa gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir',
+  'magaza.entegre.panelMenu.gecisNot': 'Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken alınmaz, gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir',
   'magaza.entegre.panelMenu.panelNotSite': 'Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir. Siteden yalnız Tükendi bilgisi ve süt, şurup gibi seçenekler alınır; online sipariş ve masa QR’ı bugünkü gibi',
   'magaza.entegre.gecis.baslik': 'Menüyü panelden alma',
   'magaza.entegre.gecis.nedenIstenmedi': 'Asil yönetim panelinde bu şubenin menü kaynağı henüz “Asil yönetim paneli” değil',
