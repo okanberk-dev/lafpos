@@ -56,7 +56,7 @@ function olaydanEkle(qc: QueryClient, e: Parameters<Parameters<typeof onLive>[0]
   if (e.topic !== 'okc' || !e.orderId || (e.kod !== 'K-301' && e.kod !== 'K-302')) return;
   const { orderId, kod } = e;
   qc.setQueryData<ParaUyarisiDTO[]>(ANAHTAR, (eski = []) =>
-    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : sirala([{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: e.tutar ?? null, kapali: !!e.kapali, kayit: e.kayit ?? null }, ...eski]),
+    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : sirala([{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: e.tutar ?? null, islenecek: e.islenecek ?? null, kapali: !!e.kapali, kayit: e.kayit ?? null }, ...eski]),
   );
   sonUyariEkle({ kod, kayit: e.kayit });
 }
@@ -87,8 +87,10 @@ export function ParaUyarisiSeridi() {
   );
 }
 
+/** K-301'in hâli: tutar elle işlenecek, adisyon kapandı ya da kalemleri başka yoldan ödendi (son ikisinde para geri verilir) */
+const k301Hali = (u: Pick<ParaUyarisiDTO, 'kapali' | 'islenecek'>) => (u.kapali ? 'kapali' : u.islenecek === 0 ? 'fazla' : 'acik');
 /** K-301'in cümlesi: uyarıyı kapatabilen kişiye ne yapacağı, öteki kişiye yöneticiyi çağırması söylenir */
-export const k301Anahtari = (kapali: boolean, yetkili: boolean) => `paraUyari.${kapali ? 'kapali' : 'acik'}${yetkili ? 'Yetkili' : 'Personel'}` as const;
+export const k301Anahtari = (u: Pick<ParaUyarisiDTO, 'kapali' | 'islenecek'>, yetkili: boolean) => `paraUyari.${k301Hali(u)}${yetkili ? 'Yetkili' : 'Personel'}` as const;
 
 /** Tek uyarı: ne oldu, ne yapılacak, kod; Adisyona git, Anladım, Kopyala. `yerinde`: adisyonun kendi penceresinde (gitme düğmesi yok) */
 export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde = false, className }: { uyari: ParaUyarisiDTO; kalan?: number; onHepsi?: () => void; onGit?: () => void; yerinde?: boolean; className?: string }) {
@@ -108,19 +110,20 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde
   const kapatilir = !u.id.startsWith('olay:');
 
   const tutar = u.tutar == null ? null : tl(u.tutar);
-  // Yapılacak iş kişiye ve adisyonun hâline göre: açık adisyonda tutar elle işlenir, kapanmışta cihazın fişi geri alınır
+  // Yapılacak iş kişiye ve adisyonun hâline göre: açık adisyonda tutar elle işlenir, yeri kalmadıysa para geri verilir
+  const elleIslenir = u.kod === 'K-301' && k301Hali(u) === 'acik';
   const metin =
     u.kod === 'K-301'
       ? tutar == null
         ? t('uyariKod.K301.metin')
-        : t(k301Anahtari(!!u.kapali, can('odeme.iade')), { tutar })
+        : t(k301Anahtari(u, can('odeme.iade')), { tutar })
       : tutar == null
         ? `${t('uyariKod.K302.baslik')}. ${t('uyariKod.K302.yap')}`
         : t(uyariAnahtari(u.kod, 'metin'), { tutar });
 
   const kapat = async () => {
     if (u.kod === 'K-301' && tutar != null) {
-      const durum = u.kapali ? 'kapali' : 'acik';
+      const durum = elleIslenir ? 'acik' : 'kapali';
       if (!(await confirmDialog({ title: t('paraUyari.onay.baslik'), body: t(`paraUyari.onay.${durum}`, { tutar }), confirmLabel: t(`paraUyari.onay.${durum}Dugme`), tone: 'primary', focus: 'cancel' }))) return;
     }
     setBekle(true);
@@ -129,7 +132,7 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde
       if (!kalanlar) return;
       qc.setQueryData(ANAHTAR, kalanlar);
       void qc.invalidateQueries({ queryKey: ['okc', u.orderId] });
-      toast.info(u.kod === 'K-301' && !u.kapali && tutar != null ? t('paraUyari.kapandi', { tutar }) : t('paraUyari.kapandiSade'));
+      toast.info(elleIslenir && u.tutar != null ? t('paraUyari.kapandi', { tutar: tl(u.islenecek ?? u.tutar) }) : t('paraUyari.kapandiSade'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {

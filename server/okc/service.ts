@@ -23,7 +23,7 @@ import { tarayiciDemosu } from '../sync/acilis-kasa';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, assertNoUnpricedLine, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
 import { cihazMetni } from './cihaz-metni';
-import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdirDur, bellekteIptalEt, bellekteIptalMi, bellekteMi, bellektenSil, bellektenYaz, cihazdaAlinmis, elleIslenecek, elleOdemeleri, fisUyarisi, type ParaUyariKodu, uyariliSonuc } from './para-uyarisi';
+import { alinmisOdeme, alinmisOdemeSonucu, assertAlinmisOdemeYok, bellegeYaz, bellegiYazdirDur, bellekteIptalEt, bellekteIptalMi, bellekteMi, bellektenSil, bellektenYaz, adisyonOzeti, cihazdaAlinmis, elleIslenecek, elleNotu, elleOdemeleri, fisUyarisi, type ParaUyariKodu, uyarilariTazele, uyariliSonuc, uyariOlayi } from './para-uyarisi';
 import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
 import { healSectionMap, kisimDurumu, knownSections, rememberCloudSections, unmappedRates } from './kisim';
 import { kisimYokMesaji } from '@shared/okc-kisim';
@@ -336,7 +336,7 @@ export async function sendOrderToDevice(
       const elle = [...elleIslenecek(db, orderId).values()];
       const kalan = elle.reduce((a, x) => a + x.tutar, 0);
       if (kalan > 0) throw conflict(ileti('hata.yazarkasa.elleIsleyin', { tutar: tl(kalan) }), 'okc_unresolved');
-      if (elle.length) throw conflict(ileti('hata.yazarkasa.cihazdaAlinmis'), 'okc_unresolved');
+      if (elle.length && current.some((i) => freeQty(i, held) > 0)) throw conflict(ileti('hata.yazarkasa.cihazdaAlinmis'), 'okc_unresolved');
       throw conflict(
         selection?.length
           ? ileti('hata.yazarkasa.kalemIslenmemis')
@@ -748,10 +748,12 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
       if (stored?.status === 'paid') return bellektenKaldir(r);
       // İptal sayılan sepete geç gelen "ödendi": adisyon kendiliğinden yeniden kapanmaz, yönetici bakar. Sonuç (Z ve
       // fiş no) sepette saklanır: tekrarı yeni alarm vermez, sonradan gelen fiş iptali belgenin kesildiğini bilir
+      const alinan = cihazOdemeleri(r, result).reduce((a, p) => a + p.amount, 0);
+      const u = yazilamayan(r, alinan);
       try {
         tx((t) => {
           t.update(schema.fiscalReceipts)
-            .set({ result: uyariliSonuc(result, { kod: 'K-301', at: now }), zNo: result.zNo, receiptNo: result.receiptNo, updatedAt: now })
+            .set({ result: uyariliSonuc(result, { ...u, at: now }), zNo: result.zNo, receiptNo: result.receiptNo, updatedAt: now })
             .where(eq(schema.fiscalReceipts.id, r.id))
             .run();
           fx.audit(t, {
@@ -760,23 +762,21 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
             severity: 'alarm',
             orderId: r.orderId,
             amount: r.amount,
-            message: `Yazarkasada iptal sayılan sepet için "ödendi" bildirimi geldi (${tl(r.amount)}${doc ? `, ${doc}` : ''}, ${source}); cihazdaki fişi kontrol edin`,
+            message: `Yazarkasada iptal sayılan sepet için "ödendi" bildirimi geldi (${tl(r.amount)}${doc ? `, ${doc}` : ''}, ${source})${alinan < r.amount ? `; cihazda alınan ${tl(alinan)}, kalanı ödemesiz` : ''}; cihazdaki fişi kontrol edin`,
           });
         });
       } catch (e) {
-        bellekteBeklet(r, result, e, now);
+        bellekteBeklet(r, result, u, e, now);
         return;
       }
       // Para cihazda alındı, adisyona yazılmadı: her ekranda görünür (K-301). Bellekten yazıldıysa olay o zaman çıktı
-      if (!bellektenSil(r.id)) uyariOlayi(fx, r, 'K-301', kodluMetin('tr', 'K-301'));
+      if (!bellektenSil(r.id)) uyariOlayi(fx, r, u.kod, uyariMetni(u), { tutar: u.tutar });
       fx.flush();
       return;
     }
     const sender = r.sentBy ? db.select().from(schema.users).where(eq(schema.users.id, r.sentBy)).get() : null;
     const userId = sender?.id ?? 'sistem';
-    const payments = clampPayments(result.payments, r.amount)
-      .map((p) => ({ methodId: externalMethodFor(r.basket, p) ?? methodFor(p.kind, p.operatorId, r.provider), amount: p.amount, note: `Yazarkasa${doc ? ` ${doc}` : ''}` }))
-      .filter((p): p is { methodId: string; amount: number; note: string } => !!p.methodId);
+    const payments = cihazOdemeleri(r, result).map((p) => ({ ...p, note: `Yazarkasa${doc ? ` ${doc}` : ''}` }));
     const gap = r.amount - payments.reduce((a, p) => a + p.amount, 0);
     if (gap > 0) {
       applyUnderpaid(r, result, payments, gap, userId, source, doc);
@@ -801,7 +801,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
         return out;
       });
     } catch (e) {
-      islenemedi(r, result, e, 'ödendi', now);
+      islenemedi(r, result, r.amount, e, now);
       return;
     }
     bellektenSil(r.id);
@@ -826,14 +826,16 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     // Fiş kesilmemiş, zaten kapanmış sepete aynı iptal ikinci kez geldi: işlem ve kayıt tekrarlanmaz
     if (!documented && !pending && stored?.status === 'voided') return;
     // Elle işlenen ödeme (K-301, "Başka yoldan aldım") de fişin parasıdır: müşteriye döndü, fişle birlikte geri alınır
-    const elle = elleOdemeleri(db, stored);
+    const elle = elleOdemeleri(db, r);
+    // Elle işleme notu sonuçla kalır: aynı ödemede parası olan öbür fiş de iptal edilince ödeme bütünüyle geri alınır
+    const sonuc = elleNotu(stored).length ? { ...result, uyariElle: elleNotu(stored) } : result;
     const closedDay = documented ? closedDayOf(r) : null;
     if (closedDay) {
       // Kapanmış günün Z'si değişmez: ödeme o günden geri alınmaz, adisyon o günde açılmaz. İade bugünün işidir,
       // yönetici alarmı görür ve parayı geri verdiyse bugünün kasasından çıkış olarak işler (inceleme, 27 Eki 2026)
       tx((t) => {
         t.update(schema.fiscalReceipts)
-          .set({ status: 'fis_iptal', result, error: `Fiş ${closedDay.date} gününe ait; gün kapandığı için ödeme AsilPOS'ta geri alınmadı`, updatedAt: now })
+          .set({ status: 'fis_iptal', result: sonuc, error: `Fiş ${closedDay.date} gününe ait; gün kapandığı için ödeme AsilPOS'ta geri alınmadı`, updatedAt: now })
           .where(eq(schema.fiscalReceipts.id, r.id))
           .run();
         const order = loadOrder(t, closedDay.orderId);
@@ -857,7 +859,8 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
     } else if (documented) {
       tx((t) => {
         const out = refundExternalPayments(t, by?.userId ?? null, fx, [...r.paymentIds, ...elle.geri], 'Yazarkasada fiş iptal edildi');
-        t.update(schema.fiscalReceipts).set({ status: 'fis_iptal', result, updatedAt: now }).where(eq(schema.fiscalReceipts.id, r.id)).run();
+        t.update(schema.fiscalReceipts).set({ status: 'fis_iptal', result: sonuc, updatedAt: now }).where(eq(schema.fiscalReceipts.id, r.id)).run();
+        for (const id of new Set([r.orderId, ...out.orders.map((o) => o.order.id)])) uyarilariTazele(t, fx, id, true);
         const target = out.orders[0]?.order ?? loadOrder(t, r.orderId);
         const reopened = out.orders.some((o) => o.reopened);
         fx.audit(t, {
@@ -1000,77 +1003,71 @@ function applyUnderpaid(
       });
     });
   } catch (e) {
-    islenemedi(r, result, e, 'fiş kesildi', now);
+    islenemedi(r, result, r.amount - gap, e, now);
     return;
   }
   bellektenSil(r.id);
-  uyariOlayi(fx, r, 'K-302', `Yazarkasada ${tl(gap)} ödemesiz kapandı; adisyonu kontrol edin`, { tutar: gap });
+  uyariOlayi(fx, r, 'K-302', eksikMetni(gap), { tutar: gap });
   fx.flush();
 }
 
-/** Adisyonun numarası ve açık mı; veritabanı okunamıyorsa (uyarı yine de çıksın) bilinmez */
-const adisyonOzeti = (orderId: string): { no?: number; kapali: boolean } => {
-  try {
-    const o = db.select({ no: schema.orders.no, status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, orderId)).get();
-    return { no: o?.no, kapali: !!o && o.status !== 'acik' };
-  } catch {
-    return { kapali: false };
-  }
-};
-
-/**
- * Para uyarısının olayı: kod, adisyon no, tutar ve adisyonun kapanmış olduğu da gider, ekran cümleyi kendi dilinde kurar;
- * `message` eski sekmenin okuduğu
- */
-function uyariOlayi(fx: Effects, r: Pick<ReceiptRow, 'orderId' | 'amount'>, kod: ParaUyariKodu, message: string, ek: { kayit?: number; tutar?: number } = {}) {
-  const { no, kapali } = adisyonOzeti(r.orderId);
-  fx.emit({ topic: 'okc', kind: 'okc.error', orderId: r.orderId, message, kod, tutar: ek.tutar ?? r.amount, kapali, ...(no == null ? {} : { no }), ...(ek.kayit == null ? {} : { kayit: ek.kayit }) });
+/** Cihazın sonucundaki ödemeler sepet tutarına kırpılır ve AsilPOS türlerine çevrilir; karşılığı olmayan tür (ikram) düşer */
+function cihazOdemeleri(r: ReceiptRow, result: FiscalResult) {
+  return clampPayments(result.payments, r.amount)
+    .map((p) => ({ methodId: externalMethodFor(r.basket, p) ?? methodFor(p.kind, p.operatorId, r.provider), amount: p.amount }))
+    .filter((p): p is { methodId: string; amount: number } => !!p.methodId);
 }
+
+/** Yazılamayan sonucun uyarısı: cihaz para aldıysa K-301 ve aldığı tutar; hiç almadıysa (hepsi ikram) K-302 ve fişin tutarı */
+const yazilamayan = (r: ReceiptRow, alinan: number): { kod: ParaUyariKodu; tutar: number } => (alinan > 0 ? { kod: 'K-301', tutar: alinan } : { kod: 'K-302', tutar: r.amount });
+const eksikMetni = (tutar: number) => `Yazarkasada ${tl(tutar)} ödemesiz kapandı; adisyonu kontrol edin`;
+const uyariMetni = (u: { kod: ParaUyariKodu; tutar: number }, kayit?: number) => (u.kod === 'K-301' ? kodluMetin('tr', 'K-301', { kayit }) : eksikMetni(u.tutar));
 
 /**
  * Cihaz parayı aldı ama ödeme adisyona yazılamadı (K-301). Uyarı fişin sonucuna yazılır ve bir yetkili kapatana kadar
  * bütün ekranlarda durur (okc/para-uyarisi.ts). İş kuralının nedeni (gün kapalı, tutar fazla) olduğu gibi yazılır; başka
  * hatanın ham metni ekrana ve denetim kaydına çıkmaz, hata kaydına gider. Bu yazma da olmazsa uyarı bellekte bekler
  */
-function islenemedi(r: ReceiptRow, result: FiscalResult, e: unknown, ne: 'ödendi' | 'fiş kesildi', now: number) {
-  const kayit = bellekteMi(r.id) ? undefined : hataSatiri(e);
+function islenemedi(r: ReceiptRow, result: FiscalResult, alinan: number, e: unknown, now: number) {
+  const u = yazilamayan(r, alinan);
+  const kayit = bellekteMi(r.id) ? undefined : hataSatiri(e, u.kod);
   const neden = e instanceof HttpError ? e.message : ISLENEMEDI_NEDENI;
   const fx = new Effects();
   try {
     tx((t) => {
       t.update(schema.fiscalReceipts)
-        .set({ status: 'hata', result: uyariliSonuc(result, { kod: 'K-301', at: now, kayit }), error: `Ödeme alındı ama AsilPOS'a işlenemedi: ${neden}`, updatedAt: now })
+        .set({ status: 'hata', result: uyariliSonuc(result, { ...u, at: now, kayit }), error: `${u.kod === 'K-301' ? 'Ödeme alındı' : 'Fiş kesildi'} ama AsilPOS'a işlenemedi: ${neden}`, updatedAt: now })
         .where(eq(schema.fiscalReceipts.id, r.id))
         .run();
-      fx.audit(t, { action: 'okc.apply_failed', severity: 'alarm', orderId: r.orderId, amount: r.amount, message: `Yazarkasada ${tl(r.amount)} ${ne} ama AsilPOS'a işlenemedi: ${neden}` });
+      fx.audit(t, { action: 'okc.apply_failed', severity: 'alarm', orderId: r.orderId, amount: r.amount, message: `Yazarkasada ${tl(r.amount)} ${alinan < r.amount ? `fiş kesildi (alınan ${tl(alinan)})` : 'ödendi'} ama AsilPOS'a işlenemedi: ${neden}` });
     });
   } catch (yazma) {
-    bellekteBeklet(r, result, yazma, now, kayit);
+    bellekteBeklet(r, result, u, yazma, now, kayit);
     return;
   }
   // Bellekten yazıldıysa uyarı ekranlarda zaten var: olay o zaman çıktı
-  if (!bellektenSil(r.id)) uyariOlayi(fx, r, 'K-301', kodluMetin('tr', 'K-301', { kayit }), { kayit });
+  if (!bellektenSil(r.id)) uyariOlayi(fx, r, u.kod, uyariMetni(u, kayit), { kayit, tutar: u.tutar });
   fx.flush();
 }
 
 /** Ödemeyi yazamayan hata, hata kaydına bir kez */
-function hataSatiri(e: unknown): number | undefined {
+function hataSatiri(e: unknown, kod: ParaUyariKodu): number | undefined {
   console.error('[okc] ödeme adisyona yazılamadı', e);
-  return sunucuHatasi('CIHAZ', '/okc/sonuc', e, 'K-301').kayit;
+  return sunucuHatasi('CIHAZ', '/okc/sonuc', e, kod).kayit;
 }
 
 /**
  * Uyarı veritabanına da yazılamadı (disk dolu, veritabanı kilitli): cihazın sonucuyla bellekte bekler, ekranlar onu oradan
  * görür, ödeme alınmaz. 30 sn'de bir ve "Anladım"da yeniden işlenir; yazılınca bellekten çıkar
  */
-function bellekteBeklet(r: ReceiptRow, result: FiscalResult, yazma: unknown, now: number, kayit = bellekteMi(r.id) ? undefined : hataSatiri(yazma)) {
+function bellekteBeklet(r: ReceiptRow, result: FiscalResult, u: { kod: ParaUyariKodu; tutar: number }, yazma: unknown, now: number, kayit = bellekteMi(r.id) ? undefined : hataSatiri(yazma, u.kod)) {
   const no = adisyonOzeti(r.orderId).no;
-  const ilk = bellegeYaz({ id: r.id, orderId: r.orderId, no: no ?? null, kod: 'K-301', at: now, tutar: r.amount, kayit: kayit ?? null }, () => applyResult(r.id, result, 'sorgu'));
+  const ilk = bellegeYaz({ id: r.id, orderId: r.orderId, no: no ?? null, ...u, islenecek: null, at: now, kayit: kayit ?? null }, () => applyResult(r.id, result, 'sorgu'));
   if (!ilk) return;
   console.error('[okc] para uyarısı veritabanına yazılamadı; bellekte tutuluyor', yazma);
   bellegiYazdirDur();
   const fx = new Effects();
-  uyariOlayi(fx, r, 'K-301', kodluMetin('tr', 'K-301', { kayit }), { kayit });
+  uyariOlayi(fx, r, u.kod, uyariMetni(u, kayit), { kayit, tutar: u.tutar });
   fx.flush();
 }
 
@@ -1087,7 +1084,7 @@ const ISLENEMEDI_NEDENI = 'kasa programında bir sorun oldu';
 
 /** Fişin (iade edilmemiş, elle işlenen dahil) ödemelerinden biri açık gün dışındaysa o günün tarihi ve ödemenin adisyonu */
 function closedDayOf(r: ReceiptRow): { dayId: string; date: string; orderId: string } | null {
-  const odemeler = [...r.paymentIds, ...elleOdemeleri(db, r.result).hepsi];
+  const odemeler = [...r.paymentIds, ...elleOdemeleri(db, r).hepsi];
   if (!odemeler.length) return null;
   const day = getOpenDay(db);
   const live = db

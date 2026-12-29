@@ -301,7 +301,19 @@ malı varsa önce satırın fişte olmayan adedi ödenir. Bölünmüş hesapta t
 hepsiyse paylar onu işler), tutar paylardan ayrı işlenir ve kalan paylara yeniden bölünür. Hangi ödemenin hangi fişi
 karşıladığı fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler, kalem iadesinde işaret yeni ödemeye
 geçer. Fiş sonradan cihazda iptal edilirse elle yazılan ödeme de geri alınır ve adisyon açılır; o para başka parayla aynı
-ödemedeyse ödeme durur, denetim kaydı ve bildirim ne yapılacağını söyler.
+ödemedeyse ödeme durur, denetim kaydı ve bildirim ne yapılacağını söyler (iki K-301 fişi tek ödemede işlendiyse ikincisi de
+iptal edilince ödeme bütünüyle geri alınır).
+
+**Cihazın aldığı para adisyona sığmıyorsa** (29 Aralık 2026; `k301Durumu`): uyarının tutarı fişin değil cihazın gerçekten
+aldığıdır (cihazda ikram edilen kısım hariç; o kısım olağan borçtur, kasadan alınır). Cihaz hiç para almadıysa uyarı K-302'dir.
+Elle işlenecek tutar fişin adisyonda hâlâ ödenmemiş kalemlerinin bugünkü tutarını geçmez. Kalemler o arada başka yoldan
+ödendiyse (sepet iptal edildi, müşteri nakit ödedi, cihazın "ödendi"si sonradan geldi) tutar öbür müşterilere yazılmaz: kutu
+kapanmış adisyondaki gibi "müşteri iki kez ödemiş olabilir, fişi iptal edin ya da parayı geri verin" der (`islenecek` 0).
+"Anladım"dan sonra da para kaybolmaz (`uyarilariTazele`): o para işlenmeden adisyon kapanır, iptal edilir ya da kalemleri
+başka yoldan ödenirse uyarı "geri verin" diye, geri verildi denmişken adisyonun ödemesi iptal edilip yeri açılırsa "yeniden
+almayın" diye döner. Aynı satırın elle işlenmiş adedi ödenmiş sayılır, öbür adedi cihaza gider; adetlere bölünmeyen satırın
+kuruş farkı beklenmez. Bilinmeyen: tutarla (kalem seçmeden) alınan ödemenin ve aynı satırdaki adedin hangi müşterinin olduğu;
+orada para adisyona sığdığı kadar işlenir. Testler: `tests/uyari-para-kalan.test.ts`.
 
 Açık kalan: K-301 yalnız bellekteyken (kayıt dosyasına yazılamıyor) kasa programı yeniden başlarsa uyarı kaybolur. Bekleyen
 sepetin sonucu yeniden sorulur; AsilPOS'ta iptal edilmiş sepetin geç gelen ödemesi yalnız Token webhook'u yeniden gönderirse

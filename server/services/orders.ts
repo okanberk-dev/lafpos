@@ -33,7 +33,7 @@ import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi 
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, trainingDayNow } from '../lib/settings';
-import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, cihazdaAlinmis, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami } from '../okc/para-uyarisi';
+import { assertAlinmisOdemeYok, assertElleBekliyor, assertElleIslendi, eksikUyarisiniKapat, elleDagit, elleIsaretle, elleTasi, elleToplami, k301Kalemleri, uyarilariTazele, uyariliFis } from '../okc/para-uyarisi';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
@@ -186,18 +186,20 @@ function assertHesapSerbest(t: Tx | DB, orderId: string) {
  * sepetlerdeki kalemler, kalem başına adet. Bu adetler AsilPOS'ta ödenmiş sayılmaz ama mali fişe girdi: cihaza
  * yeniden gönderilmez, başka adisyona taşınmaz (aynı kalem ikinci fişe girerdi; inceleme, 27 Eki 2026). İptal sayılan
  * sepete geç gelen "ödendi" de böyledir, uyarısı (K-301) kapatılmış olsa da: parası cihazda, elle işlenir. Cihazda fişi
- * iptal edilen sepet (`fis_iptal`) kalemlerini bırakır.
+ * iptal edilen sepet (`fis_iptal`) ve elle işlenen ödemede seçilen adet kalemini bırakır (o adet artık ödenmiştir: aynı
+ * satırın öbür adedi cihaza gider).
  */
 export function fiscalHeldQty(t: Tx | DB, orderId: string): Map<string, number> {
   const held = new Map<string, number>();
   const rows = t
-    .select({ items: schema.fiscalReceipts.items, result: schema.fiscalReceipts.result, status: schema.fiscalReceipts.status })
+    .select({ id: schema.fiscalReceipts.id, items: schema.fiscalReceipts.items, result: schema.fiscalReceipts.result, status: schema.fiscalReceipts.status })
     .from(schema.fiscalReceipts)
     .where(and(eq(schema.fiscalReceipts.orderId, orderId), inArray(schema.fiscalReceipts.status, ['hata', 'iptal', 'silindi'])))
     .all();
+  const kalan = rows.some((r) => uyariliFis(r.result)) ? k301Kalemleri(t, orderId) : null;
   for (const r of rows) {
-    if (r.status === 'hata' ? (r.result as { status?: string } | null)?.status !== 'paid' : !cihazdaAlinmis(r.result)) continue;
-    for (const l of r.items) held.set(l.itemId, (held.get(l.itemId) ?? 0) + l.qty);
+    if (r.status === 'hata' ? (r.result as { status?: string } | null)?.status !== 'paid' : !uyariliFis(r.result)) continue;
+    for (const l of kalan?.get(r.id) ?? r.items) held.set(l.itemId, (held.get(l.itemId) ?? 0) + l.qty);
   }
   return held;
 }
@@ -1808,10 +1810,6 @@ export function addPayment(
     // Kalan tutar seçilenden azsa (araya tutar ödemesi girdi) satır tutarları alınana oranla iner
     const lineAmounts = amount < expected ? allocate(amount, breakdown.map((l) => l.amount), paraKesri()) : breakdown.map((l) => l.amount);
     selection = breakdown.map((l, i) => ({ itemId: l.lineId, qty: l.qty, amount: lineAmounts[i] ?? 0 }));
-    for (const l of breakdown) {
-      const it = items.find((i) => i.id === l.lineId)!;
-      t.update(schema.orderItems).set({ paidQty: it.paidQty + l.qty }).where(eq(schema.orderItems.id, it.id)).run();
-    }
   }
   if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
   if (amount > remaining) throw bad(ileti('hata.overpay', { tutar: tl(remaining) }), 'overpay');
@@ -1820,6 +1818,11 @@ export function addPayment(
     const it = items.find((i) => i.id === id);
     return it ? it.qty - it.paidQty : 0;
   });
+  // Adetler cihazın payı hesaplandıktan sonra ödenmiş yazılır: önce yazılsa ödenen kalem "başka yoldan ödenmiş" görünürdü
+  for (const l of selection ?? []) {
+    const it = items.find((i) => i.id === l.itemId)!;
+    t.update(schema.orderItems).set({ paidQty: it.paidQty + l.qty }).where(eq(schema.orderItems.id, it.id)).run();
+  }
   const tip = Math.max(0, Math.trunc(input.tip ?? 0));
   // İşletme bahşiş almaz (Ayarlar'da kapalı): eski istemci gönderse de yazılmaz
   if (tip > 0 && !getSettings().tipsEnabled) throw bad(ileti('hata.adisyon.bahsisKapali'), 'tip_disabled');
@@ -1914,6 +1917,7 @@ export function addPayment(
     releasePaidHeld(t, fx, orderId, actor.user.id);
     eksikUyarisiniKapat(t, fx, orderId, actor.user.id);
   }
+  if (!ic) uyarilariTazele(t, fx, orderId);
   orderEvents(fx, updated, actor.user.id, closed ? 'order.closed' : 'payment.added');
   fx.emit({ topic: 'cash', kind: 'payment.added', orderId, byUserId: actor.user.id });
   if (customerId) fx.emit({ topic: 'customers', kind: 'ledger', byUserId: actor.user.id });
@@ -1995,6 +1999,8 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
   // Ödeme iptali hesabı değiştirir: elle paylar düşer, kalan yeniden eşit bölünür
   if (o.splitAmounts) t.update(schema.orders).set(dropManualShares(o)).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  // Kalem iadesinin ve bütün satış iptalinin ara adımında bakılmaz: adisyon hemen yeniden kapanır
+  if (!input.partOfRefund && !input.butunSatis) uyarilariTazele(t, fx, orderId, true);
   // Kapanmış satış açıldı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
   if (wasClosed) stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
@@ -2074,6 +2080,7 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
     .run();
   eksikUyarisiniKapat(t, fx, orderId, actor.user.id, true);
   const updated = recalc(t, orderId);
+  uyarilariTazele(t, fx, orderId);
   // Açık adisyon stoktan düşmemişti; birleşik işlemin (iade, kapanmış iptal) son adımıysa eşitleme orada
   stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   const value = live.reduce((a, i) => a + lineGross(i), 0);
@@ -2633,6 +2640,7 @@ export function addExternalPayments(
     releasePaidHeld(t, fx, orderId, userId);
     eksikUyarisiniKapat(t, fx, orderId, userId);
   }
+  uyarilariTazele(t, fx, orderId);
   orderEvents(fx, updated, userId, closed ? 'order.closed' : 'payment.added');
   fx.emit({ topic: 'cash', kind: 'payment.added', orderId, byUserId: userId });
   return { order: updated, closed, paymentIds: ids };

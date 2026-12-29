@@ -65,7 +65,7 @@ describe('bildirim ve sayfa hatası', () => {
     const cizimler = [
       createElement(ToastItem, { t: { id: 1, tone: 'err', text: 'x (K-900)', duration: 1, kod: 'K-900' } }),
       createElement(KodSatiri, { uyari: { kod: 'K-900' } }),
-      createElement(ParaUyarisiKutusu, { uyari: { id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1, tutar: 25_000, kapali: false, kayit: 9 } }),
+      createElement(ParaUyarisiKutusu, { uyari: { id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1, tutar: 25_000, islenecek: 25_000, kapali: false, kayit: 9 } }),
     ];
     for (const x of cizimler) {
       const dugme = [...ciz(x).matchAll(/<button[^>]*>(?:(?!<\/button>).)*Kopyala(?:(?!<\/button>).)*<\/button>/gs)].at(-1)?.[0] ?? '';
@@ -107,7 +107,7 @@ describe('bildirim ve sayfa hatası', () => {
 });
 
 describe('para uyarısının kutusu', () => {
-  const uyari = (ek: Partial<ParaUyarisiDTO> = {}): ParaUyarisiDTO => ({ id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1_798_000_000_000, tutar: 25_000, kapali: false, kayit: 9, ...ek });
+  const uyari = (ek: Partial<ParaUyarisiDTO> = {}): ParaUyarisiDTO => ({ id: 'F1', orderId: 'S1', no: 47, kod: 'K-301', at: 1_798_000_000_000, tutar: 25_000, islenecek: 25_000, kapali: false, kayit: 9, ...ek });
   const kutu = async (props: Record<string, unknown>, yol?: string) => ciz(createElement(((await load('src/components/ParaUyarisi.tsx')) as { ParaUyarisiKutusu: FC<Record<string, unknown>> }).ParaUyarisiKutusu, props), yol);
   it('adisyon numarası, ne olduğu, kod, Kopyala ve Anladım; ekran okuyucuya hemen söylenir', async () => {
     const m = await kutu({ uyari: uyari() });
@@ -116,8 +116,8 @@ describe('para uyarısının kutusu', () => {
     expect(metinOf(m)).toMatch(/yeniden almayın/i);
   });
   it('adisyon açıkken elle işlemeyi, kapanmışken cihazın fişini geri almayı söyler; yetkisiz kişi yöneticiyi çağırır', async () => {
-    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (kapali: boolean, yetkili: boolean) => 'paraUyari.acikYetkili' };
-    const soz = (kapali: boolean, yetkili: boolean) => cevir('tr', k301Anahtari(kapali, yetkili), { tutar: '₺250,00' });
+    const { k301Anahtari } = (await load('src/components/ParaUyarisi.tsx')) as { k301Anahtari: (u: Pick<ParaUyarisiDTO, 'kapali' | 'islenecek'>, yetkili: boolean) => 'paraUyari.acikYetkili' };
+    const soz = (kapali: boolean, yetkili: boolean) => cevir('tr', k301Anahtari({ kapali, islenecek: kapali ? 0 : 25_000 }, yetkili), { tutar: '₺250,00' });
     expect(soz(false, true)).toMatch(/₺250,00.*Yeniden almayın.*Başka yoldan aldım/);
     expect(soz(true, true)).toMatch(/fişini iptal edin ya da parayı geri verin/);
     expect(soz(true, true)).not.toMatch(/Başka yoldan/);
