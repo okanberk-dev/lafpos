@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateCw, Save, ShieldCheck, Wand2, Webhook, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateCw, Save, ShieldCheck, Wand2, Webhook, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl } from '@shared/money';
@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import type { BankEodSlip } from '@/lib/print';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { copyText } from '@/lib/clipboard';
 import { REMOTE } from '@/lib/remote';
 import { t, useDilDegeri, useT, parcala } from '@/lib/dil';
 import { tarihSaat } from '@/lib/rapor-bicim';
@@ -34,6 +35,8 @@ interface PavoExchange {
   errorCode: string | null;
   message: string | null;
   dataKeys: string[];
+  /** Hatalı yanıtın tamamı, kişi ve kart bilgisi gizli (yoksa başarılı yanıt ya da eski sunucu) */
+  yanit?: string;
 }
 /** Cihazın son banka gün sonu (sunucu `PavoEodRecord`); kör kasada tutarlar null */
 interface PavoEod {
@@ -126,6 +129,26 @@ interface PavoFind {
   candidates: { url: string; ok: boolean; message: string | null; unrecognized?: boolean }[];
   ms: number;
 }
+/** Hatalı yanıtın tamamı ve kopyası: Pavo'nun teknik desteği cihazın hangi alanı istediğini buradan söyler */
+function CihazYaniti({ x }: { x: PavoExchange }) {
+  const t = useT();
+  // Pavo Türkçe hizmet verir: kopyanın başlığı ekranın dilinden bağımsız Türkçedir
+  const kopyala = async () => {
+    const bas = `Pavo ${x.path} · ${tarihSaat(x.at, 'tr')}${x.errorCode ? ` · kod ${x.errorCode}` : ''}`;
+    if (await copyText(`${bas}\n${x.yanit}`, t('ui.kopyalanamadi'))) toast.ok(t('yazarkasa.pavo.yanitKopyalandi'));
+  };
+  return (
+    <div className="mt-1.5 space-y-2">
+      <pre tabIndex={0} aria-label={t('yazarkasa.pavo.tamYanit', { yol: x.path })} className="tabular max-h-64 overflow-auto whitespace-pre-wrap rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-3 font-mono text-xs leading-5 text-[var(--admin-text)] ring-1 ring-inset ring-[var(--admin-border)] [overflow-wrap:anywhere]">
+        {x.yanit}
+      </pre>
+      <Button size="sm" variant="secondary" icon={<Copy className="size-4" />} onClick={() => void kopyala()}>
+        {t('yazarkasa.pavo.yanitKopyala')}
+      </Button>
+    </div>
+  );
+}
+
 type Provider = OkcStatus['provider'];
 type Mode = OkcStatus['mode'];
 
@@ -1038,8 +1061,9 @@ export default function OkcAdmin() {
           </Card>
           {s.pavo.configured && <PavoEodCard s={s} onAuto={(v) => void setAutoEod(v)} savingAuto={saving === 'eod'} onFis={(v) => void setEodFis(v)} savingFis={saving === 'fis'} />}
           {s.pavo.exchanges.length > 0 && (
-            // Destek için: cihazın son yanıtlarının özeti (gövde değil); belgesiz yanıt biçimi buradan tanınır
+            // Destek için: başarılı yanıtın özeti (gövde değil), hatalı yanıtın tamamı; belgesiz yanıt biçimi buradan tanınır
             <SetupNotes summary={t('yazarkasa.pavo.sonYanitlar')}>
+              <p>{t('yazarkasa.pavo.sonYanitlarNot')}</p>
               <ul className="divide-y divide-[var(--admin-divider)]">
                 {s.pavo.exchanges.map((x, i) => (
                   <li key={`${x.at}-${i}`} className="py-2 first:pt-0">
@@ -1053,6 +1077,7 @@ export default function OkcAdmin() {
                       </p>
                     )}
                     {x.dataKeys.length > 0 && <p className="text-xs [overflow-wrap:anywhere]">{t('yazarkasa.pavo.alanlar', { join: x.dataKeys.join(', ') })}</p>}
+                    {x.yanit && <CihazYaniti x={x} />}
                   </li>
                 ))}
               </ul>

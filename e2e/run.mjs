@@ -748,6 +748,40 @@ const yazarkasaPavoSertifika = state('/yonetim/yazarkasa', 'pavo-sertifika', asy
   await yeniden.first().scrollIntoViewIfNeeded();
 });
 
+/** Pavo bir satışı reddetmiş: "Cihazın son yanıtları"nda yanıtın tamamı (uzun alan adlarıyla) ve kopyalama düğmesi */
+const yazarkasaPavoYanit = state('/yonetim/yazarkasa', 'pavo-yanit', async (page) => {
+  const at = Date.parse('2026-12-29T09:12:00+03:00');
+  const yanit = JSON.stringify(
+    { HasError: true, ErrorCode: '224', Message: 'NACE faaliyet kodunuza göre %10.0 KDV ile satış yapamazsınız.', Errors: [{ PropertyName: 'Sale.AddedSaleItems[0].UzunBirAlanAdiKiSatiraSigmasinVeKirilsin', ErrorMessage: 'Alan zorunlu' }], Data: null },
+    null,
+    2,
+  );
+  await page.route('**/api/okc/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.provider = 'pavo';
+    json.pavo = {
+      ...json.pavo,
+      configured: true,
+      source: 'panel',
+      url: 'https://192.168.1.50:4567',
+      serial: 'PAV860000001',
+      paired: true,
+      exchanges: [
+        { at, path: '/CompleteSale', ok: false, errorCode: '224', message: 'NACE faaliyet kodunuza göre %10.0 KDV ile satış yapamazsınız.', dataKeys: [], yanit },
+        { at: at - 60_000, path: '/PaymentMediators', ok: true, errorCode: null, message: null, dataKeys: ['Mediators'] },
+      ],
+    };
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByText('Cihazın son yanıtları', { exact: true }).click({ timeout: 8000 });
+  const kopyala = page.getByRole('button', { name: 'Yanıtı kopyala', exact: true });
+  await kopyala.waitFor({ timeout: 5000 });
+  if ((await kopyala.count()) !== 1) throw new Error('yalnız reddedilen yanıtın kopyalama düğmesi olmalı');
+  await kopyala.scrollIntoViewIfNeeded();
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -1202,6 +1236,7 @@ const ROUTES = {
     yazarkasaKisim,
     yazarkasaPavoArama,
     yazarkasaPavoSertifika,
+    yazarkasaPavoYanit,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     platformPanelDurumu,

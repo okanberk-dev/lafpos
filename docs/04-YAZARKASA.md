@@ -389,7 +389,12 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    Cihazı ağda bul, Adres ve seri no, Eşleştirme, Bağlantı ve ödeme araçları, sonra **Fiş yazıcısı** (§9.2 adım 6; 28
    Kasım 2026). Yazıcı adımı yazarkasa adımları yarım kalsa da değerlendirilir ve kurulumun sonucunu değiştirmez.
 4. İlk satışı küçük tutarla deneyin: cihaz gerçek e-Arşiv belgesi keser. "Cihazın son yanıtları" (yönetim
-   sayfasının altında) yanıtın alanlarını gösterir; tanınmayan biçim orada görünür.
+   sayfasının altında) yanıtın alanlarını gösterir; tanınmayan biçim orada görünür. **Hatalı yanıt tam durur** (0.137.0):
+   `Errors`, `Data` ve belgesiz alanlar girintili JSON olarak görünür ve "Yanıtı kopyala" ile kopyalanır. Cihazın istediği
+   alanın adı `Message`'da değil orada olabilir. Alan adları hep kalır; kişi, kart, cihaz ve anahtar alanlarının değeri
+   gizlenir, öbür değerler hata kaydının maskesinden geçer (`server/okc/cihaz-yaniti.ts`). Reddedilen son beş satışın yanıtı
+   kalıcıdır (`sync_state` `pavo.retler`, seri no'ya bağlı): sonraki sorgular ve kasanın yeniden başlaması silmez.
+   Test: `tests/pavo-yanit.test.ts`.
 5. **Gün sonu (banka)** kartı: "Gün kapanınca cihazda gün sonu al" varsayılan açık; AsilPOS gün sonundan hemen sonra
    cihaz bankalardaki kart işlemlerini kapatır (§8.5). Cihazın kendi menüsünden gün sonu alınıyorsa kapatın. İlk
    kurulumda "Cihazda gün sonu al" ile bir kez elle deneyin.

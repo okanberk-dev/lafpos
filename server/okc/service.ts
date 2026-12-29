@@ -55,7 +55,7 @@ import { externalMealPlanFor, mealPosPlanFor } from './yemek-harici';
 import { findPavo } from './pavo-bul';
 import { aramaDurumu, aramaSuruyor, aramayiBekle, aramayiSifirla, beklemeyiSifirla, pavoAra, sertifikasiBaska, usePavoTakipBagi } from './pavo-takip';
 import { fromTokenxSale, tokenx, tokenxProvider, webhookUrl } from './providers/tokenx';
-import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, pavoSerial } from './pavo';
+import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, type PavoExchange, pavoSerial } from './pavo';
 import { type TokenxBasket, TokenxError, type TokenxSale } from './tokenx';
 import { PAVO_TABAN_KASA } from '@shared/eski-adlar';
 import { posYonlendirmesi } from '@shared/pos-yonlendirme';
@@ -73,6 +73,11 @@ export { tokenx, webhookUrl };
 /** AsilPOS'un banka gün sonu kıyas tutarı (okc/card-basis.ts; testler ve çağıranlar buradan da alır) */
 export { cardBasis };
 
+/** Cihazın reddettiği son satışların yanıtı (kişi ve kart bilgisi gizli; okc/cihaz-yaniti.ts), en yenisi başta */
+const PAVO_RETLER = 'pavo.retler';
+const PAVO_RET_EN_COK = 5;
+const pavoRetler = () => getSyncState<{ seri: string; x: PavoExchange }[]>(PAVO_RETLER) ?? [];
+
 usePavoStore({
   getSequence: () => getSyncState<number>('pavo.sequence') ?? 0,
   setSequence: (n) => setSyncState('pavo.sequence', n),
@@ -80,6 +85,8 @@ usePavoStore({
   setCert: (fp) => setSyncState('pavo.cert', fp),
   getFingerprint: () => getSyncState<string>('pavo.fingerprint'),
   setFingerprint: (fp) => setSyncState('pavo.fingerprint', fp),
+  retKaydet: (x, seri) => setSyncState(PAVO_RETLER, [{ seri, x }, ...pavoRetler()].slice(0, PAVO_RET_EN_COK)),
+  retler: (seri) => pavoRetler().flatMap((r) => (r.seri === seri ? [r.x] : [])),
 });
 // Cihazın adresi ve seri no'su yönetimden girildiyse o, yoksa ayarlar dosyası (PAVO_URL, PAVO_SERIAL)
 usePavoConfig(() => getSettings().pavoDevice);

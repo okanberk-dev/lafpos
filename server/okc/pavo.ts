@@ -3,6 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import { PAVO_KIMLIGI } from '@shared/eski-adlar';
+import { cihazYaniti } from './cihaz-yaniti';
 
 /**
  * Pavo yazarkasa POS (N86 ve diğer PavoPay cihazları) için yerel ağ REST istemcisi.
@@ -48,6 +49,8 @@ export interface PavoStore {
   setSequence(n: number): void;
   getCert(): string | null;
   setCert(fp: string | null): void;
+  /** Cihaz satışı reddetti: yanıtı kalıcı saklanır (bellekteki liste sonraki sorgularla dolar, kasa yeniden başlayınca silinir) */
+  retKaydet?(x: PavoExchange, serial: string): void;
 }
 
 export class PavoError extends Error {
@@ -69,7 +72,7 @@ export class PavoError extends Error {
   }
 }
 
-/** Cihazın son yanıtları (yönetim ekranında gösterilir; gövde değil, özet) */
+/** Cihazın son yanıtları (yönetim ekranında gösterilir): başarılı yanıtın özeti, hatalı yanıtın tamamı */
 export interface PavoExchange {
   at: number;
   path: string;
@@ -81,6 +84,11 @@ export interface PavoExchange {
    * alanları (`[]` önekiyle), `Data` yoksa yanıtın kabuk dışındaki üst düzey alanları (`.` önekiyle)
    */
   dataKeys: string[];
+  /**
+   * Hatalı yanıtın tamamı (`Errors`, `Data` ve belgesiz alanlar), girintili JSON; kişi ve kart bilgisi gizli (`cihazYaniti`).
+   * Cihazın istediği alanın adı `Message`'da değil orada olabilir (kod 224, 29 Aralık 2026)
+   */
+  yanit?: string;
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -277,15 +285,18 @@ export class PavoClient {
   }
 
   private note(path: string, res: PavoResponse | null, error?: string) {
-    this.exchanges.unshift({
+    const x: PavoExchange = {
       at: Date.now(),
       path,
       ok: !!res && !res.HasError,
       errorCode: res ? code(res) : null,
       message: res ? (res.Message ?? null) : (error ?? null),
       dataKeys: res ? shapeOf(res) : [],
-    });
+      ...(res?.HasError ? { yanit: cihazYaniti(res) } : {}),
+    };
+    this.exchanges.unshift(x);
     this.exchanges.length = Math.min(this.exchanges.length, 10);
+    if (path === '/CompleteSale' && res?.HasError && !res.HasAbondon) this.store.retKaydet?.(x, this.cfg.serial);
   }
 
   private post(path: string, payload: unknown, timeoutMs: number, guven?: (iz: string) => void, gitti?: () => void): Promise<PavoResponse> {
