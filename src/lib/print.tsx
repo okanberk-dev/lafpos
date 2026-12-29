@@ -10,7 +10,7 @@ import type { BootstrapDTO, CompKind, IadeBelgesiDTO, KalemIadeFisiDTO, OrderDTO
 import type { ZSummary } from '@shared/types';
 import { hediyeFisiKalemleri, type IadeEdilenAdet } from '@shared/hediye-fisi';
 import type { ClosedOrderDetailDTO } from '@shared/history';
-import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
+import { buyuk, cevir, type Dil, dilEtiketi, etkinDil } from '@shared/dil';
 import { barkodCizimi } from '@shared/barkod128';
 import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
@@ -18,10 +18,12 @@ import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { cesitliAd } from '@shared/urun-alanlari';
+import { kodluMetin } from '@shared/uyari-kodlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
-import { get, post } from './api';
+import { ApiError, get, post } from './api';
 import { hareketNotu } from './hesap-notu';
+import { useToasts } from './toastStore';
 
 /** Sunucunun verdiği banka gün sonu kâğıdı (`server/okc/service.ts` `PavoEodSlip`) */
 export interface BankEodSlip {
@@ -177,26 +179,83 @@ async function directPrint(content: ReactNode): Promise<void> {
 
 /**
  * Doğrudan basmayı dener, olmazsa tarayıcıdan basar (fiş kaybolmaz). A4 sayfa ve ayar kapalıyken hep tarayıcıdan.
- * `onlyDirect`: basılamazsa tarayıcıya düşmez, reddedilir (Windows'un varsayılanı etiket yazıcısı).
- * Saf karar (test: tests/fis-dogrudan.test.ts)
+ * `onlyDirect`: basılamazsa tarayıcıya düşmez, reddedilir (Windows'un varsayılanı etiket yazıcısı). `reddet`: yalnız bu
+ * nedenlerde reddedilir; `dustu`: tarayıcıya düştü, nedeniyle. Saf karar (test: tests/fis-dogrudan.test.ts)
  */
-export async function printVia<T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; direct: () => Promise<void>; browser: () => T }): Promise<{ how: 'direct' } | { how: 'browser'; result: T }> {
+export async function printVia<T>(opts: {
+  sheet: boolean;
+  enabled: boolean;
+  onlyDirect?: boolean;
+  reddet?: (e: unknown) => boolean;
+  dustu?: (e: unknown) => void;
+  direct: () => Promise<void>;
+  browser: () => T;
+}): Promise<{ how: 'direct' } | { how: 'browser'; result: T }> {
   if (!opts.sheet && opts.enabled) {
     try {
       await opts.direct();
       return { how: 'direct' };
     } catch (e) {
-      if (opts.onlyDirect) throw e;
+      if (opts.onlyDirect || opts.reddet?.(e)) throw e;
       console.warn('[fiş] doğrudan basılamadı, tarayıcıdan basılıyor', e);
+      opts.dustu?.(e);
     }
   }
   return { how: 'browser', result: opts.browser() };
 }
 
+/** Ağdaki fiş yazıcısı yanıt vermedi (adresi var, kapalı ya da adresi değişmiş). USB yazıcıda (409, adresi yok) değil */
+export const yaziciyaUlasilamadi = (e: unknown): boolean => e instanceof ApiError && e.code === 'printer_unreachable';
+
+/** Kendiliğinden basılan kâğıtların yazıcı uyarısı en sık bu arayla: yazıcı kapalıyken her ödemede yinelenmesin */
+const YAZICI_UYARI_MS = 10 * 60_000;
+
+/**
+ * Ağ yazıcısı yanıt vermeyince kâğıt tarayıcıdan denenir, ama o da çoğu kasada aynı yazıcıya gider: kâğıt çıkmayabilir.
+ * Eskiden sessizdi, kasiyer basıldı sanıyordu. Elle istenen kâğıtta her seferinde, kendiliğinden basılanda aralıklı söylenir
+ */
+export function yaziciUyarisi(goster: (metin: string) => void) {
+  let son: number | null = null;
+  return {
+    ulasilamadi(elle: boolean, now = Date.now()) {
+      if (!elle && son != null && now - son < YAZICI_UYARI_MS) return;
+      if (!elle) son = now;
+      goster(kodluMetin(etkinDil(), 'K-401', { anahtar: 'uyariKod.K401.tarayici' }));
+    },
+    basildi() {
+      son = null;
+    },
+  };
+}
+const uyari = yaziciUyarisi((text) => void useToasts.getState().push({ tone: 'warn', text }));
+
+interface BasimSecenegi {
+  sheet?: boolean;
+  onlyDirect?: boolean;
+  /** Yazıcıya ulaşılamadıysa tarayıcıya düşmez, reddedilir */
+  reddet?: boolean;
+  /** Uyarı: kâğıdı kişi istedi (`elle`), kendiliğinden basıldı ya da çağıran kendisi söylüyor (`yok`) */
+  uyar: 'elle' | 'kendiliginden' | 'yok';
+}
+
 /** Tek iş: nasıl basıldığı ve (tarayıcıdan basıldıysa) `afterprint`i bekleyen söz */
-async function printOne(content: ReactNode, sheet: boolean, onlyDirect = false): Promise<{ how: 'direct' | 'browser'; finished: Promise<void> }> {
-  const r = await printVia({ sheet, enabled: directEnabled(), onlyDirect, direct: () => directPrint(content), browser: () => browserPrint(content, sheet) });
-  if (r.how === 'direct') return { how: 'direct', finished: Promise.resolve() };
+async function printOne(content: ReactNode, o: BasimSecenegi): Promise<{ how: 'direct' | 'browser'; finished: Promise<void> }> {
+  const sheet = !!o.sheet;
+  const r = await printVia({
+    sheet,
+    enabled: directEnabled(),
+    onlyDirect: o.onlyDirect,
+    reddet: o.reddet ? yaziciyaUlasilamadi : undefined,
+    dustu: (e) => {
+      if (o.uyar !== 'yok' && yaziciyaUlasilamadi(e)) uyari.ulasilamadi(o.uyar === 'elle');
+    },
+    direct: () => directPrint(content),
+    browser: () => browserPrint(content, sheet),
+  });
+  if (r.how === 'direct') {
+    uyari.basildi();
+    return { how: 'direct', finished: Promise.resolve() };
+  }
   await r.result.sent;
   return { how: 'browser', finished: r.result.finished };
 }
@@ -242,11 +301,11 @@ const enqueue = printQueue();
  * ağdaki fiş yazıcısına (`directPrint`); yazıcının adresi yoksa ya da ulaşılamazsa tarayıcıdan. `sheet`: 80 mm fiş değil
  * A4 sayfa (masa kartları; hep tarayıcıdan, index.css `.print-sheet`). Önceki çıktı bitince başlar (`printQueue`). Dönen
  * söz fiş yazıcıya gidince (ya da yazdırma komutu verilince; kiosk Chrome'da `window.print()` fişi yazıcıya gönderip
- * döner) biter. Yazdırılamazsa reddedilir
+ * döner) biter. Yazdırılamazsa reddedilir. Yazıcıya ulaşılamadıysa uyarır (`uyarma`: çağıran kendisi söylüyor)
  */
-export function printNow(content: ReactNode, opts: { sheet?: boolean } = {}): Promise<'direct' | 'browser'> {
+export function printNow(content: ReactNode, opts: { sheet?: boolean; uyarma?: boolean } = {}): Promise<'direct' | 'browser'> {
   return enqueue(async () => {
-    const r = await printOne(content, !!opts.sheet);
+    const r = await printOne(content, { sheet: opts.sheet, uyar: opts.uyarma ? 'yok' : 'elle' });
     return { value: r.how, finished: r.finished };
   });
 }
@@ -256,13 +315,23 @@ export function printNow(content: ReactNode, opts: { sheet?: boolean } = {}): Pr
  * Parçalar sıraya art arda girer, araya başka bir çıktı girmez; her biri öncekinin bitişini bekler (`printQueue`). Söz
  * hepsi bitince (tarayıcıda sonuncusunun `afterprint`i) biter: işyeri nüshasının "basıldı" onayı bundan sonra gider.
  * Biri basılamazsa reddedilir. Kendiliğinden basılan kâğıtlar bu yoldan çıkar: Windows'un varsayılanı etiket yazıcısıyken
- * (`receiptDirectOnly`) ağdaki yazıcıya ulaşılamazsa tarayıcıdan denenmez
+ * (`receiptDirectOnly`) ağdaki yazıcıya ulaşılamazsa tarayıcıdan denenmez.
+ *
+ * `reddet`: yazıcıya ulaşılamadıysa hiç tarayıcıya düşmez, kalan parçalar da denenmez (işyeri nüshası: kâğıt çıkmadan
+ * basıldı sayılmasın, yazıcı dönünce yeniden basılacak; Windows'un kuyruğunda bekleyen kopyası ikinci kâğıt olurdu)
  */
-export async function printEach(parts: ReactNode[]): Promise<void> {
+export async function printEach(parts: ReactNode[], opts: { reddet?: boolean } = {}): Promise<void> {
+  let yok: { e: unknown } | null = null;
   const done = parts.map((part) =>
     enqueue(async () => {
-      const r = await printOne(part, false, !!acilisVerisi()?.integrations.receiptDirectOnly);
-      return { value: r.finished, finished: r.finished };
+      if (yok) throw yok.e;
+      try {
+        const r = await printOne(part, { onlyDirect: !!acilisVerisi()?.integrations.receiptDirectOnly, reddet: opts.reddet, uyar: 'kendiliginden' });
+        return { value: r.finished, finished: r.finished };
+      } catch (e) {
+        if (opts.reddet && yaziciyaUlasilamadi(e)) yok = { e };
+        throw e;
+      }
     }),
   );
   await Promise.all(done);

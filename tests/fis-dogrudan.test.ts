@@ -5,10 +5,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { escposRaster, printerAddress, sendRaw } from '../server/lib/escpos';
 import { type Harness, startApp } from './harness';
 
-type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
+type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; reddet?: (e: unknown) => boolean; dustu?: (e: unknown) => void; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
 /** Arayüz modülü (tsconfig'te JSX yok: fis.test.ts gibi çalışma anında yüklenir) */
 const PRINT = '../src/lib/print';
-const print = () => import(/* @vite-ignore */ PRINT) as Promise<{ packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array; printVia: PrintVia }>;
+interface PrintModule {
+  packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array;
+  printVia: PrintVia;
+  yaziciyaUlasilamadi: (e: unknown) => boolean;
+  yaziciUyarisi: (goster: (metin: string) => void) => { ulasilamadi: (elle: boolean, now?: number) => void; basildi: () => void };
+}
+const print = () => import(/* @vite-ignore */ PRINT) as Promise<PrintModule>;
 
 /**
  * Fişi yazdırma penceresi açmadan basmak: arayüz fişi 1 bitlik görüntüye çevirir, sunucu ESC/POS raster ve kesme ile
@@ -121,11 +127,53 @@ describe('doğrudan ya da tarayıcıdan', () => {
     warn.mockRestore();
   });
 
+  it('ağ yazıcısına ulaşılamadıysa: işyeri nüshası tarayıcıya düşmez (basıldı sayılmasın); öbür kâğıt düşer ve söylenir', async () => {
+    const { printVia, yaziciyaUlasilamadi } = await print();
+    const { ApiError } = await import('../src/lib/api');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const kapali = new ApiError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', {});
+    const usb = new ApiError(409, 'Fiş yazıcısının ağ adresi yok', 'no_printer_address', {});
+    expect([yaziciyaUlasilamadi(kapali), yaziciyaUlasilamadi(usb), yaziciyaUlasilamadi(new Error('502'))]).toEqual([true, false, false]);
+    const browser = vi.fn(() => 'b');
+    const dustu = vi.fn();
+    const at = (e: Error) => async () => {
+      throw e;
+    };
+    // Nüsha: yazıcı kapalıysa reddedilir; USB yazıcıda (adresi yok) bugünkü gibi tarayıcıdan
+    await expect(printVia({ sheet: false, enabled: true, reddet: yaziciyaUlasilamadi, direct: at(kapali), browser, dustu })).rejects.toBe(kapali);
+    expect(browser).not.toHaveBeenCalled();
+    expect(await printVia({ sheet: false, enabled: true, reddet: yaziciyaUlasilamadi, direct: at(usb), browser, dustu })).toEqual({ how: 'browser', result: 'b' });
+    // Öbür kâğıtlar tarayıcıdan, nedeniyle: ekran uyarır
+    expect(await printVia({ sheet: false, enabled: true, direct: at(kapali), browser, dustu })).toEqual({ how: 'browser', result: 'b' });
+    expect(dustu.mock.calls.map(([e]) => e)).toEqual([usb, kapali]);
+    warn.mockRestore();
+  });
+
+  it('kendiliğinden basılan kâğıtların yazıcı uyarısı on dakikada bir; elle basılanın her seferinde; yazıcı dönünce baştan', async () => {
+    const { yaziciUyarisi } = await print();
+    const { useToasts } = await import('../src/lib/toastStore');
+    const goster = vi.spyOn(useToasts.getState(), 'push').mockImplementation(() => 1);
+    const u = yaziciUyarisi((metin) => void useToasts.getState().push({ tone: 'warn', text: metin }));
+    const dk = 60_000;
+    u.ulasilamadi(false, 100 * dk);
+    u.ulasilamadi(false, 105 * dk);
+    expect(goster).toHaveBeenCalledTimes(1);
+    expect(goster.mock.calls[0]![0].text).toMatch(/fiş yazıcısına ulaşamadı.*Kâğıt çıkmadıysa.*\(K-401\)$/);
+    u.ulasilamadi(true, 106 * dk);
+    expect(goster).toHaveBeenCalledTimes(2);
+    u.ulasilamadi(false, 117 * dk);
+    expect(goster).toHaveBeenCalledTimes(3);
+    u.basildi();
+    u.ulasilamadi(false, 118 * dk);
+    expect(goster).toHaveBeenCalledTimes(4);
+    goster.mockRestore();
+  });
+
   it('yalnız kendiliğinden basılan kâğıtlar (printEach) sunucunun receiptDirectOnly alanına bakar; elle basılan (printNow) bakmaz', () => {
     const kod = readFileSync(join(process.cwd(), 'src/lib/print.tsx'), 'utf8');
     const govde = (ad: string) => kod.slice(kod.indexOf(`export ${ad}(`)).split('\n}\n')[0]!;
-    expect(govde('async function printEach')).toContain('printOne(part, false, !!acilisVerisi()?.integrations.receiptDirectOnly)');
-    expect(govde('function printNow')).toContain('printOne(content, !!opts.sheet)');
+    expect(govde('async function printEach')).toContain('onlyDirect: !!acilisVerisi()?.integrations.receiptDirectOnly');
+    expect(govde('function printNow')).not.toContain('onlyDirect');
   });
 });
 

@@ -11,7 +11,7 @@ import { ApiError, get, post } from './api';
 import { useAuth } from './auth';
 import { DegisimKagidi } from './degisim-kagidi';
 import { onLive, useLive } from './live';
-import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
+import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, yaziciyaUlasilamadi, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
 import { etkinMagaza } from './sunucu-metni';
 import { useToasts } from './toastStore';
@@ -23,7 +23,7 @@ const once = printOnce();
  * Kendiliğinden basılan kâğıt çıkmadı (K-402): iş kayıtlı, yalnız kâğıt yok. Sessiz kalırsa müşteri fişsiz gider, bar
  * siparişi görmez; söylenir ve nereden yeniden basılacağı yazılır
  */
-function kagitCikmadi(anahtar: 'uyariKod.K402.metin' | 'uyariKod.K402.kapanis' | 'uyariKod.K402.degisim') {
+function kagitCikmadi(anahtar: 'uyariKod.K402.metin' | 'uyariKod.K402.nusha' | 'uyariKod.K402.kapanis' | 'uyariKod.K402.degisim') {
   useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-402', { anahtar: magazaAnahtari(anahtar, etkinMagaza()) }) });
 }
 
@@ -102,7 +102,7 @@ export function printAfterExchange(boot: BootstrapDTO, belge: DegisimDTO) {
 /**
  * Sunucudan alınan cihaz ödemesi nüshaları: her ödemenin müşteri ve işyeri nüshası (ayarı açık olanlar) ayrı yazdırma
  * işi, yazıcı her birinin sonunda keser. Fiş ve Z no'su cihazdan, saat ödemenin anı (nüsha geç basılsa da), kasiyer
- * ödemeyi alan kişi (görünmüyorsa bu ekrandaki kişi)
+ * ödemeyi alan kişi (görünmüyorsa bu ekrandaki kişi). Ağdaki yazıcıya ulaşılamadıysa reddedilir (`reddet`)
  */
 export function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreCopy[]): Promise<void> {
   const me = useAuth.getState().me?.name ?? null;
@@ -128,6 +128,7 @@ export function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreCopy[])
         ),
       ),
     ),
+    { reddet: true },
   );
 }
 
@@ -152,6 +153,9 @@ const storeCopyApi: StoreCopyApi = {
       throw e;
     }
   },
+  birak: async (id, claim) => {
+    await post(`/okc/store-copies/${encodeURIComponent(id)}/birak`, { claim });
+  },
 };
 
 /**
@@ -171,7 +175,13 @@ export function useDeviceCopies(boot: BootstrapDTO) {
     if (!active) return;
     // Görünmeyen sekme (simge durumunda, arkada) yazdıramaz: nüsha almaz, görünür olunca sorar
     const visible = () => document.visibilityState === 'visible';
-    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), { ready: visible, hata: () => kagitCikmadi('uyariKod.K402.metin') });
+    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), {
+      ready: visible,
+      // Yazıcı ağda yanıt vermiyorsa nüsha bekler ve kendiliğinden yeniden denenir: "adisyondan basın" denmez, iki kâğıt çıkardı
+      hata: (_id, e) => kagitCikmadi(yaziciyaUlasilamadi(e) ? 'uyariKod.K402.nusha' : 'uyariKod.K402.metin'),
+      yaziciYok: yaziciyaUlasilamadi,
+      yenidenMs: 60_000,
+    });
     void queue.sync();
     const offLive = onLive((e) => void queue.onEvent(e));
     // Canlı bağlantı yeniden kuruldu: kopukken ödenenlerin nüshası
@@ -183,6 +193,7 @@ export function useDeviceCopies(boot: BootstrapDTO) {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      queue.dur();
       offLive();
       offStatus();
       document.removeEventListener('visibilitychange', onVisible);

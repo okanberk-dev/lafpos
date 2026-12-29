@@ -32,7 +32,7 @@ import {
 } from '../okc/service';
 import { kabloWanted, rereadSections, runPavoSetup, startTokenKabloSetup, syncTokenKablo } from '../okc/token-kablo-servis';
 import { kablo } from '../okc/token-kablo';
-import { claimStoreCopy, pendingStoreCopies, storeCopyPrinted } from '../okc/store-copy';
+import { claimStoreCopy, pendingStoreCopies, releaseStoreCopy, storeCopyPrinted } from '../okc/store-copy';
 import { paraUyarilari, uyariyiKapat } from '../okc/para-uyarisi';
 import { getOrderDTO } from '../services/orders';
 
@@ -287,6 +287,12 @@ okcRoutes.post('/store-copies/:id/claim', (c) => c.json(claimStoreCopy(actorFrom
 okcRoutes.post('/store-copies/:id/printed', async (c) => {
   const input = await body(c, z.object({ claim: z.string().min(1).max(64) }));
   return c.json(storeCopyPrinted(actorFrom(c), c.req.param('id'), input.claim));
+});
+
+/** Ekran nüshayı basamadı (yazıcı kapalı): nüsha yeniden bekler (alışın anahtarıyla) */
+okcRoutes.post('/store-copies/:id/birak', async (c) => {
+  const input = await body(c, z.object({ claim: z.string().min(1).max(64) }));
+  return c.json(releaseStoreCopy(actorFrom(c), c.req.param('id'), input.claim));
 });
 
 okcRoutes.get('/orders/:id/receipts', (c) => c.json(receiptsForOrder(c.req.param('id'))));

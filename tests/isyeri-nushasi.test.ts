@@ -64,6 +64,9 @@ const apiFor = (who: string, calls: string[] = []): StoreCopyApi => ({
     if (r.status === 409 && r.json.code === 'copy_taken') return;
     if (r.status !== 200) throw new Error(`printed ${r.status}`);
   },
+  birak: async (id, claim) => {
+    await h.ok(who, 'POST', `/okc/store-copies/${id}/birak`, { claim });
+  },
 });
 
 /** Kasa ekranı: bastıklarını sayar (yazıcı) */
@@ -276,6 +279,25 @@ describe('işyeri nüshası sunucuda bekler', () => {
     expect(log.map((a) => a.message).join('\n')).toMatch(/yeniden basılıyor/);
   });
 
+  it('basamayan ekran nüshayı geri bırakır: hemen yeniden verilir, "basıldı" ve "iki kez basılmış olabilir" yazılmaz; eski anahtar geçmez', async () => {
+    const o = await newOrder();
+    const r = await paidOnDevice(o);
+    const al = () => h.ok<ClaimedStoreCopy>('kasa', 'POST', `/okc/store-copies/${r.id}/claim`);
+    const ilk = await al();
+    expect((await h.call('kasa', 'POST', `/okc/store-copies/${r.id}/birak`, { claim: 'baska' })).status).toBe(200);
+    expect(await pending(), 'başkasının anahtarı bırakmaz').toEqual([]);
+    await h.ok('kasa', 'POST', `/okc/store-copies/${r.id}/birak`, { claim: ilk.claim });
+    expect((await pending()).map((p) => p.id)).toEqual([r.id]);
+    expect((await h.call('kasa', 'POST', `/okc/store-copies/${r.id}/printed`, { claim: ilk.claim })).status).toBe(409);
+    const ikinci = await al();
+    expect((await audits(r.id)).filter((a) => a.action === 'okc.store_copy')).toEqual([]);
+    await h.ok('kasa', 'POST', `/okc/store-copies/${r.id}/printed`, { claim: ikinci.claim });
+    // Basılmış nüsha geri bırakılamaz
+    await h.ok('kasa', 'POST', `/okc/store-copies/${r.id}/birak`, { claim: ikinci.claim });
+    expect(await pending()).toEqual([]);
+    expect((await audits(r.id)).filter((a) => a.action === 'okc.store_copy')).toHaveLength(1);
+  });
+
   it('istenmeyen nüsha beklemez: telefondan (nüsha basmayan ekrandan) giden sepet, fişi iptal edilen ödeme', async () => {
     const phone = await paidOnDevice(await newOrder(), { storeCopy: false });
     const voided = await paidOnDevice(await newOrder());
@@ -442,6 +464,10 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
           throw new Error('ağ');
         }
       },
+      birak: async (id) => {
+        calls.push(`birak:${id}`);
+        waiting.push(id);
+      },
     };
     return { api, calls, grant: (id: string) => waiting.push(id), failConfirmOnce: () => (failConfirm = 1) };
   };
@@ -462,6 +488,49 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
     await q.sync();
     expect(printed).toEqual(['a']);
     expect(srv.calls.filter((c) => c === 'printed:a')).toHaveLength(1);
+  });
+
+  it('yazıcıya ulaşılamıyorsa: nüsha geri bırakılır, kalanlar denenmez, bir dakika sonra kendiliğinden yeniden; yazıcı dönünce her biri bir kez', async () => {
+    vi.useFakeTimers();
+    try {
+      const srv = fakeServer();
+      let kapali = true;
+      const denenen: string[] = [];
+      const soylenen: string[] = [];
+      const q = storeCopyQueue(
+        srv.api,
+        async ([c]) => {
+          denenen.push(c!.receiptId);
+          if (kapali) throw new Error('yazıcı kapalı');
+        },
+        { yaziciYok: () => true, yenidenMs: 60_000, hata: (id) => void soylenen.push(id) },
+      );
+      srv.grant('a');
+      srv.grant('b');
+      await q.sync();
+      expect(denenen).toEqual(['a']);
+      expect(srv.calls.filter((c) => /^(claim|birak|printed)/.test(c))).toEqual(['claim:a', 'birak:a']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(denenen).toEqual(['a', 'b']);
+      kapali = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(denenen.slice(2).sort()).toEqual(['a', 'b']);
+      expect(srv.calls.filter((c) => c.startsWith('printed')).sort()).toEqual(['printed:a', 'printed:b']);
+      expect(soylenen.sort()).toEqual(['a', 'b']);
+      // Bekleyen kalmadı: ekran bir daha sormaz; kapatılan ekranın saati de durur
+      const sayi = srv.calls.length;
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(srv.calls.length).toBe(sayi);
+      kapali = true;
+      srv.grant('c');
+      await q.sync();
+      q.dur();
+      const son = srv.calls.length;
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(srv.calls.length).toBe(son);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('onayı ulaşmayan nüsha yeniden basılmaz, onay sonraki turda yeniden gider', async () => {
@@ -519,8 +588,8 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
     // Açılış, bağlantının kurulması ve iki olay aynı anda
     await Promise.all([q.sync(), q.sync(), q.sync(), q.onEvent({ topic: 'okc', kind: 'okc.paid', receiptId: 'b' }), q.onEvent({ topic: 'okc', kind: 'okc.paid', receiptId: 'c' })]);
     expect(overlap).toBe(false);
-    // Bekleyen iki nüsha tek seferde (ekran her kâğıdı ayrı yazdırma işi olarak basar); b ikinci kez basılmaz, c'yi başka ekran almıştı
-    expect(printed).toEqual([['a', 'b']]);
+    // Bekleyen iki nüsha tek sorguda, sırayla (basılan hemen onaylanır); b ikinci kez basılmaz, c'yi başka ekran almıştı
+    expect(printed).toEqual([['a'], ['b']]);
     expect(srv.calls.filter((c) => c === 'pending')).toHaveLength(1);
   });
 });

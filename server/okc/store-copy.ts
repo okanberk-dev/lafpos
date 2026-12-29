@@ -21,6 +21,7 @@ import { getOpenDay, getOrderDTO, loadOrder } from '../services/orders';
  *   isterse yalnız biri alır (`basiliyor`, alanın anahtarıyla), öbürü 409 `copy_taken`.
  * - Basan ekran "basıldı" der (`basildi`, denetim kaydı `okc.store_copy`). Alınıp süresinde basıldı denmeyen nüsha
  *   (ekran basarken kapandı) yeniden verilir.
+ * - Basamayan ekran nüshayı geri bırakır (`releaseStoreCopy`; ağdaki yazıcı kapalı): süre beklenmeden yeniden verilir.
  * - Yalnız açık günün ödemeleri: gün kapandıysa bekleyen nüsha artık basılmaz. İki nüsha ayarı da (işyeri ve müşteri
  *   nüshası) kapalıysa hiçbiri; biri açıksa nüsha bekler, ekran yalnız ayarı açık kâğıdı basar.
  */
@@ -150,6 +151,22 @@ export function storeCopyPrinted(actor: Actor, receiptId: string, claim: string,
     fx.emit({ topic: 'okc', kind: 'okc.store_copy' });
     fx.flush();
   }
+  return { ok: true };
+}
+
+/**
+ * Ekran nüshayı basamadı (yazıcıya ulaşılamadı): `bekliyor`a döner, kâğıt çıkmadığı için denetim kaydı yazılmaz ve "iki
+ * kez basılmış olabilir" denmez. Yalnız alan ekranın anahtarıyla; anahtar tutmuyorsa ya da basıldıysa hiçbir şey olmaz
+ */
+export function releaseStoreCopy(actor: Actor, receiptId: string, claim: string): { ok: true } {
+  needDirect(actor, 'odeme.al');
+  tx((t) =>
+    t
+      .update(fr)
+      .set({ storeCopy: 'bekliyor', storeCopyClaim: null, storeCopyAt: null })
+      .where(and(eq(fr.id, receiptId), eq(fr.storeCopy, 'basiliyor'), eq(fr.storeCopyClaim, claim)))
+      .run(),
+  );
   return { ok: true };
 }
 

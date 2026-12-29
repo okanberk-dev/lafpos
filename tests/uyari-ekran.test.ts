@@ -300,6 +300,7 @@ describe('bekleyen sipariş ve basılamayan nüsha', () => {
         return { receiptId: id, claim: 'c' } as never;
       },
       printed: async () => undefined,
+      birak: async () => undefined,
     };
     const q = storeCopyQueue(api, async () => {
       if (bozuk) throw new Error('kâğıt bitti');

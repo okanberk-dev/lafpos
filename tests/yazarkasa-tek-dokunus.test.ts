@@ -114,6 +114,7 @@ describe('otomatik gönderimin ret yolları', () => {
       printed: async (id, claim) => {
         confirmed.push(`${id}:${claim}`);
       },
+      birak: async (id) => void waiting.add(id),
     };
     const printed: string[] = [];
     const queue = storeCopyQueue(api, async (copies) => {
