@@ -4,6 +4,17 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.139.1 (29 Aralık 2026)
+
+- Mağaza: kasadaki tek ürün Asil yönetim panelinde iki ayrı ürünün koduyla kayıtlıysa sayım artık her onayda geri dönmez. O
+  ürünün farkı kesin hesaplanamıyorsa yalnız onun satırları uygulanmadı görünür ve adedi değişmez, sayımın kalanı uygulanır; kodu
+  düzeltip ürünü yeniden sayın.
+- Mağaza: sayım sürerken kasanın saati ileri ya da geri alınırsa mal kabul, çıkış ve satış sayımın doğru tarafında kalır; deneme
+  satışları sonradan silinince ve eksik belgeler geri getirilince de. Yalnız saatin değiştiği sırada, kasa panele yeniden
+  ulaşana kadar (internet varken en çok on dakika) yapılan satış ayrı düşebilir.
+- Merkez'den güncelleme gönderince çıkan yazı doğrusunu söyler: gün kapalıysa hemen, açıksa gün sonunda kurulur. Beklemeden kurmak
+  için kasada Yönetim › Ayarlar ve yedek › Şimdi güncelle'ye basılır.
+
 ## 0.139.0 (29 Aralık 2026)
 
 - Pavo bir KDV oranını reddedince (kod 224) kasiyer kısa bir cümle ve altında cihazın kendi sözünü görür; fişin kesilmediği yalnız

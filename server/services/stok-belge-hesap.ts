@@ -46,6 +46,13 @@ export function sayimSatiri(hareketler: readonly BelgeHareketi[], sayilan: numbe
   return { beklenen: b, fark: sayilan - b };
 }
 
+export interface SayimGrubu<T> {
+  tYildiz: number;
+  beklenen: number;
+  fark: number;
+  satirlar: { satir: T; beklenen: number; fark: number }[];
+}
+
 /**
  * Aynı kasa ürününe eşlenen sayım satırları (sözleşme §4l "Eşleme"; ör. panelde iki ürün, kasada barkodu birinin, stok kodu
  * öbürünün olan tek ürün). Ürün başına **tek** fark ve tek hareket: t* satırların en erken ilk okutması, fark
@@ -55,10 +62,7 @@ export function sayimSatiri(hareketler: readonly BelgeHareketi[], sayilan: numbe
  * sırasından bağımsızdır (sonuçta ve onaylı belgede aynı baş). Tek satırlı grupta `sayimSatiri`'nin aynısıdır.
  * Satırlar girişteki sırayla döner
  */
-export function sayimGrubu<T extends { perakendeId: number; sayilan: number; ilk: number }>(
-  hareketler: readonly BelgeHareketi[],
-  satirlar: readonly T[],
-): { tYildiz: number; beklenen: number; fark: number; satirlar: { satir: T; beklenen: number; fark: number }[] } {
+export function sayimGrubu<T extends { perakendeId: number; sayilan: number; ilk: number }>(hareketler: readonly BelgeHareketi[], satirlar: readonly T[]): SayimGrubu<T> {
   if (!satirlar.length) throw new Error('boş sayım grubu');
   const tYildiz = Math.min(...satirlar.map((s) => s.ilk));
   const b = beklenen(hareketler, tYildiz);
@@ -91,6 +95,99 @@ export function kasaAnina(panelAn: number, fark: number, simdi: number): number 
 /** Saat farkı (panel − kasa): `simdi − (istek anı + yanıt anı) / 2` */
 export function saatFarki(panelSimdi: number, istekAni: number, yanitAni: number): number {
   return Math.round(panelSimdi - (istekAni + yanitAni) / 2);
+}
+
+/**
+ * Defterdeki yer: satış kendi numarasıyla (`belge` null), belge `stock_docs_applied.sira` ve uygulandığı anla (`belge`; aynı
+ * sıradaki belgeleri bu an ayırır)
+ */
+export interface DefterSirasi {
+  sira: number;
+  belge: number | null;
+}
+
+/** Defterin bir andaki sonu: son numara ve o sıradaki son belgenin uygulandığı an (yoksa 0) */
+export interface SaatOlcumuYeri {
+  sira: number;
+  belge: number;
+}
+
+/** Saat ölçümü: panelin saati ve o an defterin sonu */
+export interface SaatOlcumu extends SaatOlcumuYeri {
+  an: number;
+}
+
+/** Kasanın saatinin değişmediği dönem: panelle farkı (panel − kasa), farkın yanılma payı, dönemin ilk ve son ölçümü */
+export interface SaatDonemi {
+  fark: number;
+  pay: number;
+  ilk: SaatOlcumu;
+  son: SaatOlcumu;
+}
+
+/** Yanılma payının üstünde bu kadar ayrılan ölçüm, kasanın saati değişmiş demektir */
+export const SAAT_OYNAMASI_MS = 1_000;
+const DONEM_EN_COK = 200;
+
+/**
+ * Yeni ölçüm: fark son döneminkiyle aynıysa dönem uzar (daha kesin ölçüm farkı düzeltir), değilse kasanın saati değişmiştir
+ * ve yeni dönem başlar. Deneme satışları silinince defterin sonu geri gelir: silinen numaralar dönemlerden de düşer
+ */
+export function saatOlcumu(donemler: readonly SaatDonemi[], o: { fark: number; pay: number }, olcum: SaatOlcumu): SaatDonemi[] {
+  const kirp = (x: SaatOlcumu) => (x.sira > olcum.sira ? { ...olcum, an: x.an } : x);
+  const eski = donemler.map((d): SaatDonemi => ({ ...d, ilk: kirp(d.ilk), son: kirp(d.son) }));
+  const son = eski.at(-1);
+  if (son && Math.abs(o.fark - son.fark) <= SAAT_OYNAMASI_MS + o.pay + son.pay) return [...eski.slice(0, -1), { ...son, ...(o.pay < son.pay ? { fark: o.fark, pay: o.pay } : {}), son: olcum }];
+  return [...eski, { fark: o.fark, pay: o.pay, ilk: olcum, son: olcum }].slice(-DONEM_EN_COK);
+}
+
+/**
+ * Dönemleri yazmayan sürümün (0.139.0 ve öncesi; o sürüme dönülüp yeniden ilerlenen kasada da) son ölçtüğü fark: defterin,
+ * bilinen son ölçümden sonra yazılan bölümünün hepsi o farkladır
+ */
+export function donemsizOlcum(donemler: readonly SaatDonemi[], fark: number): SaatDonemi[] {
+  const son = donemler.at(-1);
+  const ucu = (o: SaatOlcumu) => ({ ...o, sira: Number.MAX_SAFE_INTEGER });
+  if (son && Math.abs(fark - son.fark) <= SAAT_OYNAMASI_MS + son.pay) return [...donemler.slice(0, -1), { ...son, son: ucu(son.son) }];
+  const ilk = son?.son ?? { sira: 0, belge: 0, an: 0 };
+  return [...donemler, { fark, pay: SAAT_OYNAMASI_MS, ilk, son: ucu(ilk) }];
+}
+
+/**
+ * Dönemleri yazmayan sürümden sonraki ilk ölçüm başka bir fark bulduysa saat, o sürümün son listesinden sonra değişmiştir:
+ * eski dönem o listede biter, sonrası iki ölçümün arasıdır (`panelAnina`). Liste defterdeki yerini yazmamıştır:
+ * - uygulanmış her belge ve ondan önceki her hareket o listeden öncedir (belge listeyle gelir);
+ * - sonraki satış, anı listenin anını geçmiyorsa ve yeni farkla listeden sonraya düşemiyorsa ondan öncedir.
+ * İki yere de düşebilen satış listeden sonra sayılır: önceki sürüm de onu yeni farkla çevirirdi
+ */
+export function donemsizSon(d: SaatDonemi, yeni: { fark: number; pay: number }, x: { liste: number; simdi: number; belge: SaatOlcumuYeri; satislar: readonly { id: number; at: number }[] }): SaatDonemi {
+  const an = Math.max(x.liste, x.belge.belge) + d.fark;
+  const oynama = SAAT_OYNAMASI_MS + yeni.pay;
+  const sonraOlabilir = (at: number) => at + yeni.fark >= an - oynama && at <= x.simdi + oynama;
+  const sira = x.satislar.reduce((n, s) => (s.at <= x.liste && !sonraOlabilir(s.at) ? Math.max(n, s.id) : n), 0);
+  return { ...d, son: { ...(sira > x.belge.sira ? { sira, belge: 0 } : x.belge), an } };
+}
+
+/** Kayıt ölçüm yapılırken defterde miydi */
+const olcumdenOnce = (y: DefterSirasi, o: SaatOlcumu) => y.sira < o.sira || (y.sira === o.sira && (y.belge === null || y.belge <= o.belge));
+
+/**
+ * Defterde yazan anın panel saatindeki karşılığı. Hangi farkla çevrileceğini saat değil defterdeki yer söyler: kayıt, yerinin
+ * düştüğü dönemde yazılmıştır. İki dönemin arasına düşen **belge** öncekindedir: farkın ölçüldüğü listeyle gelir ve hemen
+ * yazılır. Araya düşen **satışta** saatin tam ne zaman değiştiği bilinmez: yeni fark, onunla an iki ölçümün arasına düşmüyorsa
+ * eskisi; satış iki ölçümün arasında tutulur. Aranın içindeki yeri, saat aranın süresinden az değiştiyse yanlış olabilir;
+ * saat arada değiştirilip geri getirildiyse ölçüm bunu hiç görmez
+ */
+export function panelAnina(donemler: readonly SaatDonemi[], yer: DefterSirasi, an: number): number {
+  const i = donemler.findIndex((d, n) => n === donemler.length - 1 || olcumdenOnce(yer, d.son));
+  const d = donemler[i];
+  if (!d) return an;
+  const onceki = donemler[i - 1];
+  if (!onceki || !olcumdenOnce(yer, d.ilk)) return an + d.fark;
+  if (yer.belge !== null) return an + onceki.fark;
+  const [alt, ust] = [onceki.son.an, d.ilk.an];
+  const arada = [d, onceki].find((x) => an + x.fark >= alt - SAAT_OYNAMASI_MS - x.pay && an + x.fark <= ust + SAAT_OYNAMASI_MS + x.pay);
+  return Math.min(Math.max(an + (arada ?? d).fark, alt), ust);
 }
 
 /** Panelle stok konuşmasında en uzun bekleme (günde bir); panelin `Retry-After`'ı da bundan uzun beklenmez */

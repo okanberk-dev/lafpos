@@ -3,12 +3,17 @@ import {
   bakiye,
   type BelgeHareketi,
   beklenen,
+  donemsizOlcum,
+  donemsizSon,
   etkinAn,
   HAREKET_PENCERESI_MS,
   hareketGordu,
   islemeSirasi,
   kasaAnina,
+  panelAnina,
+  type SaatDonemi,
   saatFarki,
+  saatOlcumu,
   sayimGrubu,
   sayimSatiri,
   sifirlamaHareketi,
@@ -153,5 +158,98 @@ describe('saat ve sıra', () => {
       { id: 5, tur: 'mal_kabul', onaylandi: 30 },
     ];
     expect(islemeSirasi(l).map((b) => b.id)).toEqual([3, 2, 5, 1, 4]);
+  });
+});
+
+describe('kasanın saati: dönem ve defterdeki anın panel saatindeki karşılığı', () => {
+  const S = 3600_000;
+  const fark = (n: number, pay = 0) => ({ fark: n, pay });
+  const olcum = (sira: number, an: number, belge = 0) => ({ sira, belge, an });
+  const donem = (n: number, ilk: [number, number], son: [number, number]): SaatDonemi => ({ fark: n, pay: 0, ilk: olcum(...ilk), son: olcum(...son) });
+  const satis = (sira: number) => ({ sira, belge: null });
+  const belge = (sira: number, at = 0) => ({ sira, belge: at });
+
+  it('aynı farkın ölçümü dönemi uzatır, daha kesin ölçüm farkı düzeltir; değişen fark yeni dönemdir', () => {
+    let d = saatOlcumu([], fark(1_500, 600), olcum(5, 1_000));
+    d = saatOlcumu(d, fark(100, 50), olcum(9, 2_000));
+    expect(d).toEqual([{ fark: 100, pay: 50, ilk: olcum(5, 1_000), son: olcum(9, 2_000) }]);
+    d = saatOlcumu(d, fark(700, 500), olcum(10, 2_500));
+    expect(d).toEqual([{ fark: 100, pay: 50, ilk: olcum(5, 1_000), son: olcum(10, 2_500) }]);
+    d = saatOlcumu(d, fark(-S), olcum(12, 3_000));
+    expect(d).toEqual([
+      { fark: 100, pay: 50, ilk: olcum(5, 1_000), son: olcum(10, 2_500) },
+      { fark: -S, pay: 0, ilk: olcum(12, 3_000), son: olcum(12, 3_000) },
+    ]);
+  });
+
+  it('yavaş yanıtın ölçümü yanılma payı kadar ayrılabilir; payı aşan küçük değişiklik de yeni dönemdir', () => {
+    const d = saatOlcumu([], fark(0), olcum(1, 0));
+    expect(saatOlcumu(d, fark(4_000, 4_000), olcum(2, 1))).toHaveLength(1);
+    expect(saatOlcumu(d, fark(1_600, 500), olcum(2, 1))).toHaveLength(2);
+  });
+
+  it('dönemler birikmez: en yeni iki yüz dönem kalır', () => {
+    let d: SaatDonemi[] = [];
+    for (let i = 1; i <= 210; i++) d = saatOlcumu(d, fark(i * S), olcum(i, i));
+    expect([d.length, d[0]!.fark, d.at(-1)!.fark]).toEqual([200, 11 * S, 210 * S]);
+  });
+
+  it('satışlar silinince defterin sonu geri gelir: sonraki belge silinen numaraların dönemine düşmez', () => {
+    let d = saatOlcumu([], fark(0), olcum(10, 1 * S));
+    d = saatOlcumu(d, fark(0), olcum(100, 2 * S));
+    // Defterin sonunda kalan belge 39. sırada, hareketi 40; ardından hareketsiz bir belge 40. sırada
+    d = saatOlcumu(d, fark(-S), olcum(40, 3 * S, 1.8 * S));
+    expect(panelAnina(d, belge(39, 1.5 * S), 1.4 * S)).toBe(1.4 * S);
+    expect(panelAnina(d, belge(40, 1.8 * S), 1.7 * S)).toBe(1.7 * S);
+    expect(panelAnina(d, belge(40, 4.1 * S), 4 * S)).toBe(3 * S);
+  });
+
+  it('dönemleri yazmayan sürümün son ölçümü: bilinen son ölçümden sonra yazılanların hepsi o farkla', () => {
+    // İlk geçiş: bütün defter
+    let d = donemsizOlcum([], -S);
+    expect([panelAnina(d, satis(7), 5 * S), panelAnina(d, belge(90, 1), 5 * S)]).toEqual([4 * S, 4 * S]);
+    d = saatOlcumu(d, fark(0), olcum(50, 9 * S));
+    expect([panelAnina(d, satis(50), 5 * S), panelAnina(d, belge(30, 1), 5 * S), panelAnina(d, satis(51), 9.5 * S)]).toEqual([4 * S, 4 * S, 9.5 * S]);
+    // Geri dönüp ilerleme: yalnız arada yazılanlar
+    const e = donemsizOlcum([donem(0, [1, S], [10, 2 * S])], -S);
+    expect([panelAnina(e, satis(10), 1.5 * S), panelAnina(e, satis(11), 5 * S), panelAnina(e, belge(12, 1), 5 * S)]).toEqual([1.5 * S, 4 * S, 4 * S]);
+    // Saat değişmediyse dönem de değişmez
+    expect(donemsizOlcum(e, -S + 500)).toEqual(e);
+    expect(donemsizOlcum([donem(0, [1, S], [10, 2 * S])], 500)).toEqual([donem(0, [1, S], [Number.MAX_SAFE_INTEGER, 2 * S])]);
+  });
+
+  it('dönemleri yazmayan sürümün son listesinin yeri: belgeden önceki her satış, sonra da anı listeyi geçmeyen satış ondan öncedir', () => {
+    const eski = donemsizOlcum([], 0)[0]!;
+    const DK = 60_000;
+    // Son belge 10. sırada, 1S'de; son liste 5S'de; ölçüm 6S'de
+    const son = (yeni: number, ...satislar: [number, number][]) => donemsizSon(eski, fark(yeni), { liste: 5 * S, simdi: 6 * S - yeni, belge: { sira: 10, belge: S }, satislar: satislar.map(([id, at]) => ({ id, at })) }).son;
+    expect(son(-S)).toEqual(olcum(10, 5 * S, S));
+    // Saat ileri alındı: anı listeden sonraki satış listeden sonradır
+    expect(son(-S, [12, 4.5 * S], [13, 5.5 * S], [14, 6.5 * S])).toEqual(olcum(12, 5 * S));
+    // Saat geri alındı: yeni farkla listeden sonraya düşebilen satış sonra sayılır, düşemeyen öncedir
+    expect(son(S, [12, 3 * S], [13, 4 * S + 20 * DK])).toEqual(olcum(12, 5 * S));
+    // Numarası küçük olan, sonraki kesin satıştan da öncedir
+    expect(son(S, [12, 4.5 * S], [13, 3 * S])).toEqual(olcum(13, 5 * S));
+  });
+
+  it('ölçüm yokken an olduğu gibi; kayıt yazıldığı dönemin farkıyla çevrilir', () => {
+    expect(panelAnina([], satis(1), 500)).toBe(500);
+    // Kasa önce panelle aynı, 10S'den sonra bir saat ileri: fark −S
+    const d = [donem(0, [10, 5 * S], [20, 10 * S]), donem(-S, [30, 12 * S], [40, 15 * S])];
+    expect(panelAnina(d, satis(3), 2 * S)).toBe(2 * S);
+    expect(panelAnina(d, satis(20), 9 * S)).toBe(9 * S);
+    expect(panelAnina(d, satis(35), 14 * S)).toBe(13 * S);
+    expect(panelAnina(d, satis(99), 20 * S)).toBe(19 * S);
+  });
+
+  it('iki dönemin arasında: belge önceki dönemindir; satış iki ölçümün arasına düşen farkla, düşmüyorsa araya çekilir', () => {
+    const d = [donem(0, [10, 5 * S], [20, 10 * S]), donem(-3 * S, [30, 12 * S], [30, 12 * S])];
+    expect(panelAnina(d, belge(21), 4 * S)).toBe(4 * S);
+    expect(panelAnina(d, satis(22), 11 * S)).toBe(11 * S);
+    expect(panelAnina(d, satis(23), 14.5 * S)).toBe(11.5 * S);
+    expect(panelAnina(d, satis(24), 30 * S)).toBe(12 * S);
+    expect(panelAnina(d, satis(25), 2 * S)).toBe(10 * S);
+    // Oynama payı içinde de sıra geçerli: ölçümden sonraki satış ölçümden önceye düşmez
+    expect(panelAnina(d, satis(26), 13 * S - 500)).toBe(10 * S);
   });
 });

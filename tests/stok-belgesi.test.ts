@@ -576,7 +576,7 @@ describe('mağaza kasası', () => {
     expect(bakiye(k)).toBe(3);
   });
 
-  it('aynı kasa ürününe düşen grubun bir satırı panelde reddedilirse belge döngüye girmez: bölüşüm sonuçtaki gibi, yalnız onaylanan satırın farkı yazılır', async () => {
+  it('aynı kasa ürününe düşen grubun bir satırı onaylı belgede yoksa belge döngüye girmez: ürünün adedine dokunulmaz, satırları uygulanmaz', async () => {
     panel.istekler = [];
     const { trainingMode } = await import('../server/lib/settings');
     const k = client.db.select().from(client.schema.products).all().find((p) => p.barcode === '6005000000023')!.id;
@@ -599,23 +599,21 @@ describe('mağaza kasası', () => {
     ]);
     await liste({ ...onayli(1004, a.bitti), satirlar: [[9201, '6005000000023', null, 3, a.tY, 5 - b0]] });
     expect(bildirimler('durum').filter((x) => x.body!.belge === 1004)).toEqual([]);
-    const m = hareketler(k).filter((x) => x.ref === '1004');
-    expect(m.map((x) => [x.type, x.qty])).toEqual([['sayim', 5 - b0]]);
-    expect(Math.abs(m[0]!.effectiveAt! - a.tY)).toBeLessThan(2_000);
-    expect(bakiye(k)).toBe(5);
-    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1004, uygulanan: [[9201, 5 - b0]], bakiyeler: [[9201, 5]] });
+    expect(hareketler(k).filter((x) => x.ref === '1004')).toEqual([]);
+    expect(bakiye(k)).toBe(b0);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1004, uygulanan: [], uygulanmayan: [[9201, 'urun_yok']] });
 
-    // X×3, Y×1 (raf 4, beklenen 5): baş satır (fark −1) reddedildi, Y onaylandı: 0 adetlik hareket, bakiye değişmez
+    // X×3, Y×1: baş satır reddedildi, Y onaylandı: yine dokunulmaz
     const c = await sayim(1005, 3, 1);
     expect(c.satirlar).toEqual([
-      [9201, 4, -1],
+      [9201, b0 - 1, 4 - b0],
       [9202, 1, 0],
     ]);
     await liste({ ...onayli(1005, c.bitti), satirlar: [[9202, null, 'S5-SKU', 1, c.tY + 1_000, 0]] });
     expect(bildirimler('durum').filter((x) => x.body!.belge === 1005)).toEqual([]);
-    expect(hareketler(k).filter((x) => x.ref === '1005').map((x) => x.qty)).toEqual([0]);
-    expect(bakiye(k)).toBe(5);
-    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1005, uygulanan: [[9202, 0]] });
+    expect(hareketler(k).filter((x) => x.ref === '1005')).toEqual([]);
+    expect(bakiye(k)).toBe(b0);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1005, uygulanan: [], uygulanmayan: [[9202, 'urun_yok']] });
     // Uygulanan belgelerin grupları silinir
     expect(durum().gruplar ?? {}).not.toHaveProperty('1004');
     expect(durum().gruplar ?? {}).not.toHaveProperty('1005');
@@ -805,7 +803,7 @@ describe('mağaza kasası', () => {
     setSyncState('stok.belgeler', { ...durum(), hataTuru: null, hata: null, sonraki: 0, sonElle: 0, sonEkran: 0 });
   });
 
-  it('sayım sonucunun saat farkı sonuçla aynı işlemde saklanır (işlemden sonra düşse de kaybolmaz)', async () => {
+  it('kasanın saat dönemi belgeler işlenmeden saklanır: sonuçtan sonra süreç düşse de kaybolmaz', async () => {
     const { Effects } = await import('../server/lib/effects');
     const asil = Effects.prototype.flush;
     let ilk = true;
@@ -821,13 +819,12 @@ describe('mağaza kasası', () => {
     await liste({ id: 1101, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: iso(T - DK), satirlar: [[9001, BARKOD.nevresim, null, 1, T - 2 * DK, T - 2 * DK]] });
     spy.mockRestore();
     expect(kutu().some((r) => r.dedupeKey === 'sonuc:1101:1')).toBe(true);
-    expect((durum().farklar as Record<string, number>)['1101']).toEqual(expect.any(Number));
-    // Uygulanınca farkı da aynı işlemde silinir
+    const sonSira = Math.max(...client.db.select().from(client.schema.stockMoves).all().map((m) => m.id));
+    expect((durum().saatler as { son: { sira: number } }[]).at(-1)!.son.sira).toBe(sonSira);
     const { trainingMode } = await import('../server/lib/settings');
     const fark = (kutu().find((r) => r.dedupeKey === 'sonuc:1101:1')!.payload as { govde: { satirlar: number[][] } }).govde.satirlar[0]![2]!;
     await liste({ id: 1101, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'tam', acilis: false, bitti: iso(T - DK), egitim: trainingMode(), sayilmayanlar: 'degistirme', satirlar: [[9001, BARKOD.nevresim, null, 1, T - 2 * DK, fark]] });
     expect(uygulananlar().some((u) => u.panelDocId === 1101)).toBe(true);
-    expect((durum().farklar as Record<string, number>)['1101']).toBeUndefined();
   });
 
   it('panelin perakende kimliğiyle eşleme (KP-22b): barkodsuz satır kimlikle bulunur, sayılmayanlar listesi dolar, kimlikli ürün dışarıda sayılmaz, bölüm sayımı ve sıfırla kimlikle', async () => {

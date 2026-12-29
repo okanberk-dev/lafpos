@@ -19,7 +19,7 @@ import { kimlikHaber } from './panel-kimlik';
 import { ozellikleriHaber } from './panel-ozellikler';
 import { applyPendingProfil, profilYanittanHaber } from './panel-profil';
 import { applyPanelKeys } from './platform-anahtar';
-import { stokBelgeTuru, stokHaber, stokSorgusu } from './stok-belgesi';
+import { stokBelgeTuru, stokHaber, stokSaatiOlc, stokSorgusu } from './stok-belgesi';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
 /**
@@ -195,6 +195,15 @@ function panelStok(json: unknown, now?: number) {
   }
 }
 
+/** Yanıtın saati (server/sync/stok-belgesi.ts `stokSaatiOlc`): yalnız mağaza kasasında. Hata bağlantı sorusunu durdurmaz */
+function panelSaati(date: string | null | undefined, istekAni: number) {
+  try {
+    stokSaatiOlc(date, istekAni, Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin saati ölçülemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 /**
  * Panelin `kisiDilleri` alanı (bağlı personelin panel hesabındaki dil; server/lib/panel-kisi-dili.ts): yalnız geçerli
  * yanıtta, alan yoksa değişiklik yok. Hata bağlantı sorusunu durdurmaz
@@ -242,8 +251,10 @@ async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unkno
   // Kasada duran kişi dili sayısı (§4.8): panel boşalan haritayı da yazsın diye. Hiç yokken alan gitmez, sorgu aynı
   const kdil = panelKisiDiliSayisi();
   if (kdil) url.searchParams.set('kdil', String(kdil));
+  const istekAni = Date.now();
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
-  return { ...res, applied };
+  if (res.status === 200) panelSaati(res.headers?.get('date'), istekAni);
+  return { status: res.status, json: res.json, applied };
 }
 
 /**

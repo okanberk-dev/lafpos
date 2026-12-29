@@ -35,7 +35,7 @@ import { installedVersion } from '../lib/surum';
 import { etiketlikBelgeler } from '../services/etiket-stok';
 import { type DepoKaydi, depolariYaz, stokAcik } from '../services/stok';
 import { belgeGunlugunuEsitle } from '../services/stok-belge-gunlugu';
-import { islemeSirasi, olaganDisiVakit, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
+import { islemeSirasi, olaganDisiVakit, panelAnina, type SaatDonemi, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
 import {
   belgeOku,
   belgeOkutmalari,
@@ -58,6 +58,7 @@ import {
   type OzetKaydi,
   ozetiKuyrugaYaz,
   ozetKaydiMi,
+  type HareketSaati,
   type SayimGrubuKaydi,
   sayimSonucu,
   sonucuKuyrugaYaz,
@@ -72,6 +73,7 @@ import {
   uygulanmis,
 } from '../services/stok-belgesi';
 import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
+import { saatOlcumuYaz, STOK_BELGE_DURUMU } from '../services/stok-saati';
 import { kasaKimligi } from './acilis-kasa';
 import { httpErrorText, networkErrorText, PANEL_DENEYIN, yanlisSubeMetni } from './lafmaliyet';
 import { arsivdenTamamla, arsivHatasi, arsivSorunu, type DevirBaglami, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
@@ -98,8 +100,10 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  *   (`onceki_belge`).
  * - **Depolar (seviye 3):** liste yanıtının `depolar`'ı her sayfada belgelerden önce `stock_locations`'a yazılır (ekleme,
  *   ad, kod ve etkinlik; listede olmayan silinmez; değişince `stock` olayı); konuşulan seviye 3'ün altında okunmaz.
- * - **Saat:** her 200 yanıtının `simdi`'sinden fark ölçülür (panel − kasa); sonuç hesaplanan sayımın farkı belge başına
- *   saklanır, onaylı belge aynı farkla yeniden hesaplanır.
+ * - **Saat:** her liste yanıtının `simdi`'sinden fark ölçülür (panel − kasa); bağlantı sorusunun yanıtından da, saniye
+ *   hassasiyetinde (`stokSaatiOlc`). Ölçümler, defterin o anki son numarasıyla dönem dönem saklanır (`saatler`):
+ *   bir hareketin anı, yazıldığı dönemin farkıyla çevrilir. Kasanın saati sonradan değişse de belge ve satış sayımın aynı
+ *   tarafında kalır, onaylı sayım sonuçtaki gibi yeniden hesaplanır.
  * - **Bildirimler** (sonuç, durum, uygulandı) giden kutusundan (hedef `lafmaliyet-stok-belge`), internet yokken denenmez;
  *   tekrar kuralları §4.14'ün aynısı.
  * - Durum `sync_state` `stok.belgeler`'de, kasa kimliği `stok.kasa`'da (ilk çekimde sabitlenir, "Denemeyi bitir" silmez).
@@ -123,7 +127,7 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  */
 
 export const STOK_BELGE_YOLU = '/api/panel/pos/stok/belgeler';
-const DURUM_KEY = 'stok.belgeler';
+const DURUM_KEY = STOK_BELGE_DURUMU;
 const KASA_KEY = 'stok.kasa';
 const ISARET_RE = /^[0-9A-Za-z_-]{1,32}$/;
 const KASA_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -166,8 +170,6 @@ interface Durum {
   sonraki?: number;
   /** Son ölçülen saat farkı (panel − kasa, ms) */
   saatFarki?: number | null;
-  /** Sonucu hesaplanan sayımların kullandığı fark (belge kimliği → ms) */
-  farklar?: Record<string, number>;
   /** Sonucu hesaplanan sayımların birden çok satırı aynı kasa ürününe düşen grupları (belge kimliği → gruplar) */
   gruplar?: Record<string, SayimGrubuKaydi[]>;
   /**
@@ -188,7 +190,7 @@ interface Durum {
 
 const oku = (): Durum => getSyncState<Durum>(DURUM_KEY) ?? {};
 const yaz = (p: Partial<Durum>) => setSyncState(DURUM_KEY, { ...oku(), ...p });
-/** Durumu verilen işlemin içinde günceller (sonuç ve uygulamayla aynı işlemde: belgenin saat farkı) */
+/** Durumu verilen işlemin içinde günceller (sonuç ve uygulamayla aynı işlemde: belgenin grupları) */
 function yazT(t: Tx, p: Partial<Durum>) {
   const S = schema.syncState;
   const eski = (t.select({ value: S.value }).from(S).where(eq(S.key, DURUM_KEY)).get()?.value ?? {}) as Durum;
@@ -242,6 +244,17 @@ export function stokHaber(json: unknown, now = Date.now()): void {
   const v = typeof s.v === 'number' && Number.isInteger(s.v) && s.v >= 1 ? s.v : 1;
   const geriGeldi = d.alan === false && d.hataTuru === 'saatlik';
   yaz({ alan: true, panelIsaret: isaret, panelV: v, panelAt: now, ...(geriGeldi ? { hataTuru: null, sonraki: 0 } : {}) });
+}
+
+/**
+ * Bağlantı sorusunun geçerli yanıtından saat ölçümü (yanıtın `Date` başlığı, saniye hassasiyetinde): kasanın saati iki belge
+ * listesi arasında değiştiyse on dakika içinde görülür, aradaki satışların hangi saatle yazıldığı belli olur. İstek atmaz;
+ * yalnız belge alan mağaza kasasında
+ */
+export function stokSaatiOlc(date: string | null | undefined, istekAni: number, yanitAni: number): void {
+  const an = Date.parse(date ?? '');
+  if (!Number.isFinite(an) || yanitAni < istekAni || !stokPerakende() || !hazir() || !oku().alan) return;
+  saatOlcumuYaz({ fark: saatFarki(an + 500, istekAni, yanitAni), pay: 500 + (yanitAni - istekAni) / 2 }, false);
 }
 
 /** Kasa kimliği (sözleşme › Kasada): ilk çekimde `kasaKimligi()`'nden sabitlenir, sonra hep o */
@@ -392,7 +405,9 @@ interface ListeYaniti {
   acik: StokAcikBelgeDTO[];
   acikSayimlar: number[];
   devam: string | null;
+  /** Panelin saati − kasanınki ve yanılma payı (gidiş dönüşün yarısı) */
   fark: number;
+  pay: number;
 }
 
 const KIMLIK_EN_COK = 2_147_483_647;
@@ -466,7 +481,7 @@ function listeOku(json: unknown, v: number, sube: string, istekAni: number, yani
   const devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
   // Depolar yalnız konuşulan seviye 3 ve üstünde okunur (altında panel yazmaz; yazsa da kasa depo tablosuna dokunmaz)
   const depolar = v >= STOK_DEPO_SEVIYESI ? depolarOku(o.depolar) : null;
-  return { isaret: o.isaret, depolar, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
+  return { isaret: o.isaret, depolar, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni), pay: (yanitAni - istekAni) / 2 };
 }
 
 /** Çekimin hatası: metin ve bekleme türü */
@@ -533,8 +548,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
       is.bitir(false);
       return { ...sonuc, cekildi: false, neden: `durum ${res.status}` };
     }
-    is.fark = liste.fark;
-    yaz({ saatFarki: liste.fark });
+    is.saatiOlc(liste);
     // Sayfanın depoları belgelerinden önce, tek işlemde (belgenin depo kimliği aynı yanıtın depolarındadır)
     const depolar = liste.depolar;
     if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
@@ -576,7 +590,11 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
  * çıkış ve transfer sayısı tur boyunca
  */
 class Islem {
-  fark = 0;
+  /** Bu turda ölçülen fark (panel − kasa); bildirimlerin anı bununla yazılır */
+  private olculen = 0;
+  /** Son dönemin farkı: sayımın anları bununla çevrilir, dönem sürdükçe değişmez */
+  private fark = 0;
+  private saatler: SaatDonemi[] = [];
   uygulananlar: number[] = [];
   sonuc = 0;
   yeniBildirim = false;
@@ -586,7 +604,6 @@ class Islem {
   sayimDepoYok = 0;
   bekleyenler: StokBekleyenBelgeDTO[] = [];
   private readonly denemede: Set<number>;
-  private readonly farklar: Record<string, number>;
   private gruplar: Record<string, SayimGrubuKaydi[]>;
   private readonly baslangic: Durum;
 
@@ -598,12 +615,20 @@ class Islem {
     const dn = getSyncState<unknown>(DENEMEDE_UYGULANAN);
     this.denemede = new Set(Array.isArray(dn) ? dn.filter((x): x is number => typeof x === 'number') : []);
     this.baslangic = oku();
-    this.farklar = { ...(this.baslangic.farklar ?? {}) };
     this.gruplar = { ...(this.baslangic.gruplar ?? {}) };
   }
 
+  /** Liste yanıtından ölçülen fark: belgeler son dönemin farkıyla işlenir */
+  saatiOlc(o: { fark: number; pay: number }) {
+    this.olculen = o.fark;
+    this.saatler = saatOlcumuYaz(o, true);
+    this.fark = this.saatler.at(-1)!.fark;
+  }
+
+  private readonly saat: HareketSaati = (yer, an) => panelAnina(this.saatler, yer, an) - this.fark;
+
   private baglam(): BildirimBaglami {
-    return { v: this.v, sube: this.sube, kasa: this.kasa, egitim: trainingMode(), fark: this.fark };
+    return { v: this.v, sube: this.sube, kasa: this.kasa, egitim: trainingMode(), fark: this.olculen };
   }
 
   private bekle(b: { id: number; surum: number; tur: StokBelgeTuru | null }, neden: StokBekleyenBelgeDTO['neden'], sayi: number | null) {
@@ -635,19 +660,18 @@ class Islem {
       if (this.urunYok) return this.bekle(b, 'onceki_belge', this.urunYok);
       const fx = new Effects();
       const id = String(b.id);
-      const farklar = { ...this.farklar, [id]: this.fark };
       const gruplar = { ...this.gruplar };
       const yazdi = tx((t) => {
         if (sonucYazildi(t, b)) return false;
         // Tanınmayan depo: sonuç hesaplanmaz (depo aynı yanıtın listesiyle gelince yeniden denenir)
         const depoYok = bilinmeyenDepolar(t, b);
         if (depoYok) return depoYok;
-        const s = sayimSonucu(t, b, this.fark, now);
+        const s = sayimSonucu(t, b, this.fark, now, urunHaritasi(t), this.saat);
         sonucuKuyrugaYaz(t, b, s, this.baglam(), now);
         if (s.gruplar.length) gruplar[id] = s.gruplar;
         else delete gruplar[id];
-        // Belgenin farkı ve grupları sonuçla aynı işlemde: onaylı belge aynı farkla ve bölüşümle yeniden hesaplanır
-        yazT(t, { farklar, gruplar: sonGruplar(gruplar) });
+        // Belgenin grupları sonuçla aynı işlemde: onaylı belge aynı bölüşümle yeniden hesaplanır
+        yazT(t, { gruplar: sonGruplar(gruplar) });
         console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=hesaplandi satir=${s.satirlar.length} kasada_yok=${s.kasadaYok.length} sayilmayan=${s.sayilmayanlar.length}`);
         return true;
       });
@@ -657,10 +681,7 @@ class Islem {
         return this.bekle(b, 'depo_yok', yazdi);
       }
       if (yazdi) {
-        this.farklar[id] = this.fark;
         this.gruplar = sonGruplar(gruplar);
-      }
-      if (yazdi) {
         this.sonuc++;
         this.yeniBildirim = true;
       }
@@ -672,17 +693,14 @@ class Islem {
     }
     const fx = new Effects();
     const id = String(b.id);
-    const fark = b.tur === 'sayim' ? (this.farklar[id] ?? this.fark) : this.fark;
-    const kalan = { ...this.farklar };
-    delete kalan[id];
     const kalanGruplar = { ...this.gruplar };
     delete kalanGruplar[id];
     const r = tx((t) => {
       if (uygulanmis(t, b.id)) return { tur: 'zaten' as const };
-      const k = uygulamaKarari(t, b, { fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t), gruplar: b.tur === 'sayim' ? this.gruplar[id] : undefined });
+      const k = uygulamaKarari(t, b, { fark: this.fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t), gruplar: b.tur === 'sayim' ? this.gruplar[id] : undefined, saat: this.saat });
       if (k.tur === 'bekle') return k;
-      belgeyiUygula(t, fx, b, k, { ...this.baglam(), fark: this.fark }, now);
-      if (id in this.farklar || id in this.gruplar) yazT(t, { farklar: kalan, gruplar: kalanGruplar });
+      belgeyiUygula(t, fx, b, k, this.baglam(), now);
+      if (id in this.gruplar) yazT(t, { gruplar: kalanGruplar });
       return { tur: 'uygulandi' as const, satir: k.uygulanan.length, uygulanmayan: k.uygulanmayan.length };
     });
     fx.flush();
@@ -694,7 +712,6 @@ class Islem {
     if (r.tur === 'uygulandi') {
       this.uygulananlar.push(b.id);
       this.yeniBildirim = true;
-      delete this.farklar[id];
       delete this.gruplar[id];
       console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=uygulandi satir=${r.satir} uygulanmayan=${r.uygulanmayan}`);
     }
@@ -1117,7 +1134,7 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
 /**
  * Denemeyi sayımları koruyarak bitirmenin giden kutusu adımı, satışların silindiği işlemin içinde. Panelin reddettiği
  * `uygulandi` bildirimleri yeniden sıraya girer (düşürülenler düşmüş kalır). Gönderilmemiş sayım sonuçları deneme defteriyle
- * hesaplanmıştır: kalkar, saklanan saat farkları ve gruplar boşalır, son işlenen işaret unutulur; sonraki bağlantı sorusu
+ * hesaplanmıştır: kalkar, saklanan gruplar boşalır, son işlenen işaret unutulur; sonraki bağlantı sorusu
  * listeyi yeniden çeker ve sonuçlar kalan defterle yeniden hesaplanır. Durum bildirimleri ve okutmalar kalır
  */
 export function denemeBitisineHazirla(t: Tx, now = Date.now()): void {
@@ -1131,7 +1148,7 @@ export function denemeBitisineHazirla(t: Tx, now = Date.now()): void {
     .filter((r) => r.response?.reddedildi === true);
   for (const r of reddedilen) t.update(O).set({ response: null, lastError: null, attempts: 0, nextAttemptAt: now }).where(eq(O.id, r.id)).run();
   t.delete(O).where(and(bekleyen, eq(O.kind, 'sonuc'))).run();
-  yazT(t, { farklar: {}, gruplar: {}, islenen: null, islenenBaglanti: null, sifirlama: (oku().sifirlama ?? 0) + 1 });
+  yazT(t, { gruplar: {}, islenen: null, islenenBaglanti: null, sifirlama: (oku().sifirlama ?? 0) + 1 });
 }
 
 const OZET_NEDEN_METNI: Record<StokOzetNedeni, string> = { gun_sonu: 'gün sonu', belge: 'belge uygulaması', deneme_bitti: 'deneme bitti' };

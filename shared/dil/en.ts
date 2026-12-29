@@ -749,7 +749,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'merkez.sonuc.kip': 'Not sent to {sayi} of the shops: the latest version doesn’t support that shop’s menu source or branch profile',
   'merkez.sonuc.sabit': '{sayi} of the shops {sayi?has:have} a pinned version; remove the pin first',
   'merkez.sonuc.guncel': 'The latest version is already installed{surum}; no update was sent',
-  'merkez.sonuc.gonderildi': 'Sent to {sayi} of the shops; the till will ask “Now” or “After the end of day”',
+  'merkez.sonuc.gonderildi': 'Sent to {sayi} of the shops; it installs right away if the day is closed, otherwise after the end of day. To install without waiting, at the till: Admin › Settings and backup › Update now',
   'merkez.sonuc.zatenGuncel': '{sayi} of the shops already {sayi?has:have} the latest version{surum}',
   // Merkez: Uzaktan bağı
   'merkez.bag.baglandi': 'The till is linked to the {sube} branch; it sends data within a few minutes',

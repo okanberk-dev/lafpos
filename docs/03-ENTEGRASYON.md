@@ -3993,8 +3993,7 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   `stock_docs_applied.sira` (belgeden önceki en büyük `stock_moves.id`; uygulanmış belgelerin en büyük sırasının altına
   düşmez) ve sayımda `detail` yazılır (`StokSayimAyrintisi`, `server/db/schema.ts`): yer, bitiş anı, açılış mı, kapsam ve
   bölümün ürünleri, sayılmayanların kararı, uygulanan satırlar (`[perakendeId, ürün, sayılan, ilk okutma]`), panelde
-  reddedilen satırlar (kasanın son sonucundan; sonuç kaydı yoksa `null`: bilinmiyor, saklı gruptan
-  bilinenler varsa yalnız onlar ve `reddedilenEksik: true`), uygulanmayan satırlar ve "Sıfırla"nın dokunmadığı ürünler
+  reddedilen satırlar (kasanın son sonucundan; sonuç kaydı yoksa `null`: bilinmiyor), uygulanmayan satırlar ve "Sıfırla"nın dokunmadığı ürünler
   (kimliksiz, kesirli, hizmet ya da bitişte adedi varken belgede olmayan). Ürünler sayım günkü eşlemeyle, anlar kasa
   saatinde. İkisi de kasada kalır: panele gitmez, ekranda ve CSV'de yoktur, bakiye ve hareketler değişmez. Sonuç kaydı,
   perakende kimliği yerine koduyla eşlenen satırların ürününü `ozet.kodla`'da saklar (panele gitmez); bunu yazmayan sürümün sonucunda reddedilen satırın ürünü bulunamazsa ayrıntı `reddedilenEksik: true` taşır. Aynı sıradaki
@@ -4005,7 +4004,8 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   satış silinince ya da deftere belge konunca sayımların farkını, satışlar hiç olmasaydı çıkacak değere getirir. Sıra: satış
   hareketi kendi numarasında, belge `sira`'nın hemen ardında (eşitse `applied_at`, sonra `panel_doc_id`); boş `sira` belgenin
   en küçük hareket numarasının bir eksiği, hareketi yoksa uygulandığı ana göre. Beklenen, belgenin yerinde ondan önce duran
-  ve etkin anı t ya da öncesi olan hareketlerdir. Sayımlar sırayla tek döngüde: önce satırlar `raftaki adet − beklenen`,
+  ve etkin anı t ya da öncesi olan hareketlerdir; kasanın saati arada değiştiyse anlar panel saatinde karşılaştırılır (§4l "Saat
+  ve sıra"). Sayımlar sırayla tek döngüde: önce satırlar `raftaki adet − beklenen`,
   sonra beklenen adedi tam 0 iken artık 0 olmayan ürünün eksik sıfırlama satırı. Düzeltilen hareketin ilk adedi
   `stock_moves.original_qty`'dedir (eklenen satırda 0; yalnız ilk düzeltmede yazılır). Ürünün hareket geçmişi düzeltilen satırda ilk ve şimdiki adedi gösterir (`ilkAdet`). Öz denetim her sayım satırının raftaki adedi, her
   bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
@@ -4256,10 +4256,18 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   barkodu bir panel ürününün, stok kodu ötekinin olan tek ürün) fark ürün başına bir kez hesaplanır: t* satırların en
   erken ilk okutması, ürünün farkı `Σ sayilan − beklenen(t*)`. Sonuçta perakende kimliği en küçük satır
   `beklenen(t*) − öbürlerinin sayılanı` ve ürünün farkını, öbürleri `beklenen = sayilan`, `fark = 0` taşır; her satırda
-  `fark = sayilan − beklenen`. Panel satırları ayrı onaylar ya da reddeder: kasa onaylı belgeyi sonuçtaki bölüşümle (grubun
-  bütün satırlarıyla) yeniden hesaplar, yalnız onaylanan satırların farkını karşılaştırır ve ürüne tek hareketle yazar;
-  reddedilen satırın farkı yazılmaz ve belge bu yüzden `yeniden_hesap`'a düşmez. `uygulandi`'da `uygulanan` satır başına,
-  `bakiyeler` ürünün bakiyesiyle.
+  `fark = sayilan − beklenen`. Kasa onaylı belgeyi sonuçtaki bölüşümle yeniden hesaplar ve ürüne tek hareketle yazar.
+  `uygulandi`'da `uygulanan` satır başına, `bakiyeler` ürünün bakiyesiyle.
+  **Böyle ürünün farkı yazılamıyorsa** (kasa 0.139.1) yalnız onun satırları uygulanmaz (`uygulanmayan`, `urun_yok`), sayımın
+  kalanı uygulanır; ürünün adedine dokunulmaz, "Sıfırla" da onu sıfırlamaz. Bölüştürülen beklenenin satır satır anlamı
+  yoktur, yalnız toplamı doğrudur; panel ise satırları tek tek değiştirir. Dört hâl: bölüm sayımı (`kapsam`
+  `bolum`, `kapsamUrunler` boş; "Sayımları topla" da böyle gider: panel deponun toplamını o beklenenden kurar), onaylanan
+  farkı sonuçtakinden ayrılan satır (ör. "sayılan adetlerin içinde" yanıtı), onaylı belgede olmayan satır (reddedildi ya da adedi eksiye düştüğü için
+  panel çıkardı: kasa ikisini ayıramaz; 0.139.1'den önce yalnız kalan satırın farkı yazılıyordu) ve satırların ilk okutmaları
+  arasında ürünün hareket görmesi. Önce bu sayımların çoğu her onayda `yeniden_hesap` ile dönüyordu: yeni sonuç aynı bölüşümü
+  verir, panel aynı rakamı yine değiştirir. Satır belgede duruyor ama kodu sonuçtan sonra değiştirildiği için artık bu ürüne
+  eşlenmiyorsa sayım bir kez `yeniden_hesap` olur ve yeni eşlemeyle hesaplanır. Defter sonuçtan beri gerçekten değiştiyse (`sayilan − fark` kasanın bugünkü beklenenini tutmuyor)
+  `yeniden_hesap` eskisi gibidir. Yapılacak: ürünün panelde ya da kasada yanlış yazılmış kodu düzeltilir, ürün yeniden sayılır.
 
 | Bildirim | Panel ne yapar |
 | --- | --- |
@@ -4303,9 +4311,29 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - Panelin bütün anları UTC'dir: tekil anlar ISO 8601 (milisaniyeli, `Z` ile), satır dizilerindeki anlar Unix ms.
 - Kasa saat farkını her 200 yanıtının `simdi`'sinden ölçer: `fark = simdi − (istek anı + yanıt anı) / 2`; panel anı −
   fark = kasa anı. İmzanın zaman penceresi (±300 sn) farkı zaten beş dakikanın altında tutar. `Date` başlığı saniyeliktir,
-  kullanılmaz. Kasa sayım sonucunu hesapladığı farkı belge başına saklar ve onaylı belgeyi aynı farkla yeniden hesaplar;
-  böylece ölçümdeki küçük oynama t* yakınındaki satışı farka sokup `yeniden_hesap` döngüsü doğurmaz. Saklanan fark yoksa
-  (başka kurulum) o anki fark kullanılır.
+  belgenin anları onunla çevrilmez.
+- **Kasanın saati değişirse** (kasa 0.139.1): belgenin ve satışın sayımdan önce mi sonra mı olduğunu kasanın o anki saati değil
+  hareketin defterdeki sırası belirler. Kasa ölçümleri dönem dönem saklar (`stok.belgeler` `saatler`: fark ve yanılma payı; dönemin
+  ilk ve son ölçümünde defterin sonu, yani son numara ve o sıradaki son belgenin uygulandığı an, ve panelin saati; en yeni 200
+  dönem). Payların üstünde 1 sn'ye kadar oynama yeni dönem açmaz, dönemin farkını yalnız daha kesin bir ölçüm düzeltir: ölçümdeki
+  oynama t* yakınındaki satışı farka sokmaz. Satışın anı numarasının, belgenin hareketleri ve kendi anları belgenin yerinin (`sira`, eşitse `applied_at`) düştüğü dönemin farkıyla
+  çevrilir (`panelAnina`, server/services/stok-belge-hesap.ts). Belge, farkın ölçüldüğü listeyle gelip hemen yazıldığından iki
+  dönemin arasına düşerse öncekindedir.
+  - İki ölçümün arasında yapılmış satışta saatin tam ne zaman değiştiği bilinmez: yeni fark, onunla an iki ölçümün arasına
+    düşmüyorsa eskisi; satış iki ölçümün arasında tutulur. Ara kısa kalsın diye kasa farkı listelerden başka on
+    dakikalık bağlantı sorusunun yanıtından da ölçer (`Date` başlığı, `stokSaatiOlc`; yalnız belge alan mağaza kasasında, yeni
+    istek yok). Saat bu aradan uzun bir süre değiştiyse satışın yeri kesindir; daha az değiştiyse aranın içindeki yeri, iki
+    ölçümün arasında değiştirilip geri getirildiyse anı yanlış kalabilir (ölçüm bunu görmez).
+  - Dönemleri yazmayan sürüm (0.139.0 ve öncesi; ona dönülüp yeniden ilerlenince de) yalnız son `saatFarki`'yı bırakır.
+    `saatlerFarki` dönemlerin bildiği son `saatFarki`'dır: ikisi ayrıysa bilinen son ölçümden sonrası `saatFarki` ile sayılır
+    (`donemsizOlcum`). Geçişten sonraki ilk ölçüm başka bir fark bulursa eski dönem o sürümün son listesinde (`sonBasari`) biter,
+    sonrası iki ölçümün arasıdır (`donemsizSon`): uygulanmış belgeler ve onlardan önceki satışlar o listeden öncedir. Saat geri
+    alındıysa listeden az önce yapılmış satış sonraya da düşebilir; o satış önceki sürümdeki gibi yeni farkla çevrilir.
+  - Panelden geri getirilen belge (§4k) defterde başka bir dönemin arasına girebilir: etkin anları girdiği yerin farkıyla kasa
+    saatine çevrilip yazılır (`kasaYerleri`), hesap onları aynı farkla geri çevirir. Belge arşivinin yanıtı da ölçülür. Komşu
+    belgeler dönemlerin bilmediği eski bir saatle yazılmışsa (0.139.0 ve öncesi) belge onlar kadar kayar, aralarındaki sıra kalır.
+  - Yalnız sıraya bakılmaz: sayımdan önce onaylanıp kasaya sonra ulaşan mal kabul, numarası büyük olsa da sayımdan öncedir.
+  - Sayımların sonraki yeniden hesabı (§4k) anları aynı dönemlerle karşılaştırır. Çevrilen an deftere yazılmaz.
 - **İlk okutma anı** (t*): ürünün belgedeki geri alınmamış en eski olayının panel saatindeki anı. Geri alınan olay ve onu
   geri alan olay t*'a girmez: yanlışlıkla okutulup hemen geri alınan ürünün t*'ı asıl sayıldığı andır. Telefonun
   kuyruğundan gelen olayda cihazın saati ve ölçtüğü fark, kasadan gelende `zaman + (alış anı − gonderim)`, dosyadan
@@ -4478,8 +4506,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   `sync_state` `kasa.kimlik`'te tutulan, §4d). İlk belge çekiminde değer `sync_state` `stok.kasa`'ya yazılır ve sonra hep o
   gönderilir: Merkez kimliği sonradan oluşsa ya da yeniden üretilse de belgenin sahibi değişmez. "Denemeyi bitir" bu kaydı
   silmez.
-- **Durum:** `sync_state` `stok.belgeler` (son işlenen işaret, son deneme ve hatası, son saat farkı, sonucu hesaplanan
-  belgelerin kullandığı fark ve aynı kasa ürününe düşen satır grupları, panelin bildirdiği seviye, işaretin işlendiği derleme, `urun_yok` ya da `depo_yok` ile bekleyen belge var mı (alanın adı `urunYok`),
+- **Durum:** `sync_state` `stok.belgeler` (son işlenen işaret, son deneme ve hatası, son saat farkı, saatin
+  dönemleri, sonucu hesaplanan belgelerin aynı kasa ürününe düşen satır grupları, panelin bildirdiği seviye, işaretin işlendiği derleme, `urun_yok` ya da `depo_yok` ile bekleyen belge var mı (alanın adı `urunYok`),
   panelin `stok` alanını en son gönderdiği an). Bağlantı sorusu yalnız haber verir (`menu` ve `modpos` gibi istek atmaz); çekimi zamanlayıcının
   turu yapar.
 - **Eşleme:** "Belge listesi"ndeki tek kural: perakende kimliği, yoksa barkod (`barkodYaz`), yoksa stok kodu
@@ -4517,11 +4545,11 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   0 adetlik hareket yazılır (ürün "hareketi var" olur, sayım geçmişte görünür) ve `uygulanan`'da `0` ile bildirilir.
   Aynı kasa ürününe düşen sayım satırları "Bildirimler"deki kuralla (ürün başına tek fark ve tek hareket): kasa sonuçtaki
   her grubun satırlarını (perakende kimliği, sayılan, ilk okutma) `stok.belgeler` `gruplar`'da belge başına saklar (en yeni
-  100 belge); onaylı listede grubun bir satırı yoksa (panelde reddedildi) grup saklı satırlarla tamamlanır. Saklı grup
+  100 belge); onaylı listede grubun bir satırı yoksa o ürünün satırları uygulanmaz. Saklı grup
   yoksa (başka kurulum) onaylı satırlarla hesaplanır; tutmazsa `yeniden_hesap` ve yeni sonuç grubu saklar. Sayılan ya da
   önceki sıfırla satırının ürününe düşen sıfırla satırı ikinci kez düşmez (`uygulanan`'da `0`). Elle çekimde "Panelden
   belgeleri al" saatlik beklemeyi aşar, `Retry-After`'ı aşmaz (429 `rate_limited`, kalan saniye `beklemeSn` ile: İngilizce
-  arayüz iletiyi süresiyle yazar); Yönetim › Stok'un açılışı ikisini de bekler. Sayım sonucunun saat farkı ve grupları
+  arayüz iletiyi süresiyle yazar); Yönetim › Stok'un açılışı ikisini de bekler. Sayım sonucunun grupları
   `stok.belgeler`'e sonuçla, silinmeleri uygulamayla aynı işlemde yazılır.
   "Denemeyi bitir" stok tablolarını boşaltmadan önce `uygulandi` bildirimi panele gitmemiş belgelerin kimliğini `sync_state`
   `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
