@@ -305,9 +305,29 @@ alanına ve "Tamamı"ya kalanı değil bekleyen tutarı yazar (`shared/elle-isle
 seçilince düğmeyi kapatır. Fişin kalemleri dışındaki ödeme (öbür müşteri) elle işleme sayılmaz; aynı satırda iki müşterinin
 malı varsa önce satırın fişte olmayan adedi ödenir. Bölünmüş hesapta tutar beklerken pay alınmaz (409 `okc_elle`; fiş kalanın
 hepsiyse paylar onu işler), tutar paylardan ayrı işlenir ve kalan paylara yeniden bölünür. Hangi ödemenin hangi fişi
-karşıladığı fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler, kalem iadesinde işaret yeni ödemeye
-geçer. Fiş sonradan cihazda iptal edilirse elle yazılan ödeme de geri alınır ve adisyon açılır; o para başka parayla aynı
-ödemedeyse ödeme durur, denetim kaydı ve bildirim ne yapılacağını söyler.
+karşıladığı fişin `result.uyariElle`'sindedir; ödeme iptal edilince tutar yeniden bekler. Kalem iadesinde işaret yeni ödemeye
+geçer, geri verilen kısmı (satış iptalinde tamamı) kimliksiz (`id: null`) kalır ve bir daha istenmez. O para müşterinin
+borcuna yazılmaz (açık hesap 409 `okc_elle`; yalnız cihazın açık hesaba kapattığı kısım yazılır, `elle.cari`). Mağazada değişim, yeni
+satışın cihazda alınmış parası işlenmeden yapılmaz (409 `okc_alindi`, `okc_elle`). Fiş sonradan cihazda iptal edilirse elle yazılan ödeme de geri alınır ve adisyon açılır; o para başka parayla aynı
+ödemedeyse ödeme durur, denetim kaydı ve bildirim ne yapılacağını söyler (iki K-301 fişi tek ödemede işlendiyse ikincisi de
+iptal edilince ödeme bütünüyle geri alınır).
+
+**Cihazın aldığı para adisyona sığmıyorsa** (29 Aralık 2026; `k301Durumu`): uyarının tutarı fişin değil cihazın gerçekten
+aldığıdır (cihazda ikram edilen kısım hariç; o kısım olağan borçtur, kasadan alınır). Cihaz hiç para almadıysa uyarı K-302'dir.
+Elle işlenecek tutar fişin adisyonda hâlâ ödenmemiş kalemlerinin bugünkü tutarını geçmez. Kalemler o arada başka yoldan
+ödendiyse (sepet iptal edildi, müşteri nakit ödedi, cihazın "ödendi"si sonradan geldi) tutar öbür müşterilere yazılmaz: kutu
+kapanmış adisyondaki gibi "müşteri iki kez ödemiş olabilir, fişi iptal edin ya da parayı geri verin" der (`islenecek` 0).
+"Anladım"dan sonra da para kaybolmaz (`uyarilariTazele`): o para işlenmeden adisyon kapanır, iptal edilir ya da kalemleri
+başka yoldan ödenirse uyarı "geri verin" diye döner. "Geri verdim" denen tutar not edilir (`uyariElle`'de `soz`), bir daha
+istenmez. Yalnız adisyonun ödemesi (ya da öbür fiş cihazda) iptal edilip o tutarın yeri açılırsa kutu bir kez sorar (`geri`):
+"Geri verildi" sözü kesinleştirir, adisyon olağan ödenir; "Para bizde" tutarı elle işlemeye bırakır. O fişin işlenecek başka
+parası da varsa uyarı onun için açık kalır. Soru dururken adisyon başka parayla kapanırsa kutu "geri verin" der. Yalnız bir kısmı sığıyorsa kutu iki tutarı da yazar. Uyarı açıkken adisyonun ödemesi iptal edilir ya da
+adisyon yeniden açılırsa ekranlar kutuyu yeniden okur (`okc.uyari_degisti`); "Anladım" ekranda yazan durumla gider
+(`gorulen`), adisyon o arada değiştiyse 409 `okc_uyari_degisti`. Cihazın "ödendi"si yazılmadan önce fişin kalemlerine bakılır:
+biri başka yoldan ödenmiş, taşınmış, iptal ya da ikram edilmişse (gönderimi hata görünen sepet adisyonu kilitlemez) o da K-301
+olur, öbür müşterinin hesabına yazılmaz; eksik kapanan fişte de böyledir. Aynı satırın elle işlenmiş adedi ödenmiş sayılır, öbür adedi cihaza gider; adetlere bölünmeyen satırın
+kuruş farkı beklenmez. Bilinmeyen: tutarla (kalem seçmeden) alınan ödemenin ve aynı satırdaki adedin hangi müşterinin olduğu;
+orada para adisyona sığdığı kadar işlenir. Testler: `tests/uyari-para-kalan.test.ts`, `uyari-para-geri`, `uyari-para-degisim`.
 
 Açık kalan: K-301 yalnız bellekteyken (kayıt dosyasına yazılamıyor) kasa programı yeniden başlarsa uyarı kaybolur. Bekleyen
 sepetin sonucu yeniden sorulur; AsilPOS'ta iptal edilmiş sepetin geç gelen ödemesi yalnız Token webhook'u yeniden gönderirse

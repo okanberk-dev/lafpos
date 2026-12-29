@@ -253,18 +253,25 @@ const musteriSec = state('@satis', 'musteri', async (page) => {
   await page.getByRole('dialog', { name: 'Müşteri', exact: true }).waitFor({ timeout: 5000 });
 });
 
+/** Denemenin kasası yalnız kendini dinler, ağ adresi yoktur: tabletin adresi ve karekodu görünsün diye uydurma adres */
+const AG_ADRESI = '192.168.1.10:4000';
+const agAdresiVer = (page) => page.route('**/api/ag/adres', (route) => route.fulfill({ json: { url: `http://${AG_ADRESI}`, degisim: null } }));
+
 /**
  * İşlemler › Müşteri ekranı (KS17): yansıtma açık, "Kasa 2" seçili; mağaza sözüyle ("adisyon" yok). Tercih cihazda kalır,
- * tarama bağlamı kapanınca gider
+ * tarama bağlamı kapanınca gider. Uydurma ağ adresi sonraki ekrana geçince bırakılır
  */
 const musteriEkraniPenceresi = state('@satis', 'musteri-ekrani', async (page) => {
+  await agAdresiVer(page);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  page.once('framenavigated', () => void page.unroute('**/api/ag/adres').catch(() => undefined));
   await islemler.act(page);
   await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click({ timeout: 5000 });
   const d = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
   const anahtar = d.getByRole('switch');
   if ((await anahtar.getAttribute('aria-checked', { timeout: 5000 })) !== 'true') await anahtar.click({ timeout: 5000 });
   await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
-  await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+  await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
 });
 
 /**
@@ -1069,6 +1076,7 @@ export async function runPerakende(browser) {
       await raporlarIngilizce(browser, server, a, failures, denetle);
       await yonetimKalanIngilizce(browser, server, a, failures, denetle);
       await stokSuzgecIngilizce(browser, server, a, failures, denetle);
+      await urunYenileAkisi(browser, server, a, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
@@ -1476,6 +1484,8 @@ export async function runPerakende(browser) {
     await yonetimKalanIngilizce(browser, server, a, failures, denetle);
     // Yönetim › Stok'un durum sekmeleri ve CSV'si şubenin dilinde (ekran ve indirilen dosya)
     await stokSuzgecIngilizce(browser, server, a, failures, denetle);
+    // Ürünü kasada olmayan belge ve "Ürünleri yenile" iki dilde
+    await urunYenileAkisi(browser, server, a, failures, denetle);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
@@ -2188,6 +2198,106 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Yönetim › Stok: ürünü kasada olmayan belge ve "Ürünleri yenile" (yanıtlar benzetimle; işin kendisi
+ * tests/stok-belgesi-urun-yenile.test.ts'te). Türkçe ve İngilizce, 320, 390 ve 1280 px: satır kaç ürünün eksik olduğunu ve
+ * ne yapılacağını söyler; erken basışta kalan süre yazar ve düğme süre dolunca açılır; alınamayınca neden, ürün hâlâ yoksa
+ * panelde bakılacak yer, işlenince belge uygulananlarda. "Panelden belgeleri al" aynı sonucu gösterir. Ürün listesi
+ * yenilenmeyen kasada düğme yok
+ */
+const URUN_YENILE = {
+  tr: {
+    al: 'Panelden belgeleri al', yenile: 'Ürünleri yenile', yok: '3 ürün kasada yok', yap: 'Ürünler kendiliğinden gelir, ardından belge işlenir. Acele varsa ürünleri yenileyin', bekle: (n) => `Ürünler ${n} saniye sonra yeniden alınabilir`,
+    hata: 'Ürünler yenilenemedi', neden: /^Asil yönetim paneline ulaşılamadı; /, hala: /^Ürünler yenilendi ama hâlâ gelmedi\. Asil yönetim panelinde bakın: /, kaldi: 'Ürünler yenilendi, bazıları hâlâ kasada yok', islendi: 'Ürünler yenilendi, 1 belge işlendi', kendi: 'Ürün kasaya gelince belge kendiliğinden işlenir', alindi: 'Belgeler alındı',
+  },
+  en: {
+    al: 'Get panel documents', yenile: 'Refresh products', yok: '3 products aren’t on this till', yap: 'Products arrive on their own, then the document is posted. In a hurry? Refresh products', bekle: (n) => `Products can be refreshed again in ${n} second${n === 1 ? '' : 's'}`,
+    hata: 'Products couldn’t be refreshed', neden: /^The Asil admin panel can’t be reached; /, hala: /^Products were refreshed but these still didn’t arrive\. Check them in the Asil admin panel: /, kaldi: 'Products refreshed, but some still aren’t on this till', islendi: 'Products refreshed, 1 document posted', kendi: 'The document is posted automatically once the products arrive', alindi: 'Documents received',
+  },
+};
+async function urunYenileAkisi(browser, server, a, failures, denetle) {
+  const at = Date.parse('2026-12-10T18:00:00Z');
+  const bekleyen = [{ belge: 9, tur: 'mal_kabul', surum: 2, neden: 'urun_yok', sayi: 3, at }, { belge: 10, tur: 'sayim', surum: 1, neden: 'onceki_belge', sayi: 1, at }];
+  const durum = { bagli: true, panelStok: true, sonDeneme: at, sonBasari: at, hata: null, elleKalan: 0, uygulananlar: [], bekleyenler: bekleyen, gidecek: 0, acik: [] };
+  for (const [viewport, dil] of ['kucuk-telefon', 'telefon', 'bilgisayar'].flatMap((v) => [[v, 'tr'], [v, 'en']])) {
+    const m = URUN_YENILE[dil];
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.mudur, { dil });
+    let adim = 'ekran';
+    let kart = durum;
+    let yanit = durum;
+    let menuYenile = true;
+    const denet = async (ad) => {
+      await settle(page);
+      const metin = await page.locator('section').filter({ has: page.getByRole('button', { name: m.al }) }).last().innerText();
+      if (dil === 'en' && TURKCE.test(metin)) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${metin.replace(/\s+/g, ' ').slice(0, 200)}`);
+      await denetle(page, [...problems], { viewport, role: 'mudur', ad: `ürünü eksik belge (${dil}) › ${ad}`, sinif: 'temiz', slug: `stok-urun-yok-${dil}-${ad}` });
+      problems.length = 0;
+    };
+    try {
+      await page.route('**/api/bootstrap', async (route) => {
+        const y = await route.fetch();
+        const govde = await y.json();
+        await route.fulfill({ response: y, json: { ...govde, integrations: { ...govde.integrations, menuYenile } } });
+      });
+      await page.route('**/api/stock/belgeler*', (route) => route.fulfill({ json: kart }));
+      for (const yol of ['al', 'urunler']) {
+        await page.route(`**/api/stock/belgeler/${yol}`, (route) => {
+          const { urunler: _sonuc, ...kalan } = yanit;
+          kart = kalan;
+          return route.fulfill({ json: yanit });
+        });
+      }
+      await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+      const dugme = page.getByRole('button', { name: m.yenile, exact: true });
+      const bas = async (sonuc, ek = {}, hangisi = dugme) => {
+        yanit = { ...durum, ...ek, urunler: sonuc };
+        await hangisi.and(page.locator(':enabled')).click({ timeout: 8000 });
+      };
+      await page.getByText(m.yok, { exact: true }).waitFor({ timeout: 8000 });
+      await page.getByText(m.yap, { exact: true }).waitFor({ timeout: 5000 });
+      if ((await dugme.count()) !== 1) problems.push('ürünü eksik tek belgede bir düğme beklenirdi');
+      await dugme.scrollIntoViewIfNeeded({ timeout: 5000 });
+      await denet('bekliyor');
+      adim = 'erken basış';
+      await bas({ durum: 'bekle', bekleMs: 3000 });
+      await page.getByText(m.bekle(3), { exact: true }).first().waitFor({ timeout: 5000 });
+      if (await dugme.isEnabled()) problems.push('süre dolmadan düğme açık');
+      // Ekrandaki süre azalır, dolunca satır kalkar
+      await page.getByText(m.bekle(1), { exact: true }).waitFor({ timeout: 8000 });
+      await page.getByText(m.bekle(3), { exact: true }).waitFor({ state: 'detached', timeout: 8000 });
+      adim = 'alınamadı';
+      await bas({ durum: 'hata', hata: 'Asil yönetim paneline ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak' });
+      await page.getByText(m.hata, { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText(m.neden).waitFor({ timeout: 5000 });
+      await denet('alinamadi');
+      adim = 'hâlâ yok';
+      await bas({ durum: 'yenilendi', islenen: [], kalan: [9] }, {}, page.getByRole('button', { name: m.al, exact: true }));
+      await page.getByText(m.kaldi, { exact: true }).first().waitFor({ timeout: 5000 });
+      await page.getByText(m.hala).waitFor({ timeout: 5000 });
+      if (await page.getByText(m.hata, { exact: true }).count()) problems.push('önceki basışın hatası ekranda kaldı');
+      await denet('hala-yok');
+      adim = 'işlendi';
+      await bas({ durum: 'yenilendi', islenen: [9], kalan: [] }, { bekleyenler: [], uygulananlar: [{ belge: 9, tur: 'mal_kabul', surum: 2, at, egitim: false, uygulanmayan: 0, bildirildi: true }] });
+      await page.getByText(m.islendi, { exact: true }).first().waitFor({ timeout: 5000 });
+      await dugme.waitFor({ state: 'detached', timeout: 5000 });
+      await denet('islendi');
+      adim = 'yenilenmeyen kasa';
+      menuYenile = false;
+      kart = durum;
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByText(m.kendi, { exact: true }).waitFor({ timeout: 8000 });
+      if (await dugme.count()) problems.push('ürün listesi yenilenmeyen kasada düğme var');
+      for (const p of problems) failures.push(`perakende · ${viewport} · ürünü eksik belge (${dil}) · ${adim}: ${p}`);
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · ürünü eksik belge (${dil}) · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-stok-urun-yok-${dil}-${viewport}-hata.png`) }).catch(() => undefined);
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
       await context.close();
     }
   }
@@ -6303,6 +6413,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
       await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
       const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      await agAdresiVer(page);
       await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
       await settle(page);
 
@@ -6313,7 +6424,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       if (await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).count()) failures.push(`${where}: yansıtma kapalıyken ekran seçici görünüyor`);
       await d.getByRole('switch').click({ timeout: 5000 });
       await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
-      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
       await settle(page);
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteri ekranı › pencere', sinif: 'satis', slug: 'musteri-ekrani-akis-pencere' });
       problems.length = 0;
@@ -6341,7 +6452,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       adim = 'yansıtmayı yeniden aç';
       await d.getByRole('switch').click({ timeout: 5000 });
       // Son seçilen ekran geri gelir: kasiyer "Kasa 2"yi yeniden seçmez, satış aynı ekranda yeniden yansır
-      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
       await kapat(d);
       await baslik.waitFor({ timeout: 10000 });
       await ekran.page.getByText(yastikAdi, { exact: true }).waitFor({ timeout: 8000 });

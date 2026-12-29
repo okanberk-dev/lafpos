@@ -20,6 +20,7 @@ import {
   type StokBelgeTuru,
   type StokOkutmaDTO,
   type StokOkutmaTuru,
+  type StokUrunYenilemeDTO,
 } from '@shared/stok-belgesi';
 import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
@@ -59,6 +60,7 @@ import {
   ozetiKuyrugaYaz,
   ozetKaydiMi,
   type HareketSaati,
+  sayimdaEksikUrun,
   type SayimGrubuKaydi,
   sayimSonucu,
   sonucuKuyrugaYaz,
@@ -76,6 +78,8 @@ import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
 import { saatOlcumuYaz, STOK_BELGE_DURUMU } from '../services/stok-saati';
 import { kasaKimligi } from './acilis-kasa';
 import { httpErrorText, networkErrorText, PANEL_DENEYIN, yanlisSubeMetni } from './lafmaliyet';
+import { belgeIcinYenile, menuYenilenir } from './menu-yenile';
+import { sayimdanOnceUrunler } from './panel-menu';
 import { arsivdenTamamla, arsivHatasi, arsivSorunu, type DevirBaglami, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
 import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
 
@@ -90,10 +94,13 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  *   geldiği an saklanır. Çekimi turu yapar (`stokBelgeTuru`): bağlantı sorusundan sonra, işaret kasanın son işlediğinden
  *   farklıysa işaret başına bir kez; sayfalı yanıtta aynı turda sonraki sayfa ve işaret ancak son sayfa işlenince
  *   "işlendi". Kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge
- *   varken panel menüsü uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
+ *   varken panel menüsü uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Biten sayımda kasada olmayan ürün varsa
+ *   sonuç hesaplanmadan önce ürün listesi bir kez (`sayimdanOnceUrunler`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
  *   sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim › Stok açılınca
  *   (en sık 60 sn; saatlik bekleme ve Retry-After sürerken istek yok) ve "Panelden belgeleri al" (en sık 30 sn; saatlik
- *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
+ *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). O basışta `urun_yok` ile bekleyen belge kaldıysa
+ *   ürün listesi de yenilenir ve belgeler bir kez daha alınır ("Ürünleri yenile" aynı işin belge listesiz başlayanı,
+ *   `stokUrunleriniYenile`); ürün listesi yalnız bu iki basışta istenir. Kendi zamanlayıcısı yoktur:
  *   dakikalık iş yalnız vakti gelmiş yeniden denemeye ve giden kutusuna bakar.
  * - **Sıra:** aynı listede önce onaylı mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar. Mal kabul, çıkış ya
  *   da transfer `urun_yok` ya da `depo_yok` ile beklerken sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
@@ -177,6 +184,11 @@ interface Durum {
    * bir belge var (adı eski: depolardan önceki kayıtla aynı alan)
    */
   urunYok?: boolean;
+  /**
+   * Bekleyen belge yeniden denenecek (`stokBelgeTetik`), liste henüz alınmadı: alınamazsa ya da kasa o arada kapanırsa işaret
+   * işlenmiş olsa da aynı beklemeyle sürer
+   */
+  yeniden?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
   /** Son alınan listedeki, kasadan okutulabilen açık belgeler (KP-55) */
   acik?: StokAcikBelgeDTO[];
@@ -309,7 +321,7 @@ const buildNow = () => installedVersion().build ?? null;
 /** Bu tur listeyi çekmeli mi (bütçe: sözleşme › Sıklık) */
 function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
   if (!d.alan || !d.panelIsaret) return 'panel stok işareti göndermedi';
-  const gerek = (d.panelIsaret !== d.islenen && d.panelIsaret !== d.islenenBaglanti) || d.islenenBuild !== buildNow() || d.islenenV !== konusulan(d);
+  const gerek = !!d.yeniden || (d.panelIsaret !== d.islenen && d.panelIsaret !== d.islenenBaglanti) || d.islenenBuild !== buildNow() || d.islenenV !== konusulan(d);
   const zamanli = d.hataTuru === 'saatlik' || d.hataTuru === 'hiz';
   const vakit = vaktiGeldi(d.sonraki ?? 0, now);
   switch (neden) {
@@ -339,6 +351,7 @@ function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
 }
 
 let calisan: Promise<TurSonucu> | null = null;
+let calisanNeden: TurNedeni | null = null;
 
 /**
  * Belge turu: gerekiyorsa listeyi (sayfa sayfa) çeker ve belgeleri sırayla işler. Aynı anda tek tur; süren tur varsa onu
@@ -346,6 +359,7 @@ let calisan: Promise<TurSonucu> | null = null;
  */
 export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu> {
   if (calisan) return calisan;
+  calisanNeden = opts.neden;
   calisan = tur(opts)
     .then(async (r) => {
       if (opts.neden === 'soru') {
@@ -387,10 +401,15 @@ async function devirTuru(elle: boolean, now = Date.now()): Promise<void> {
   await eksikleriKarsilastir(b, elle, now).catch((e) => console.error('[stok belgesi] belgeler karşılaştırılamadı:', e instanceof Error ? e.message : e));
 }
 
-/** `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
+/**
+ * `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden
+ * çeker. Süren tur belgeyi ürünler inmeden denemiş olabilir: önce o biter, belge hâlâ bekliyorsa yenisi başlar
+ */
 export function stokBelgeTetik(neden: 'menu' | 'gun'): void {
+  if (calisan) return void calisan.then(() => stokBelgeTetik(neden));
   try {
     if (!hazir() || !oku().urunYok) return;
+    yaz({ yeniden: true });
   } catch {
     return;
   }
@@ -549,10 +568,18 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
       return { ...sonuc, cekildi: false, neden: `durum ${res.status}` };
     }
     is.saatiOlc(liste);
+    const okunan = liste.belgeler.map((x) => belgeOku(x, v));
+    if (is.sayimdaEksikUrunVar(okunan)) {
+      await sayimdanOnceUrunler();
+      if (oku().sifirlama !== d.sifirlama) {
+        is.bitir(false);
+        return { ...sonuc, cekildi: false, neden: 'deneme bitti' };
+      }
+    }
     // Sayfanın depoları belgelerinden önce, tek işlemde (belgenin depo kimliği aynı yanıtın depolarındadır)
     const depolar = liste.depolar;
     if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
-    is.sayfa(liste.belgeler);
+    is.sayfa(okunan);
     sonuc.sayfa = sayfa + 1;
     isaret = liste.isaret;
     acik = liste.acik;
@@ -571,6 +598,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     islenenBaglanti: baglantiIsareti,
     islenenBuild: buildNow(),
     islenenV: v,
+    yeniden: false,
     acik,
     acikSayimlar,
     sonBasari: Date.now(),
@@ -641,9 +669,13 @@ class Islem {
     console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=bekliyor neden=${neden}${sayi !== null ? ` sayi=${sayi}` : ''}`);
   }
 
+  /** Sayfada sonucu hesaplanacak bir sayımın sayılan ürünü kasada yok mu */
+  sayimdaEksikUrunVar(okunan: ReturnType<typeof belgeOku>[]): boolean {
+    return okunan.some((x) => x.ok && x.belge.durum === 'kasada' && !this.denemede.has(x.belge.id) && tx((t) => sayimdaEksikUrun(t, x.belge)));
+  }
+
   /** Bir sayfanın belgeleri: önce mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar */
-  sayfa(ham: unknown[]) {
-    const okunan = ham.map((x) => belgeOku(x, this.v));
+  sayfa(okunan: ReturnType<typeof belgeOku>[]) {
     const gecerli = okunan.filter((x): x is { ok: true; belge: StokBelgesi } => x.ok).map((x) => x.belge);
     for (const x of okunan) {
       if (x.ok) continue;
@@ -800,11 +832,37 @@ export function stokBelgeEkranAcildi(now = Date.now()): void {
 /** "Panelden belgeleri al"a kalan süre; kasanın saati geri alındıysa eski basış ileride kalır, beklenmez */
 const elleKalan = (d: Durum, now: number) => Math.max(0, STOK_BELGE_ELLE_MS - Math.abs(now - (d.sonElle ?? 0)));
 
-/** "Panelden belgeleri al": en sık 30 sn; çekimi bekler, durumu döner */
-export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDurumuDTO> {
+/** Elle alımın ön koşulu: kasa belge alabiliyor ve panel gönderiyor; değilse 409 */
+function elleAlinabilir(): Durum {
   if (!hazir()) throw new HttpError(409, 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', 'panel_bagli_degil');
   const d = oku();
   if (!d.alan) throw new HttpError(409, 'Asil yönetim paneli bu şubeye henüz stok belgesi göndermiyor; bağlantı sorusunu bekleyin', 'stok_alan_yok');
+  return d;
+}
+
+/** Ürünü kasada olmadığı için bekleyen belgeler */
+const urunuEksikler = () => (oku().bekleyenler ?? []).filter((b) => b.neden === 'urun_yok').map((b) => b.belge);
+
+/**
+ * Ürün listesini "Menüyü yenile"nin yoluyla yeniler ve ürünü eksik belgeleri yeniden dener. `listeYeni`: belge listesi bu
+ * basışta alındı, ürünlerde değişen olmadıysa bir daha istenmez
+ */
+async function urunleriYenile(user: { id: string; name: string }, eksik: number[], listeYeni: boolean): Promise<StokUrunYenilemeDTO> {
+  const r = await belgeIcinYenile(user);
+  if (r.durum !== 'yenilendi') return r;
+  if (r.degisti || !listeYeni) {
+    // Ürünler inmeden başlamış tur belgeyi eski ürünlerle bırakmış olabilir: biter, sonra yenisi. Ürünlerin uygulanmasıyla
+    // başlayan tura (`stokBelgeTetik`) katılınır
+    if (calisanNeden !== 'menu') await calisan;
+    await stokBelgeTuru({ neden: 'elle' });
+  }
+  if (oku().hata) return { durum: 'yenilendi', islenen: [], kalan: [] };
+  return { durum: 'yenilendi', islenen: tx((t) => eksik.filter((id) => uygulanmis(t, id))), kalan: urunuEksikler() };
+}
+
+/** "Panelden belgeleri al": en sık 30 sn; çekimi bekler, durumu döner. Ürünü kasada olmayan belge kaldıysa ürünleri de yeniler */
+export async function stokBelgeleriElleAl(user: { id: string; name: string }, now = Date.now()): Promise<StokBelgeDurumuDTO> {
+  const d = elleAlinabilir();
   const kalan = elleKalan(d, now);
   // Süre ayrıca sayı olarak gider: İngilizce arayüz iletiyi kendi dilinde, süresiyle yazar (src/lib/api.ts hataCevirisi)
   if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(kalan / 1000) });
@@ -813,11 +871,24 @@ export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDu
   if (bekle > 0) throw new HttpError(429, `Asil yönetim paneli çok istek geldiğini söyledi; ${Math.ceil(bekle / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(bekle / 1000) });
   yaz({ sonElle: now });
   await stokBelgeTuru({ neden: 'elle', now });
+  // Liste alınamadıysa bekleyenler eskidir: ürün listesi istenmez
+  const eksik = oku().hata || !menuYenilenir() ? [] : urunuEksikler();
+  const urunler = eksik.length ? await urunleriYenile(user, eksik, true) : null;
   if (devirAcik()) {
     tx((t) => gecisleriYenidenDene(t, kasaSubesi(), HIZ_METNI, now));
     await devirTuru(true, now);
   } else await stokBelgeKuyrugunuGonder();
-  return stokBelgeDurumu(now);
+  return { ...stokBelgeDurumu(now), ...(urunler ? { urunler } : {}) };
+}
+
+/** "Ürünleri yenile" (ürünü kasada olmayan belgenin satırında): ürünleri yeniler, belgeleri yeniden dener. Bekleyen kalmadıysa istek yok */
+export async function stokUrunleriniYenile(user: { id: string; name: string }): Promise<StokBelgeDurumuDTO> {
+  elleAlinabilir();
+  const eksik = urunuEksikler();
+  if (!eksik.length) return stokBelgeDurumu();
+  const urunler = await urunleriYenile(user, eksik, false);
+  await stokBelgeKuyrugunuGonder();
+  return { ...stokBelgeDurumu(), urunler };
 }
 
 /** Yönetim › Stok'un "Panelden gelen belgeler" kartı */

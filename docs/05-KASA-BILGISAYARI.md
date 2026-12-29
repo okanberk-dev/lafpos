@@ -791,6 +791,20 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
 ## 5. Tabletler, telefonlar, patron
 
 - Aynı ağdaki cihazlar: `http://<kasa-ip>:4000`; adres ve karekod Yönetim › Ağ ve uzaktan erişim'de. Kurulum gerekmez.
+- **Kasanın adresi değişirse** (modem bilgisayara yeni IP verdi; açık tabletler eski adrese sormayı sürdürür, kendileri
+  bulamaz): kasa ağdaki cihazların bağlandığı adresleri hatırlar, açılışta ve dakikada bir kendi kart listesine bakar
+  (`server/lib/adres-takip.ts`, ağa istek yok). Son bir haftada kullanılan bir adres iki tur üst üste hiçbir gerçek kartta
+  yoksa (kasa yeni takılan başka karta geçtiyse on tur) giriş yapılmış bütün kasa ekranlarında "Kasa
+  bilgisayarının ağ adresi değişti" satırı çıkar; dokununca yeni karekod açılır, PIN'i olan herkes okutabilir. Denetim
+  kaydına yazılır, patronun telefonuna 08.00 ile 23.00 arasında bir bildirim gider (iki haber arası en az 6 saat; gidene dek
+  eski adres dönerse hiç gitmez). "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; kaybolan adres geri
+  gelirse ya da 7 gün geçerse kendiliğinden kalkar. Kopan kablo, eklenen ikinci kart, sanal kart, Tailscale ve VPN
+  değişiklik sayılmaz; yazıcının kendi ağı gibi hiçbir tabletin bağlanmadığı kart yeni adres diye gösterilmez
+  (bilinen sınır: eski ağ dururken bağlanan yeni modem de böyle sayılır; eski ağ sonra kapanırsa kasa yenisini ancak bir cihaz oradan bağlanınca söyler); hiç tablet bağlanmayan kasada satır çıkmaz.
+  Kasa Windows'a sabit IP yazmaz (başka cihazla çakışabilir, modem değişince kasa internetten kopar): kalıcısı modemdeki
+  sabitlemedir (§1).
+- Müşteriye dönük tabletin adresi kasa bilgisayarında `localhost` değil kasanın ağdaki adresidir (`src/lib/ag-adresi.ts`):
+  adisyon ve mağaza satış ekranı › Müşteri ekranı'nda karekoduyla, Yönetim › Müşteri ekranı'nda yazıyla.
 - **Ana ekrana ekleme (27 Kasım 2026):** kullanıcı menüsünde (kişi düğmesi › Bu cihaz ve oturum) **Ana ekrana ekle**
   cihaza göre yolu söyler ya da açar (`src/lib/pwa.ts`): iPad ve iPhone'da Safari › Paylaş › Ana Ekrana Ekle (kafenin
   ağındaki http adresinde de adres çubuksuz açılır); Chrome ve Edge güvenli adreste (https) kendi yükleme penceresini

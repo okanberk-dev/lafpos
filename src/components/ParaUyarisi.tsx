@@ -56,7 +56,7 @@ function olaydanEkle(qc: QueryClient, e: Parameters<Parameters<typeof onLive>[0]
   if (e.topic !== 'okc' || !e.orderId || (e.kod !== 'K-301' && e.kod !== 'K-302')) return;
   const { orderId, kod } = e;
   qc.setQueryData<ParaUyarisiDTO[]>(ANAHTAR, (eski = []) =>
-    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : sirala([{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: e.tutar ?? null, kapali: !!e.kapali, kayit: e.kayit ?? null }, ...eski]),
+    eski.some((u) => u.orderId === orderId && u.kod === kod) ? eski : sirala([{ id: `olay:${orderId}`, orderId, no: e.no ?? null, kod, at: Date.now(), tutar: e.tutar ?? null, islenecek: e.islenecek ?? null, kapali: !!e.kapali, ...(e.geri ? { geri: true } : {}), kayit: e.kayit ?? null }, ...eski]),
   );
   sonUyariEkle({ kod, kayit: e.kayit });
 }
@@ -87,8 +87,18 @@ export function ParaUyarisiSeridi() {
   );
 }
 
+type K301 = Pick<ParaUyarisiDTO, 'kapali' | 'islenecek' | 'tutar' | 'geri'>;
+/**
+ * K-301'in hâli: tutar elle işlenecek (`kismi`: bir kısmı, kalanı geri verilir), adisyon kapandı ya da kalemleri başka yoldan
+ * ödendi (`kapali`, `fazla`: para geri verilir); `geri`: geri verildi denmişti, adisyonda yeri açıldı, para bizde mi sorulur
+ */
+const k301Hali = (u: K301) => (u.geri ? 'geri' : u.kapali ? 'kapali' : u.islenecek === 0 ? 'fazla' : u.islenecek != null && u.tutar != null && u.islenecek < u.tutar ? 'kismi' : 'acik');
 /** K-301'in cümlesi: uyarıyı kapatabilen kişiye ne yapacağı, öteki kişiye yöneticiyi çağırması söylenir */
-export const k301Anahtari = (kapali: boolean, yetkili: boolean) => `paraUyari.${kapali ? 'kapali' : 'acik'}${yetkili ? 'Yetkili' : 'Personel'}` as const;
+export const k301Anahtari = (u: K301, yetkili: boolean) => {
+  const hal = k301Hali(u);
+  if (yetkili) return `paraUyari.${hal}Yetkili` as const;
+  return `paraUyari.${hal === 'kismi' ? 'acik' : hal}Personel` as const;
+};
 
 /** Tek uyarı: ne oldu, ne yapılacak, kod; Adisyona git, Anladım, Kopyala. `yerinde`: adisyonun kendi penceresinde (gitme düğmesi yok) */
 export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde = false, className }: { uyari: ParaUyarisiDTO; kalan?: number; onHepsi?: () => void; onGit?: () => void; yerinde?: boolean; className?: string }) {
@@ -108,29 +118,39 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde
   const kapatilir = !u.id.startsWith('olay:');
 
   const tutar = u.tutar == null ? null : tl(u.tutar);
-  // Yapılacak iş kişiye ve adisyonun hâline göre: açık adisyonda tutar elle işlenir, kapanmışta cihazın fişi geri alınır
+  // Yapılacak iş kişiye ve adisyonun hâline göre: açık adisyonda tutar elle işlenir, yeri kalmadıysa para geri verilir
+  const hal = u.kod === 'K-301' ? k301Hali(u) : null;
+  const tutarlar = { tutar: tutar ?? '', islenecek: tl(u.islenecek ?? u.tutar ?? 0), geri: tl((u.tutar ?? 0) - (u.islenecek ?? 0)) };
   const metin =
     u.kod === 'K-301'
       ? tutar == null
         ? t('uyariKod.K301.metin')
-        : t(k301Anahtari(!!u.kapali, can('odeme.iade')), { tutar })
+        : t(k301Anahtari(u, can('odeme.iade')), tutarlar)
       : tutar == null
         ? `${t('uyariKod.K302.baslik')}. ${t('uyariKod.K302.yap')}`
         : t(uyariAnahtari(u.kod, 'metin'), { tutar });
 
-  const kapat = async () => {
-    if (u.kod === 'K-301' && tutar != null) {
-      const durum = u.kapali ? 'kapali' : 'acik';
-      if (!(await confirmDialog({ title: t('paraUyari.onay.baslik'), body: t(`paraUyari.onay.${durum}`, { tutar }), confirmLabel: t(`paraUyari.onay.${durum}Dugme`), tone: 'primary', focus: 'cancel' }))) return;
+  /** `geri`: geri verildi denmiş paranın cevabı (döndü mü, bizde mi) */
+  const kapat = async (geri?: boolean) => {
+    // Para elle işlenecek mi, müşteriye mi dönüyor
+    const elleIslenir = hal === 'geri' ? geri === false : hal === 'acik' || hal === 'kismi';
+    if (hal && tutar != null) {
+      const durum = hal === 'kismi' ? 'kismi' : elleIslenir ? 'acik' : 'kapali';
+      if (!(await confirmDialog({ title: t('paraUyari.onay.baslik'), body: t(`paraUyari.onay.${durum}`, tutarlar), confirmLabel: t(elleIslenir ? 'paraUyari.onay.acikDugme' : 'paraUyari.onay.kapaliDugme'), tone: 'primary', focus: 'cancel' }))) return;
     }
     setBekle(true);
     try {
-      const kalanlar = await withApproval((pin) => post<ParaUyarisiDTO[]>(`/okc/para-uyarilari/${u.id}/onay`, { approverPin: pin }));
+      // Kutuda yazan durum da gider: adisyon bu arada değiştiyse kasa uyarıyı kapatmaz, yeni yazı okunur
+      const gorulen = hal ? { tutar: u.tutar, islenecek: u.islenecek, kapali: u.kapali } : undefined;
+      const kalanlar = await withApproval((pin) => post<ParaUyarisiDTO[]>(`/okc/para-uyarilari/${u.id}/onay`, { approverPin: pin, gorulen, geri }));
       if (!kalanlar) return;
       qc.setQueryData(ANAHTAR, kalanlar);
       void qc.invalidateQueries({ queryKey: ['okc', u.orderId] });
-      toast.info(u.kod === 'K-301' && !u.kapali && tutar != null ? t('paraUyari.kapandi', { tutar }) : t('paraUyari.kapandiSade'));
+      // Geri verilen paranın cevabı verildi, işlenecek başka tutar var: kutu onun için durur
+      if (kalanlar.some((x) => x.id === u.id)) return;
+      toast.info(elleIslenir && u.tutar != null ? t('paraUyari.kapandi', { tutar: tl(u.islenecek ?? u.tutar) }) : t('paraUyari.kapandiSade'));
     } catch (e) {
+      void qc.invalidateQueries({ queryKey: ANAHTAR });
       toast.err(errorMessage(e));
     } finally {
       setBekle(false);
@@ -167,11 +187,22 @@ export function ParaUyarisiKutusu({ uyari: u, kalan = 0, onHepsi, onGit, yerinde
             <Button size="sm" variant="secondary" onClick={() => void kopya.kopyala()}>
               {t(kopya.durum === 'alindi' ? 'uyariKod.kopyalandi' : 'uyariKod.kopyala')}
             </Button>
-            {kapatilir && (
-              <Button size="sm" variant="secondary" loading={bekle} onClick={() => void kapat()}>
-                {t('paraUyari.anladim')}
-              </Button>
-            )}
+            {kapatilir &&
+              (hal === 'geri' ? (
+                // Cevabı yalnız yetkili bilir: öteki kişiye "yöneticiyi çağırın" yazar, düğmeler yetkili PIN'i ister
+                <>
+                  <Button size="sm" variant="secondary" disabled={bekle} onClick={() => void kapat(true)}>
+                    {t('paraUyari.geriVerildi')}
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={bekle} onClick={() => void kapat(false)}>
+                    {t('paraUyari.paraBizde')}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="secondary" loading={bekle} onClick={() => void kapat()}>
+                  {t('paraUyari.anladim')}
+                </Button>
+              ))}
           </div>
         </div>
       </div>

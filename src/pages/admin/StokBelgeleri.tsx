@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { IS_ETIKET_EN_COK } from '@shared/etiket';
 import type { EtiketBelgesiDTO } from '@shared/etiket-ekrani';
-import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokDevirDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
+import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokDevirDurumuDTO, StokUrunYenilemeDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
 import { Badge, Card, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
-import { errorMessage, get, post } from '@/lib/api';
+import { errorMessage, get, hataDegerleri, post } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
+import { useBootQuery } from '@/lib/boot';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { belgeUrunleriEkle } from '@/lib/etiket-listesi';
+import { useTick } from '@/lib/hooks';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { type BekleyenOkutma, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { sunucuMetni } from '@/lib/sunucu-metni';
@@ -28,6 +30,8 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  * stok çıkışı ve depo transferi kendiliğinden stoğa işlenir; kart son alımı ve hatasını, bekleyen belgeleri nedeniyle
  * (belgedeki depo kasada tanımlı değilse o da), son uygulananları gösterir. "Panelden belgeleri al" en sık 30 saniyede
  * bir (sunucu da denetler). Ekran açılınca liste arka planda en sık dakikada bir çekilir (ilk okumanın `ekran=1`'i).
+ * Ürünü kasada olmayan belgenin satırı ne yapılacağını söyler; "Ürünleri yenile" (menüsü yenilenen kasada) ürün listesini
+ * alıp belgeyi yeniden dener, "Panelden belgeleri al" da böyle belge kalınca aynısını yapar.
  * Panelde açık sayım, mal kabul ve stok çıkışları üstte, türü, sayımın kapsamı ve iç depodaysa yeriyle: "Okut" kasadan
  * okutma penceresini açar (KP-55, `BelgeOkutma`). Sayıldığı doğrulanmamış ya da sayılmamış okutması olan belgeler (kapanmış
  * olsa da) en üstte uyarıyla durur. Denemenin devri paneli beklerken ya da panel onu kabul etmeyince kart bunu söyler.
@@ -40,6 +44,9 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
   const ilk = useRef(true);
   const patron = useAuth((st) => st.me?.role === 'patron');
   const [geriGetir, setGeriGetir] = useState(false);
+  const yenilenir = !!useBootQuery().data?.integrations.menuYenile;
+  /** Son basışta ürünlerin yenilenmesinin sonucu: kart kendiliğinden tazelenince de kalır */
+  const [urunler, setUrunler] = useState<{ sonuc: StokUrunYenilemeDTO; an: number } | null>(null);
   const q = useQuery({
     queryKey: ANAHTAR,
     queryFn: () => {
@@ -48,16 +55,38 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
       return get<StokBelgeDurumuDTO>(`/stock/belgeler${ekran ? '?ekran=1' : ''}`);
     },
   });
+  const yaz = (d: StokBelgeDurumuDTO) => {
+    qc.setQueryData(ANAHTAR, d);
+    setUrunler(d.urunler ? { sonuc: d.urunler, an: Date.now() } : null);
+  };
+  /** Ürünler yenilendiyse belgenin sonucunu söyler; söylenecek yoksa false */
+  const urunBildirimi = (u: StokUrunYenilemeDTO | undefined): boolean => {
+    if (u?.durum !== 'yenilendi' || !(u.kalan.length || u.islenen.length)) return false;
+    if (u.kalan.length) toast.warn(t('stok.belgeler.urunKaldi'));
+    else toast.ok(t('stok.belgeler.urunGeldi', { sayi: u.islenen.length }));
+    return true;
+  };
   const al = useMutation({
     mutationFn: () => post<StokBelgeDurumuDTO>('/stock/belgeler/al'),
     onSuccess: (d) => {
-      qc.setQueryData(ANAHTAR, d);
-      toast.ok(d.hata || d.arsiv ? t('stok.belgeler.alinamadi') : t('stok.belgeler.alindi'));
+      yaz(d);
+      if (d.hata || d.arsiv) toast.ok(t('stok.belgeler.alinamadi'));
+      else if (!urunBildirimi(d.urunler)) toast.ok(t('stok.belgeler.alindi'));
+    },
+    onError: (e) => toast.err(errorMessage(e)),
+  });
+  const yenile = useMutation({
+    mutationFn: () => post<StokBelgeDurumuDTO>('/stock/belgeler/urunler'),
+    onSuccess: (d) => {
+      yaz(d);
+      if (!urunBildirimi(d.urunler) && d.urunler?.durum === 'yenilendi' && d.hata) toast.warn(t('stok.belgeler.alinamadi'));
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
   const d = q.data;
   const bekle = useKalanSure(d?.elleKalan ?? 0, q.dataUpdatedAt);
+  const bekleMs = urunler?.sonuc.durum === 'bekle' ? urunler.sonuc.bekleMs : 0;
+  const urunBekle = useKalanSure(bekleMs, urunler?.an ?? 0);
   const hazir = !!d?.bagli && d.panelStok;
   const durum = !d ? undefined : d.sonBasari ? t('stok.belgeler.sonAlim', { an: tarihSaat(d.sonBasari, dil) }) : t('stok.belgeler.hicAlinmadi');
 
@@ -66,7 +95,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
       title={t('stok.belgeler.baslik')}
       subtitle={durum}
       actions={
-        <Button icon={<RefreshCw aria-hidden="true" />} loading={al.isPending} disabled={!hazir || bekle} onClick={() => al.mutate()}>
+        <Button icon={<RefreshCw aria-hidden="true" />} loading={al.isPending} disabled={!hazir || bekle || yenile.isPending} onClick={() => al.mutate()}>
           {t('stok.belgeler.al')}
         </Button>
       }
@@ -119,9 +148,24 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
             {d!.bekleyenler.length > 0 && (
               <section>
                 <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.bekleyenler')}</h3>
+                {d!.bekleyenler.some((b) => b.neden === 'urun_yok') && (
+                  <div role="status" className="mt-2 empty:hidden">
+                    {urunler?.sonuc.durum === 'hata' && (
+                      <Notice tone="warn" title={t('stok.belgeler.urunAlinamadi')}>
+                        {sunucuMetni(dil, urunler.sonuc.hata)}
+                      </Notice>
+                    )}
+                    {urunBekle && <UrunBekleme ms={bekleMs} an={urunler!.an} />}
+                  </div>
+                )}
                 <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
                   {d!.bekleyenler.map((b) => (
-                    <BekleyenSatiri key={b.belge} b={b} />
+                    <BekleyenSatiri
+                      key={b.belge}
+                      b={b}
+                      halaYok={urunler?.sonuc.durum === 'yenilendi' && urunler.sonuc.kalan.includes(b.belge)}
+                      yenile={yenilenir ? { bas: () => yenile.mutate(), suruyor: yenile.isPending, kapali: !hazir || urunBekle || al.isPending } : null}
+                    />
                   ))}
                 </ul>
               </section>
@@ -259,14 +303,38 @@ function AcikSatiri({ b, onOkut }: { b: StokAcikBelgeDTO; onOkut: () => void }) 
   );
 }
 
-function BekleyenSatiri({ b }: { b: StokBekleyenBelgeDTO }) {
+/** Ürünlerin yeniden alınabilmesine kalan süre, saniyede bir azalır; ekran okuyucu onu bir kez okur */
+function UrunBekleme({ ms, an }: { ms: number; an: number }) {
   const t = useT();
+  const dil = useDilDegeri();
+  const now = useTick(1000);
+  const cumle = (kalan: number) => t('stok.belgeler.urunSonra', { sure: hataDegerleri({ beklemeSn: Math.max(kalan, 1) / 1000 }, dil).sure! });
   return (
-    <li className="py-2.5">
-      <span className="block text-sm font-medium text-[var(--admin-text)]">
-        {b.tur ? t(`stok.tur.${b.tur}`) : t('stok.belgeler.belge')} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.kimlik', { belge: b.belge, surum: b.surum })}</span>
+    <Notice tone="info">
+      <span className="sr-only">{cumle(ms)}</span>
+      <span aria-hidden="true">{cumle(an + ms - now)}</span>
+    </Notice>
+  );
+}
+
+/** `halaYok`: son yenilemeden sonra da ürünü gelmedi. `yenile`: kasanın ürün listesi yenilenmiyorsa (menü panelden ya da siteden gelmiyor) null */
+function BekleyenSatiri({ b, halaYok, yenile }: { b: StokBekleyenBelgeDTO; halaYok: boolean; yenile: { bas: () => void; suruyor: boolean; kapali: boolean } | null }) {
+  const t = useT();
+  const urunYok = b.neden === 'urun_yok';
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+      <span className="min-w-0 flex-[1_1_14rem]">
+        <span className="block text-sm font-medium text-[var(--admin-text)]">
+          {b.tur ? t(`stok.tur.${b.tur}`) : t('stok.belgeler.belge')} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.kimlik', { belge: b.belge, surum: b.surum })}</span>
+        </span>
+        <span className="block text-xs text-[var(--admin-text-soft)]">{t(`stok.belgeler.neden.${b.neden}`, { sayi: b.sayi ?? 0 })}</span>
+        {urunYok && <span className="block text-xs text-[var(--admin-text-soft)]">{t(halaYok ? 'stok.belgeler.urunHala' : yenile ? 'stok.belgeler.urunYenileyin' : 'stok.belgeler.urunBekle')}</span>}
       </span>
-      <span className="block text-xs text-[var(--admin-text-soft)]">{t(`stok.belgeler.neden.${b.neden}`, { sayi: b.sayi ?? 0 })}</span>
+      {urunYok && yenile && (
+        <Button icon={<RefreshCw aria-hidden="true" />} loading={yenile.suruyor} disabled={yenile.kapali} onClick={yenile.bas} className="shrink-0">
+          {t('stok.belgeler.urunleriYenile')}
+        </Button>
+      )}
     </li>
   );
 }

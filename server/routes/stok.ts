@@ -15,7 +15,7 @@ import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { panelEsigiVar, stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
 import { eksikBelgeleriGeriGetir, eksikBelgeListesi, geriGetirmeDenetimi, geriGetirmeOnizlemesi } from '../services/stok-geri-getir';
-import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeKuyrugunuGonder, stokBelgeleriElleAl } from '../sync/stok-belgesi';
+import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeKuyrugunuGonder, stokBelgeleriElleAl, stokUrunleriniYenile } from '../sync/stok-belgesi';
 import { patronPiniDogrula } from './admin';
 
 /**
@@ -102,8 +102,14 @@ stokRoutes.get('/belgeler', (c) => {
   return c.json(stokBelgeDurumu());
 });
 
-/** "Panelden belgeleri al": listeyi hemen çeker ve işler (en sık 30 sn; 429) */
-stokRoutes.post('/belgeler/al', async (c) => c.json(await stokBelgeleriElleAl()));
+/** "Panelden belgeleri al": listeyi hemen çeker ve işler (en sık 30 sn; 429); ürünü kasada olmayan belge kaldıysa ürünleri de yeniler */
+stokRoutes.post('/belgeler/al', async (c) => c.json(await stokBelgeleriElleAl(c.get('user'))));
+
+/**
+ * "Ürünleri yenile": ürünü kasada olmayan belge için "Menüyü yenile"nin işi ve belgelerin yeniden denenmesi. Ayrı yetki
+ * istemez: "Menüyü yenile" oturumdaki her kullanıcıya açıktır, buradaki `stok.yonet` ondan dardır
+ */
+stokRoutes.post('/belgeler/urunler', async (c) => c.json(await stokUrunleriniYenile(c.get('user'))));
 
 /** Panelde olup kasada olmayan belgeler. Kasa ya da panel henüz bilmiyorsa `acik` false, panele istek gitmez */
 stokRoutes.get('/geri-getir', async (c) => c.json(await eksikBelgeListesi(c.get('user'))));

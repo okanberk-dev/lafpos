@@ -11,6 +11,14 @@ export function isTailscaleV4(address: string): boolean {
 /** Tabletin bağlanacağı adres sanal ağ kartında değildir (WSL, Hyper-V, VirtualBox, VMware, Docker) */
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|vboxnet|bridge/i;
 
+/** VPN kartları: adresleri tablette açılmaz. Radmin (26.x) ve Hamachi (25.x) adres aralığından da düşer */
+const VPN = /vpn|zerotier|hamachi|radmin|wireguard|nordlynx|\btap\b|\btun\d*\b/i;
+/** Modemin dağıttığı adresler (RFC 1918); 192.168.137.1 Windows'un kendi paylaşım noktası */
+const yerelAgda = (adres: string) => /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(adres) && adres !== '192.168.137.1';
+
+/** Tabletlerin bağlanabileceği kartlar: sanal kart, VPN ve paylaşım noktası dışında kafenin ağı */
+export const gercekAglar = (info: NetworkInfoDTO): NetAddressDTO[] => info.lan.filter((a) => !VIRTUAL.test(a.name) && !VPN.test(a.name) && yerelAgda(a.address));
+
 /** Sunucunun dinlediği adresler: kafenin ağı ve Tailscale. Bağlantısız (169.254) ve iç adresler atlanır */
 export function networkInfo(interfaces = networkInterfaces()): NetworkInfoDTO {
   const lan: NetAddressDTO[] = [];

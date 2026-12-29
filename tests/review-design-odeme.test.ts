@@ -66,8 +66,8 @@ describe('ekranın kuralları (kaynak)', () => {
     const pay = src('PaymentModal.tsx');
     expect(pay).toMatch(/const valid = [^;]*!cariOver/);
     // Metinler sözlükte (KS08): Türkçesi eski metnin aynısı
-    // Önünde yalnız cihazda alınmış ödeme durur (K-301: ikinci kez para alınmaz)
-    expect(pay).toMatch(/const payStep = alinmisOdeme\s*\? tt\('odeme\.adim\.cihazdaAlindi'\)\s*: cariOver\s*\? tt\('odeme\.adim\.sinirAsiliyor'\)/);
+    // Önünde yalnız cihazda alınmış ödeme durur (K-301: ikinci kez para alınmaz, "Başka yoldan aldım" fazlasını yazmaz)
+    expect(pay).toMatch(/const payStep = alinmisOdeme\s*\? tt\('odeme\.adim\.cihazdaAlindi'\)\s*: elleEngeli\s*\? elleEngeli\s*: elleTuruYok\s*\? tt\('odeme\.adim\.turSecin'\)\s*: cariOver\s*\? tt\('odeme\.adim\.sinirAsiliyor'\)/);
     expect(tr['odeme.adim.sinirAsiliyor']).toBe('Açık hesap sınırı aşılıyor');
     expect(pay).toMatch(/tt\('odeme\.acikHesabaYazildi'/);
     expect(cevir('tr', 'odeme.acikHesabaYazildi', { tutar: '₺90,00' })).toBe('₺90,00 açık hesaba yazıldı');

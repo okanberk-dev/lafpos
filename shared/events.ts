@@ -91,6 +91,10 @@ export interface LiveEvent {
   /** okc.paid ve okc.error (K-301): cihazın fişindeki tutar. okc.error: adisyon artık açık değil (ParaUyarisiDTO ile aynı) */
   tutar?: number;
   kapali?: boolean;
+  /** okc.error (K-301): tutarın adisyona işlenecek kısmı (ParaUyarisiDTO ile aynı) */
+  islenecek?: number;
+  /** okc.error (K-301): bu para için "geri verildi" denmişti (ParaUyarisiDTO ile aynı) */
+  geri?: boolean;
 }
 
 /**

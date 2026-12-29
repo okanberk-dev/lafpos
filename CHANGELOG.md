@@ -4,13 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.140.0 (29 Aralık 2026)
+## 0.142.0 (29 Aralık 2026)
 
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
 - Yazarkasada alınan ama adisyona yazılamayan ödeme, bir yetkili kapatana kadar bütün kasa ekranlarında kırmızı kutuda
   durur; o adisyondan yeniden ödeme alınmaz ve hesabı değişmez. Uyarı kapatılınca aynı tutar "Başka yoldan aldım" ile
   yazılır, cihaza ikinci kez gitmez. Başka müşterinin kendi kalemi için ödediği para bu tutarın yerine sayılmaz.
+- Müşteri aynı ürünü hem cihazda hem kasada ödediyse kasa bunu söyler, fişi iptal etmenizi ya da parayı geri vermenizi ister;
+  o para başka müşterinin hesabına yazılmaz. Cihazda alınan para yazılmadan adisyon kapanırsa uyarı yeniden çıkar. Geri
+  verdiğinizi söylediğiniz tutar bir daha istenmez; yeri yeniden açılırsa kasa yalnız "Geri verildi" mi "Para bizde" mi sorar.
 - Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz. Bağlantı dönünce
   sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz. Para üstü en son yazdığınız nakde göre hesaplanır.
   Asistana söylenen ödeme de böyledir.
@@ -20,6 +23,33 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
+## 0.141.0 (29 Aralık 2026)
+
+- Modem kasa bilgisayarına yeni ağ adresi verirse kasa bunu kendisi söyler: giriş yapılmış kasa ekranlarının üstünde sarı bir
+  satır çıkar, dokununca tablet ve telefonların okutacağı yeni karekod açılır; patronun telefonuna da haber gider. Eski adres
+  geri gelirse satır kendiliğinden kalkar.
+- Müşteriye dönük tablet için yazan adres artık kasanın ağdaki adresidir ve karekoduyla görünür; kasa bilgisayarında tablette
+  açılmayan bir adres yazıyordu.
+
+## 0.140.0 (29 Aralık 2026)
+
+- Mağaza: Yönetim › Stok'taki "Panelden belgeleri al" artık bekleyen belgenin eksik ürünlerini de getirir, belge aynı basışta
+  işlenir; gün kapalıyken de.
+- Mağaza: ürünü eksik belgenin satırında kaç ürünün kasada olmadığı ve "Ürünleri yenile" düğmesi görünür. Basmak zorunlu
+  değildir, ürünler kendiliğinden de gelir. Yenilemeden sonra da gelmeyen ürün için nereye bakılacağını yazar.
+
+## 0.139.3 (29 Aralık 2026)
+
+- Mağaza: biten sayımda henüz kasada olmayan bir ürün varsa kasa, sonucu hesaplamadan önce yeni ürünleri Asil yönetim
+  panelinden kendiliğinden alır; gün kapalıyken de. Ürünler alınamazsa sayım yine beklemeden sonuçlanır.
+- Mağaza: kasa yeni ürünleri aldıktan hemen sonra kapanırsa, açılınca bekleyen belgeyi yine kendiliğinden işler.
+
+## 0.139.2 (29 Aralık 2026)
+
+- Mağaza: ürünü henüz kasada olmayan mal kabul, stok çıkışı ya da transfer beklerken kasa yeni ürünleri gün kapalıyken de Asil
+  yönetim panelinden kendiliğinden alır, belge ve onu bekleyen sayımlar kendiliğinden işlenir. Kasada düğmeye basmak ya da gün
+  açmak gerekmez.
 
 ## 0.139.1 (29 Aralık 2026)
 

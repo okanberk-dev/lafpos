@@ -47,8 +47,9 @@ okcRoutes.get('/status', (c) => c.json(okcStatus(c.get('user'))));
 okcRoutes.get('/para-uyarilari', (c) => c.json(paraUyarilari()));
 
 okcRoutes.post('/para-uyarilari/:id/onay', async (c) => {
-  const input = await body(c, z.object({ approverPin: z.string().nullish() }));
-  uyariyiKapat(actorFrom(c, input.approverPin), c.req.param('id'));
+  const gorulen = z.object({ tutar: z.number().int().nullable(), islenecek: z.number().int().nullable(), kapali: z.boolean() });
+  const input = await body(c, z.object({ approverPin: z.string().nullish(), gorulen: gorulen.nullish(), geri: z.boolean().nullish() }));
+  uyariyiKapat(actorFrom(c, input.approverPin), c.req.param('id'), input);
   return c.json(paraUyarilari());
 });
 

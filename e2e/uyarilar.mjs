@@ -229,6 +229,63 @@ export async function runUyarilar(browser, yalniz = null) {
       assert((await oku()).status === 'kapali', 'öbür kalem ödenince adisyon kapanmadı');
     });
 
+    await step('"Geri verildi" denmiş cihaz parasının yeri açılınca kutu yerinde yenilenir ve sorar: Para bizde ya da Geri verildi; bir kısmı sığıyorsa iki tutar da yazar', async () => {
+      const lira = (kurus) => `₺${(kurus / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`;
+      /** Sepet iptal sayıldı, müşteri nakit ödedi, cihazın "ödendi"si sonradan geldi */
+      const ikiKezOdenen = async (nakit) => {
+        const o = await adisyon();
+        const { receipt } = await api.call('kasa', 'POST', `/okc/orders/${o.id}/send`, {});
+        const d = new Database(join(server.dataDir, 'lafpos.db'));
+        // Gönderimi hata görünen sepet adisyonu kilitlemez; cihaz yine de öder
+        d.prepare("update fiscal_receipts set status = 'hata', error = 'Deneme' where id = ?").run(receipt.id);
+        const { id: turu } = seed.boot.paymentMethods.find((m) => m.kind === 'nakit');
+        await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: turu, amount: nakit ?? o.total });
+        d.prepare("update fiscal_receipts set status = 'gonderildi' where id = ?").run(receipt.id);
+        d.close();
+        await api.call('kasa', 'POST', `/okc/simulator/baskets/${receipt.id}/pay`, { payments: [{ type: 3, amount: receipt.amount }] }).catch(() => null);
+        return { o, receipt };
+      };
+      for (const [viewport, cevap, onayi] of [
+        ['telefon', 'Para bizde', 'Fişi gördüm'],
+        ['dokunmatik-pc', 'Geri verildi', 'İptal ettim ya da geri verdim'],
+      ]) {
+        const { o, receipt } = await ikiKezOdenen();
+        const oku = () => api.call('patron', 'GET', `/orders/${o.id}`);
+        await sayfada(viewport, 'mudur', 'tr', async ({ page, problems, ac }) => {
+          await ac('/masalar');
+          await kutu(page).getByText(/adisyon artık açık değil/).waitFor({ timeout: 8000 });
+          await kutu(page).getByRole('button', { name: 'Anladım', exact: true }).click();
+          await page.getByRole('button', { name: 'İptal ettim ya da geri verdim', exact: true }).click();
+          await kutu(page).waitFor({ state: 'detached', timeout: 8000 });
+          // Nakit ödeme başka ekranda iptal edildi: kutu kendiliğinden gelir
+          await api.call('patron', 'POST', `/orders/${o.id}/payments/${(await oku()).payments[0].id}/refund`, { reason: 'Deneme' });
+          const dugme = kutu(page).getByRole('button', { name: cevap, exact: true });
+          await dugme.waitFor({ timeout: 8000 });
+          await denetle(page, problems, viewport, 'k301-geri-tr', [/403/]);
+          await dugme.click();
+          await page.getByRole('button', { name: onayi, exact: true }).last().click();
+          await kutu(page).waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const bizde = cevap === 'Para bizde';
+        assert(((await oku()).elle?.tutar ?? 0) === (bizde ? receipt.amount : 0), `"${cevap}" sonrası elle işlenecek tutar yanlış`);
+        await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart.id, amount: receipt.amount, ...(bizde ? { elle: true } : {}) });
+        assert((await oku()).status === 'kapali' && (await uyarilar()).length === 0, `"${cevap}" sonrası adisyon kapanmadı`);
+      }
+      // Kısmen sığan: 1 TL nakit alınmış hesaba cihazın bütün parası sonradan geldi
+      const kismi = await ikiKezOdenen(100);
+      await sayfada('kucuk-telefon', 'mudur', 'tr', async ({ page, problems, ac }) => {
+        await ac('/siparisler');
+        const m = kutu(page).filter({ hasText: lira(kismi.receipt.amount - 100) });
+        await m.waitFor({ timeout: 8000 });
+        assert((await m.innerText()).includes(lira(100)), 'geri verilecek tutar yazmıyor');
+        await denetle(page, problems, 'kucuk-telefon', 'k301-kismi-tr', [/403/]);
+      });
+      for (const u of await uyarilar()) await api.call('mudur', 'POST', `/okc/para-uyarilari/${u.id}/onay`, u.geri ? { geri: true } : {});
+      await api.call('kasa', 'POST', `/orders/${kismi.o.id}/payments`, { methodId: kart.id, amount: kismi.receipt.amount - 100, elle: true });
+      for (const u of await uyarilar()) await api.call('mudur', 'POST', `/okc/para-uyarilari/${u.id}/onay`, {});
+      assert((await uyarilar()).length === 0, 'uyarı kaldı');
+    });
+
     await step('"Başka yoldan aldım" cihazın aldığından fazlasını yazmaz: üç müşteride ve bölünmüş hesapta üçüncünün parası istenir', async () => {
       const dosya = (sql) => {
         const d = new Database(join(server.dataDir, 'lafpos.db'));
