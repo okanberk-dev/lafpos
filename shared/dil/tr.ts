@@ -10976,7 +10976,7 @@ export const tr = {
   'paraUyari.kapaliPersonel': 'Cihazda {tutar} alındı ama adisyon artık açık değil; müşteri fazladan ödemiş olabilir. Yöneticiyi çağırın.',
   'paraUyari.fazlaYetkili': 'Cihazda {tutar} alındı ama kalemleri başka yoldan ödenmiş; müşteri iki kez ödemiş olabilir. Cihazın fişini iptal edin ya da parayı geri verin, sonra Anladım’a dokunun.',
   'paraUyari.fazlaPersonel': 'Cihazda {tutar} alındı ama kalemleri başka yoldan ödenmiş; müşteri iki kez ödemiş olabilir. Yöneticiyi çağırın.',
-  'paraUyari.kismiYetkili': 'Ödeme cihazda ALINDI ({tutar}), yazılamadı; yalnız {islenecek} sığıyor. Yeniden almayın: cihazın fişine bakıp Anladım’a dokunun, {islenecek} tutarını "Başka yoldan aldım" ile işleyin. {geri} müşteriye geri verilir.',
+  'paraUyari.kismiYetkili': 'Cihazda {tutar} ALINDI, yalnız {islenecek} sığıyor. Yeniden almayın: fişe bakıp Anladım’a dokunun, {islenecek} tutarını "Başka yoldan aldım" ile işleyin, {geri} geri verin.',
   'paraUyari.geriYetkili': 'Cihazda alınan {tutar} için "geri verildi" denmişti, şimdi bu tutar yeniden ödenecek görünüyor. Para müşteriye döndüyse "Geri verildi"ye, hâlâ sizdeyse "Para bizde"ye dokunun; yeniden almayın.',
   'paraUyari.geriPersonel': 'Cihazda alınan {tutar} için "geri verildi" denmişti, şimdi bu tutar yeniden ödenecek görünüyor. Yeniden almayın; yöneticiyi çağırın.',
   'paraUyari.geriVerildi': 'Geri verildi',

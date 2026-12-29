@@ -10775,7 +10775,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'paraUyari.kapaliPersonel': '{tutar} was taken on the device but the bill is no longer open; the customer may have paid extra. Call the manager.',
   'paraUyari.fazlaYetkili': '{tutar} was taken on the device but its items are already paid another way; the customer may have paid twice. Void the device’s receipt or give the money back, then tap Got it.',
   'paraUyari.fazlaPersonel': '{tutar} was taken on the device but its items are already paid another way; the customer may have paid twice. Call the manager.',
-  'paraUyari.kismiYetkili': '{tutar} WAS taken on the device but not saved; only {islenecek} still fits. Don’t take it again: check the device’s receipt, tap Got it, then enter {islenecek} with “Paid another way”. Give {geri} back to the customer.',
+  'paraUyari.kismiYetkili': '{tutar} WAS taken on the device; only {islenecek} fits. Don’t take it again: check the receipt, tap Got it, enter {islenecek} with “Paid another way” and give {geri} back.',
   'paraUyari.geriYetkili': '{tutar} taken on the device was marked as given back, and now that amount is due again. If the customer has the money, tap “Given back”; if you still have it, tap “We have it”. Don’t take it again.',
   'paraUyari.geriPersonel': '{tutar} taken on the device was marked as given back, and now that amount is due again. Don’t take it again; call the manager.',
   'paraUyari.geriVerildi': 'Given back',
