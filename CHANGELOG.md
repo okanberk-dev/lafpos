@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.137.0 (29 Aralık 2026)
+
+- Pavo bir satışı reddedince cihazın yanıtının tamamı saklanır: Yönetim › Yazarkasa POS › Cihazın son yanıtları'nda görünür,
+  "Yanıtı kopyala" ile Pavo desteğine gönderilir. Kişi ve kart bilgisi gizlenir; reddedilen son beş satış kasa yeniden
+  başlasa da durur.
+
 ## 0.136.0 (28 Aralık 2026)
 
 - Asil yönetim paneli bir süre yanıt vermeyip geri gelince bekleyen gün sonları, mal girişleri ve stok bildirimleri saatlerce

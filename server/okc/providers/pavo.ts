@@ -2,7 +2,7 @@ import { PAVO_KDV_ORANLARI } from '@shared/okc-kisim';
 import { parseTL } from '@shared/money';
 import type { PavoCihazAramasi } from '@shared/types';
 import type { MethodKind } from '../basket';
-import { describe, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
+import { describe, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoExchange, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
 import type { DocKind, FiscalBasket, FiscalPayment, FiscalProvider, FiscalResult, PendingReceipt, PollOutcome } from './types';
 import { PAVO_KIMLIGI, PAVO_TABAN_KASA, PAVO_UYGULAMA } from '@shared/eski-adlar';
 
@@ -24,6 +24,8 @@ import { PAVO_KIMLIGI, PAVO_TABAN_KASA, PAVO_UYGULAMA } from '@shared/eski-adlar
 export interface PavoBacking extends PavoStore {
   getFingerprint?(): string | null;
   setFingerprint?(fp: string): void;
+  /** Saklanan retler (`retKaydet`), bu seri no'lu cihazınkiler, en yenisi başta */
+  retler?(serial: string): PavoExchange[];
 }
 let backing: PavoBacking | null = null;
 export function usePavoStore(s: PavoBacking) {
@@ -38,7 +40,14 @@ const store: PavoStore = {
   setSequence: (n) => need().setSequence(n),
   getCert: () => need().getCert(),
   setCert: (fp) => need().setCert(fp),
+  retKaydet: (x, serial) => need().retKaydet?.(x, serial),
 };
+
+/** Bellekteki son yanıtlar ve listeden düşmüş (ya da kasa yeniden başlamadan önceki) satış retleri, en yenisi başta */
+function sonYanitlar(c: PavoClient): PavoExchange[] {
+  const eski = (backing?.retler?.(c.cfg.serial) ?? []).filter((r) => !c.exchanges.some((x) => x.at === r.at && x.path === r.path));
+  return [...c.exchanges, ...eski].sort((a, b) => b.at - a.at);
+}
 
 /**
  * Cihazın adresi ve seri numarası nereden: yönetimden girilen (ayarlar, `service.ts` bağlar) yoksa ayarlar dosyası
@@ -713,7 +722,7 @@ export const pavoProvider: FiscalProvider = {
       fingerprintSource: pavoFingerprint().source,
       certificate: store.getCert(),
       busy: c?.busyWith ?? null,
-      exchanges: c?.exchanges ?? [],
+      exchanges: c ? sonYanitlar(c) : [],
     };
   },
   validate(basket) {
