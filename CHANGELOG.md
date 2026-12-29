@@ -10,7 +10,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   işlenir; gün kapalıyken de.
 - Mağaza: ürünü eksik belgenin satırında kaç ürünün kasada olmadığı ve "Ürünleri yenile" düğmesi görünür. Basmak zorunlu
   değildir, ürünler kendiliğinden de gelir. Yenilemeden sonra da gelmeyen ürün için nereye bakılacağını yazar.
-- Mağaza: ürünü panele ekleyip sayımı bitirdikten hemen sonra kasada Yönetim › Stok açılırsa kasa yeni ürünleri önce alır.
+- Mağaza: ürünü panele ekleyip sayımı bitirdikten hemen sonra "Panelden belgeleri al"a basılırsa kasa yeni ürünleri önce alır.
 
 ## 0.139.3 (29 Aralık 2026)
 

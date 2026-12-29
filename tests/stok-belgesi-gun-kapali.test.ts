@@ -257,10 +257,8 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
   });
 
   // Bağlantı sorusu on dakikada bir: ürünü ekleyip sayımı bitirip hemen kasaya bakan, menü işaretinden önce gelir
-  it.each([
-    ['Yönetim › Stok açılınca', () => h.ok('mudur', 'GET', '/stock/belgeler?ekran=1')],
-    ['"Panelden belgeleri al"da', () => h.ok('mudur', 'POST', '/stock/belgeler/al')],
-  ])('%s kasa yeni menü işaretini duymamış olsa da liste bir kez çekilir, ürün sonuçta sayılır', async (_ad, bas) => {
+  it('"Panelden belgeleri al"da kasa yeni menü işaretini duymamış olsa da liste bir kez çekilir, ürün sonuçta sayılır', async () => {
+    const bas = () => h.ok('mudur', 'POST', '/stock/belgeler/al');
     satista(1, no(11));
     panelde(sayim(no(1), no(11)));
     ilerle(2 * DK);
@@ -276,20 +274,29 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
     expect([say('menu'), sonuclar.length]).toEqual([1, 1]);
   });
 
-  it('Yönetim › Stok açılınca son istekten 60 saniye geçmediyse ya da kip site ise istek yok, sonuç beklemeden gider', async () => {
+  it('Yönetim › Stok açılınca ürün listesi istenmez: yeni işaret duyulmadıysa sonuç beklemeden gider', async () => {
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    ilerle(2 * DK);
+    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+    await durul();
+    expect([say('menu'), sonucKaydi(no(1))]).toEqual([0, [no(11)]]);
+  });
+
+  it('"Panelden belgeleri al"da son istekten 60 saniye geçmediyse ya da kip site ise sayım için istek yok, sonuç beklemeden gider', async () => {
     await pm.panelMenuEsitle({ now: simdi });
     satista(1, no(11));
     panelde(sayim(no(1), no(11)));
     yollar = [];
-    ilerle(30_000);
-    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+    ilerle(31_000);
+    await h.ok('mudur', 'POST', '/stock/belgeler/al');
     await durul();
     expect([say('menu'), sonucKaydi(no(1))]).toEqual([0, [no(11)]]);
 
     ayar.setSyncState('panel.menu', { ...ayar.getSyncState<object>('panel.menu'), kip: 'site' });
     panelde(sayim(no(2), no(12)));
     ilerle(2 * DK);
-    await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+    await h.ok('mudur', 'POST', '/stock/belgeler/al');
     await durul();
     expect([say('menu'), sonucKaydi(no(2))]).toEqual([0, [no(12)]]);
   });

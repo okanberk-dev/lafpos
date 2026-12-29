@@ -574,7 +574,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
     const eksik = is.eksikUrunluSayim(okunan);
     if (eksik !== 'yok') {
-      await sayimdanOnceUrunler(eksik === 'sonuclanir' && (opts.neden === 'ekran' || opts.neden === 'elle'));
+      await sayimdanOnceUrunler(eksik === 'sonuclanir' && opts.neden === 'elle');
       if (oku().sifirlama !== d.sifirlama) {
         is.bitir(false);
         return { ...sonuc, cekildi: false, neden: 'deneme bitti' };
@@ -672,7 +672,7 @@ class Islem {
 
   /**
    * Sayfada sayılan ürünü kasada olmayan biten sayım. `bekler`: ürünü ya da deposu kasada olmayan belge yüzünden sonucu bu
-   * turda yazılmayacak; sonucu yazılmayan sayım her turda yeniden geldiğinden ekranın her açılışı ürün listesi isterdi
+   * turda yazılmayacak; sonucu yazılmayan sayım her turda yeniden geldiğinden her basış onun için de ürün listesi isterdi
    */
   eksikUrunluSayim(okunan: ReturnType<typeof belgeOku>[]): 'yok' | 'bekler' | 'sonuclanir' {
     const belgeler = okunan.flatMap((x) => (x.ok && !this.denemede.has(x.belge.id) ? [x.belge] : []));

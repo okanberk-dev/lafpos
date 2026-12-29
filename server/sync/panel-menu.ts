@@ -1493,9 +1493,8 @@ function cekilebilir(now: number): boolean {
 /**
  * Biten sayımda kasada olmayan ürün var, sonucu birazdan hesaplanacak (server/sync/stok-belgesi.ts): süren çekim beklenir;
  * yoksa ve panelin işareti uygulanandan farklıysa liste bir kez çekilir, gün kapalıyken de. Çekim gerekmiyorsa, aralık ya da
- * bekleme dolmadıysa hemen döner. `kullanici`: turu kullanıcı başlattı (Yönetim › Stok açıldı ya da "Panelden belgeleri
- * al"); kasa işareti on dakikada bir duyduğundan yeni işaret beklenmez, değişmemiş liste 304'tür. Hata dışarı çıkmaz:
- * sayım ürünsüz de sonuçlanır
+ * bekleme dolmadıysa hemen döner. `kullanici`: "Panelden belgeleri al"a basıldı; kasa işareti on dakikada bir duyduğundan
+ * yeni işaret beklenmez, değişmemiş liste 304'tür. Hata dışarı çıkmaz: sayım ürünsüz de sonuçlanır
  */
 export async function sayimdanOnceUrunler(kullanici: boolean, opts: PanelMenuSecenekleri = {}): Promise<void> {
   try {
