@@ -20,16 +20,28 @@ afterAll(() => h.cleanup());
 
 const nic = (address: string, extra: Partial<NetworkInterfaceInfo> = {}) =>
   ({ address, family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: '00:00:00:00:00:00', cidr: `${address}/24`, ...extra }) as NetworkInterfaceInfo;
-const A = '192.0.2.10';
-const B = '192.0.2.77';
-const C = '198.51.100.5';
-const wifi = (...adresler: string[]) => ({ 'Wi-Fi': adresler.map((a) => nic(a)) });
-let an = 1_800_000_000_000;
-const tur = (kartlar: Record<string, NetworkInterfaceInfo[]>) => takip.adresTuru(kartlar, (an += 60_000));
-/** Değişiklik art arda iki turda görülünce kesinleşir */
-const yerles = (kartlar: Record<string, NetworkInterfaceInfo[]>) => {
-  tur(kartlar);
-  return tur(kartlar);
+type Kartlar = Record<string, NetworkInterfaceInfo[]>;
+const A = '192.168.1.10';
+const B = '192.168.1.77';
+const C = '192.168.0.5';
+/** Tablet: kasayla konuşan ağdaki cihaz */
+const TABLET = '192.168.1.200';
+const wifi = (...adresler: string[]): Kartlar => ({ 'Wi-Fi': adresler.map((a) => nic(a)) });
+// 5 Ocak 2027, 12.00 (İstanbul)
+const OGLEN = Date.parse('2027-01-05T12:00:00+03:00');
+const DK = 60_000;
+let an = OGLEN;
+const tur = (kartlar: Kartlar) => takip.adresTuru(kartlar, (an += DK));
+/** Aynı ağda değişiklik art arda iki turda görülünce kesinleşir */
+const yerles = (kartlar: Kartlar, kez = 2) => {
+  let d = null;
+  for (let i = 0; i < kez; i++) d = tur(kartlar) ?? d;
+  return d;
+};
+/** Tablet bu adresle bağlanır (kasanın gördüğü: bağlantının kasa tarafındaki adresi) */
+const baglan = (adres: string, kartlar: Kartlar = wifi(adres)) => {
+  takip.adresTuru(kartlar, an);
+  takip.adresKullanildi(adres, TABLET, kartlar);
 };
 const kayitlar = async () => (await h.ok<{ action: string; severity: string; message: string }[]>('patron', 'GET', '/admin/audit?limit=200')).filter((a) => a.action === 'ag.adres');
 const durum = (who = 'garson') => h.ok<AgAdresiDTO>(who, 'GET', '/ag/adres');
@@ -38,19 +50,28 @@ beforeEach(async () => {
   const { db, schema } = await import('../server/db/client');
   db.delete(schema.syncState).where(eq(schema.syncState.key, 'ag.adres')).run();
   takip.adresTakibiSifirla();
+  an = OGLEN;
 });
 
 describe('kasa bilgisayarının adresi', () => {
-  it('ilk görülen adres sessizce saklanır; aynı adres hiçbir şey yazmaz', async () => {
+  it('tabletin bağlandığı adres sessizce saklanır; hiç cihaz bağlanmayan kasada değişiklik söylenmez', async () => {
     const once = (await kayitlar()).length;
-    expect(yerles(wifi(A))).toBeNull();
-    expect(yerles(wifi(A))).toBeNull();
-    expect(takip.adresDegisimi(an)).toBeNull();
-    expect((await kayitlar()).length).toBe(once);
+    yerles(wifi(A));
+    expect(yerles(wifi(B), 20), 'tableti olmayan kasa').toBeNull();
+    baglan(B);
+    expect(yerles(wifi(B))).toBeNull();
+    // Kasanın kendi penceresi (localhost ya da kendi ağ adresi), Tailscale ve ağda olmayan adres tablet sayılmaz
+    takip.adresTakibiSifirla();
+    takip.adresKullanildi('127.0.0.1', '127.0.0.1', wifi(A));
+    takip.adresKullanildi(A, A, wifi(A));
+    takip.adresKullanildi('100.101.7.9', '100.90.1.1', { Tailscale: [nic('100.101.7.9')] });
+    takip.adresKullanildi(undefined, undefined);
+    expect(yerles(wifi(C))).toMatchObject({ eski: B, yeni: C });
+    expect((await kayitlar()).length).toBe(once + 1);
   });
 
   it('adres değişince ikinci turda kesinleşir: denetim kaydı, ekran ve telefon metni; yeniden söylenmez', async () => {
-    yerles(wifi(A));
+    baglan(A);
     const once = (await kayitlar()).length;
     expect(tur(wifi(B))).toBeNull();
     const d = tur(wifi(B));
@@ -60,68 +81,177 @@ describe('kasa bilgisayarının adresi', () => {
       title: 'Kasa bilgisayarının ağ adresi değişti',
       body: `Tablet ve telefonlar eski adresle (${A}) kasaya bağlanamaz. Kasa ekranındaki yeni karekodu okutun; yeni adres ${B}`,
     });
-    expect(yerles(wifi(B))).toBeNull();
+    expect(yerles(wifi(B), 20)).toBeNull();
     const yeni = await kayitlar();
     expect(yeni.length).toBe(once + 1);
     expect(yeni[0]).toMatchObject({ severity: 'uyari' });
     expect(yeni[0].message).toContain(`${A} → ${B}`);
-    expect(await durum()).toMatchObject({ degisim: { eski: A, yeni: B } });
+    expect(takip.adresDegisimi(an)).toMatchObject({ eski: A, yeni: B });
   });
 
   it('bir turluk oynama, kopan kablo ve boş liste değişiklik sayılmaz', () => {
-    yerles(wifi(A));
+    baglan(A);
     tur(wifi(B));
     expect(tur(wifi(A))).toBeNull();
     expect(tur(wifi(B))).toBeNull();
-    expect(yerles({})).toBeNull();
+    expect(yerles({}, 20)).toBeNull();
     // Boş liste arada: B'nin sayımı baştan başlar
     expect(tur(wifi(B))).toBeNull();
     expect(yerles(wifi(A))).toBeNull();
     expect(takip.adresDegisimi(an)).toBeNull();
   });
 
-  it('eski adres hâlâ duruyorsa (ikinci kart takıldı) değişiklik değil; sanal kart ve Tailscale adres sayılmaz', () => {
-    yerles(wifi(A));
+  it('eski adres hâlâ duruyorsa (ikinci kart takıldı) değişiklik değil; sanal kart, Tailscale ve VPN adres sayılmaz', () => {
+    baglan(A);
     expect(yerles({ Ethernet: [nic(C)], ...wifi(A) })).toBeNull();
-    expect(yerles({ 'vEthernet (WSL)': [nic('172.20.48.1')], Tailscale: [nic('100.101.7.9')] })).toBeNull();
+    const oburleri: Kartlar = {
+      'vEthernet (WSL)': [nic('172.20.48.1')],
+      Tailscale: [nic('100.101.7.9')],
+      'Radmin VPN': [nic('26.10.4.7')],
+      'ZeroTier One [abcd]': [nic('10.147.20.3')],
+      'Yerel Ağ Bağlantısı* 2': [nic('192.168.137.1')],
+      Hamachi: [nic('25.3.4.5')],
+    };
+    // Modem kapandı, yalnız bunlar kaldı: karekodu tablette açılmazdı
+    expect(yerles(oburleri, 30)).toBeNull();
     expect(takip.adresDegisimi(an)).toBeNull();
-    // Kablo söküldü, Wi-Fi başka adreste: tabletler yine bağlanamaz
-    expect(yerles({ Ethernet: [nic(C)] })).toMatchObject({ eski: A, yeni: C });
+    // Kablo söküldü, Wi-Fi aynı modemde başka adreste: tabletler bağlanamaz
+    baglan(A);
+    expect(yerles({ Kablosuz: [nic(B)] })).toMatchObject({ eski: A, yeni: B });
   });
 
-  it('eski adres geri gelirse uyarı kendiliğinden kalkar; iki kez değişirse ilk eski adres anılır', () => {
-    yerles(wifi(A));
+  it('yazıcıya giden sabit adresli ikinci kart: modem kısa süre kapanınca söylenmez, Wi-Fi değişince doğru karekod', () => {
+    const yazici = { Ethernet: [nic('192.168.123.1')] };
+    baglan(A, { ...yazici, ...wifi(A) });
+    expect(takip.tabletUrl({ ...yazici, ...wifi(A) }, an)).toContain(`//${A}:`);
+    expect(yerles(yazici, 6), 'modem yeniden açılıyor').toBeNull();
+    expect(yerles({ ...yazici, ...wifi(A) })).toBeNull();
+    expect(yerles({ ...yazici, ...wifi(B) })).toMatchObject({ eski: A, yeni: B });
+    expect(takip.tabletUrl({ ...yazici, ...wifi(B) }, an)).toContain(`//${B}:`);
+    // Uzun sürerse söylenir: tabletler gerçekten bağlanamıyor
+    takip.adresKullanildi(B, TABLET, { ...yazici, ...wifi(B) });
+    expect(yerles(yazici, 12)).toMatchObject({ eski: B, yeni: '192.168.123.1' });
+  });
+
+  it('eski adres geri gelirse uyarı kendiliğinden kalkar; iki kez değişirse tabletlerin bildiği adres anılır', () => {
+    baglan(A);
     yerles(wifi(B));
     expect(yerles(wifi(C))).toMatchObject({ eski: A, yeni: C });
     yerles(wifi(A));
     expect(takip.adresDegisimi(an)).toBeNull();
-    // Yeni bilinen adres A: B'ye geçiş yeniden söylenir
     expect(yerles(wifi(B))).toMatchObject({ eski: A, yeni: B });
   });
 
-  it('kapatılınca görünmez; kapatan denetim kaydında; 7 gün sonra kendiliğinden kalkar', async () => {
-    yerles(wifi(A));
+  it('tabletler yeni adrese geçtiyse ilk adrese dönüş de değişikliktir, "tamam"a basılmamış ve uyarının süresi dolmuş olsa da', () => {
+    baglan(A);
+    yerles(wifi(B));
+    takip.adresKullanildi(B, TABLET, wifi(B));
+    expect(takip.adresDegisimi(an), 'bir tablet geçti, öbürleri geçmemiş olabilir').not.toBeNull();
+    an += 10 * 86_400_000;
+    expect(yerles(wifi(B))).toBeNull();
+    expect(yerles(wifi(A))).toMatchObject({ eski: B, yeni: A });
+  });
+
+  it('bilgisayar adıyla bağlanan cihaz değişikliği gizlemez', () => {
+    baglan(A);
+    takip.adresKullanildi(B, TABLET, wifi(B));
+    expect(yerles(wifi(B))).toMatchObject({ eski: A, yeni: B });
+  });
+
+  it('kapatılınca görünmez; kapatan denetim kaydında; 7 gün sonra kendiliğinden kalkar ve yeniden söylenmez', async () => {
+    baglan(A);
     yerles(wifi(B));
     await h.ok('garson', 'POST', '/ag/adres/goruldu', { yeni: B });
-    expect((await durum()).degisim).toBeNull();
+    expect(takip.adresDegisimi(an)).toBeNull();
     const [son] = await kayitlar();
     expect(son.severity).toBe('info');
     yerles(wifi(C));
     expect(takip.adresDegisimi(an)).not.toBeNull();
-    expect(takip.adresDegisimi(an + 7 * 86_400_000 + 1)).toBeNull();
+    an += 7 * 86_400_000 + 1;
+    expect(takip.adresDegisimi(an)).toBeNull();
+    expect(yerles(wifi(C), 20)).toBeNull();
   });
 
   it('arada yeniden değiştiyse eski ekranın "tamam"ı yeni uyarıyı kapatmaz', async () => {
-    yerles(wifi(A));
+    baglan(A);
     yerles(wifi(B));
     yerles(wifi(C));
     await h.ok('garson', 'POST', '/ag/adres/goruldu', { yeni: B });
-    expect((await durum()).degisim).toMatchObject({ yeni: C });
+    expect(takip.adresDegisimi(an)).toMatchObject({ yeni: C });
   });
 
-  it('uçlar oturumsuz açılmaz', async () => {
+  it('uç: yeni karekodun adresi ve değişiklik oturumu olan herkese; oturumsuz açılmaz', async () => {
+    const { networkInfo, gercekAglar } = await import('../server/lib/network');
+    const r = await durum();
+    expect(r.url).toBe(gercekAglar(networkInfo())[0]?.url ?? null);
+    expect(r.degisim).toBeNull();
     expect((await h.call('', 'GET', '/ag/adres')).status).toBe(401);
     expect((await h.call('', 'POST', '/ag/adres/goruldu', { yeni: B })).status).toBe(401);
+  });
+
+  it('kasaya gelen istek adresi bildirir: bağlantının iki ucu', async () => {
+    const { gercekAglar, networkInfo } = await import('../server/lib/network');
+    const kendi = gercekAglar(networkInfo())[0]?.address;
+    const { createApp } = await import('../server/app');
+    const iste = (localAddress: string, remoteAddress: string) => createApp().request('/api/health', {}, { incoming: { socket: { localAddress, remoteAddress } } });
+    await iste('127.0.0.1', '127.0.0.1');
+    expect(takip.tabletlerinAdresi()).toBeNull();
+    if (!kendi) return;
+    await iste(`::ffff:${kendi}`, `::ffff:${TABLET}`);
+    expect(takip.tabletlerinAdresi()).toBe(kendi);
+  });
+});
+
+describe('patronun telefonuna haber (jobs.ts her dakika `adresTiki`)', () => {
+  const giden: string[] = [];
+  let ulasir = true;
+  const tik = async (kartlar: Kartlar, dk = 1) => {
+    for (let i = 0; i < dk; i++)
+      await takip.adresTiki({
+        kartlar,
+        now: (an += DK),
+        gonder: async (n) => {
+          giden.push(n.body);
+          return ulasir;
+        },
+      });
+  };
+  beforeEach(() => {
+    giden.length = 0;
+    ulasir = true;
+    baglan(A);
+  });
+
+  it('değişiklik başına bir kez; gidemezse on dakikada bir yeniden, eski adres dönerse hiç', async () => {
+    await tik(wifi(B), 60);
+    expect(giden).toEqual([expect.stringContaining(`yeni adres ${B}`)]);
+    giden.length = 0;
+    ulasir = false;
+    an += 7 * 3_600_000 - 60 * DK;
+    await tik(wifi(C), 25);
+    expect(giden.length, 'internet yok').toBe(3);
+    await tik(wifi(A), 30);
+    ulasir = true;
+    await tik(wifi(A), 60);
+    expect(giden.length).toBe(3);
+  });
+
+  it('oynayan kablo telefonu doldurmaz: haberler arası en az 6 saat', async () => {
+    for (let i = 0; i < 10; i++) {
+      await tik(wifi(B), 2);
+      await tik(wifi(A), 1);
+    }
+    expect(giden).toHaveLength(1);
+  });
+
+  it('gece bekler: modem 03.00’te adres verdiyse haber sabah 08.00’de', async () => {
+    an = Date.parse('2027-01-06T03:00:00+03:00');
+    await tik(wifi(B), 4 * 60 + 55);
+    expect(giden).toEqual([]);
+    await tik(wifi(B), 10);
+    expect(giden).toHaveLength(1);
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('server/jobs.ts', 'utf8')).toMatch(/setInterval\(\(\) => void adresTiki\(\{ gonder: anlikBildirim \}\)/);
   });
 });
 

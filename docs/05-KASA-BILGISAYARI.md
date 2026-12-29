@@ -792,15 +792,18 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
 
 - Aynı ağdaki cihazlar: `http://<kasa-ip>:4000`; adres ve karekod Yönetim › Ağ ve uzaktan erişim'de. Kurulum gerekmez.
 - **Kasanın adresi değişirse** (modem bilgisayara yeni IP verdi; açık tabletler eski adrese sormayı sürdürür, kendileri
-  bulamaz): kasa açılışta ve dakikada bir kendi kart listesine bakar (`server/lib/adres-takip.ts`, ağa istek yok).
-  Tabletlerin bildiği adres iki tur üst üste hiçbir gerçek kartta yoksa bütün kasa ekranlarında "Kasa bilgisayarının ağ
-  adresi değişti" satırı çıkar; dokununca yeni karekod açılır, PIN'i olan herkes okutabilir. Patronun telefonuna bir
-  bildirim gider, denetim kaydına yazılır. "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; eski adres geri gelirse
-  ya da 7 gün geçerse kendiliğinden kalkar. Kopan kablo, eklenen ikinci kart, sanal kart ve Tailscale değişiklik sayılmaz.
+  bulamaz): kasa ağdaki cihazların bağlandığı adresi hatırlar, açılışta ve dakikada bir kendi kart listesine bakar
+  (`server/lib/adres-takip.ts`, ağa istek yok). O adres iki tur üst üste hiçbir gerçek kartta yoksa (yerine yalnız başka
+  kartın başka ağı kaldıysa on tur: modem yeniden açılıyor olabilir) giriş yapılmış bütün kasa ekranlarında "Kasa
+  bilgisayarının ağ adresi değişti" satırı çıkar; dokununca yeni karekod açılır, PIN'i olan herkes okutabilir. Denetim
+  kaydına yazılır, patronun telefonuna 08.00 ile 23.00 arasında bir bildirim gider (iki haber arası en az 6 saat; gidene dek
+  eski adres dönerse hiç gitmez). "Tabletleri bağladım" satırı bütün ekranlarda kaldırır; tabletler geçmeden eski adres geri
+  gelirse ya da 7 gün geçerse kendiliğinden kalkar. Kopan kablo, eklenen ikinci kart, sanal kart, Tailscale ve VPN
+  değişiklik sayılmaz; hiç tablet bağlanmayan kasada satır çıkmaz.
   Kasa Windows'a sabit IP yazmaz (başka cihazla çakışabilir, modem değişince kasa internetten kopar): kalıcısı modemdeki
   sabitlemedir (§1).
-- Müşteriye dönük tabletin adresi (adisyon ve mağaza satış ekranı › Müşteri ekranı, Yönetim › Müşteri ekranı) kasa
-  bilgisayarında `localhost` değil kasanın ağdaki adresidir ve karekoduyla görünür (`src/lib/ag-adresi.ts`).
+- Müşteriye dönük tabletin adresi kasa bilgisayarında `localhost` değil kasanın ağdaki adresidir (`src/lib/ag-adresi.ts`):
+  adisyon ve mağaza satış ekranı › Müşteri ekranı'nda karekoduyla, Yönetim › Müşteri ekranı'nda yazıyla.
 - **Ana ekrana ekleme (27 Kasım 2026):** kullanıcı menüsünde (kişi düğmesi › Bu cihaz ve oturum) **Ana ekrana ekle**
   cihaza göre yolu söyler ya da açar (`src/lib/pwa.ts`): iPad ve iPhone'da Safari › Paylaş › Ana Ekrana Ekle (kafenin
   ağındaki http adresinde de adres çubuksuz açılır); Chrome ve Edge güvenli adreste (https) kendi yükleme penceresini

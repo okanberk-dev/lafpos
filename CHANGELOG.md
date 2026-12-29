@@ -6,9 +6,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.140.0 (29 Aralık 2026)
 
-- Modem kasa bilgisayarına yeni ağ adresi verirse kasa bunu kendisi söyler: bütün kasa ekranlarının üstünde sarı bir satır
-  çıkar, dokununca tablet ve telefonların okutacağı yeni karekod açılır; patronun telefonuna da haber gider. Eski adres geri
-  gelirse satır kendiliğinden kalkar.
+- Modem kasa bilgisayarına yeni ağ adresi verirse kasa bunu kendisi söyler: giriş yapılmış kasa ekranlarının üstünde sarı bir
+  satır çıkar, dokununca tablet ve telefonların okutacağı yeni karekod açılır; patronun telefonuna da haber gider. Eski adres
+  geri gelirse satır kendiliğinden kalkar.
 - Müşteriye dönük tablet için yazan adres artık kasanın ağdaki adresidir ve karekoduyla görünür; kasa bilgisayarında tablette
   açılmayan bir adres yazıyordu.
 

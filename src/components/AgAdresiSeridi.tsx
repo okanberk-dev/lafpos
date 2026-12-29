@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AgAdresiDTO } from '@shared/types';
 import { agAdresiSorgusu } from '@/lib/ag-adresi';
 import { errorMessage, post } from '@/lib/api';
@@ -29,6 +29,11 @@ export function AgAdresiSeridi() {
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
+  const yok = !degisim;
+  // Uyarı başka yoldan kalktı (eski adres döndü, başka ekran kapattı): pencere bir sonraki değişiklikte kendiliğinden açılmaz
+  useEffect(() => {
+    if (yok) setAcik(false);
+  }, [yok]);
   if (!degisim) return null;
   return (
     <>

@@ -10,7 +10,7 @@ import { onStoreDayOpened } from './delivery/store-open';
 import { env } from './env';
 import { Effects } from './lib/effects';
 import { bus } from './lib/events';
-import { adresBildirimi, adresTuru } from './lib/adres-takip';
+import { adresTiki } from './lib/adres-takip';
 import { getSettings, getSyncState } from './lib/settings';
 import { autoEodExpected, deviceEndOfDay, pavoYokla, recoverDeviceEod, resumePolling } from './okc/service';
 import { kablo } from './okc/token-kablo';
@@ -38,7 +38,7 @@ import { startMerkez } from './sync/merkez';
 import { startKomutSinyali } from './sync/komut-sinyali';
 import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
-import { afterDeviceEod, closingNoticeTick, notify, startNotices } from './sync/bildirim';
+import { afterDeviceEod, anlikBildirim, closingNoticeTick, startNotices } from './sync/bildirim';
 import { afterDailyBackup, underBekci } from './sync/yedek';
 import { requestUpdateAfterDayClose } from './lib/surum';
 import { startCatchUp } from './sync/catch-up';
@@ -487,17 +487,9 @@ export function startJobs() {
   startNotices();
   // Kapanış saatine 30 dakika kala gün açıksa patronun telefonuna (Ayarlar'da kapanış saati ve Uzaktan yoksa istek yok)
   timers.push(setInterval(() => void closingNoticeTick().catch((e) => console.error('[bildirim] kapanış', e)), 60_000));
-  // Kasa bilgisayarının ağ adresi değişti mi (lib/adres-takip.ts): açılışta ve dakikada bir; ağa istek atmaz
-  const adresTiki = () => {
-    try {
-      const degisim = adresTuru();
-      if (degisim) void notify(adresBildirimi(degisim)).catch((e) => console.error('[bildirim] ağ adresi', e));
-    } catch (e) {
-      console.error('[ağ] adres denetimi', e);
-    }
-  };
-  adresTiki();
-  timers.push(setInterval(adresTiki, 60_000));
+  // Kasa bilgisayarının ağ adresi değişti mi (lib/adres-takip.ts): açılışta ve dakikada bir; ağa istek yalnız haber varken
+  void adresTiki({ gonder: anlikBildirim }).catch((e) => console.error('[ağ] adres denetimi', e));
+  timers.push(setInterval(() => void adresTiki({ gonder: anlikBildirim }).catch((e) => console.error('[ağ] adres denetimi', e)), 60_000));
   // Gün sonu uzun süredir panele gidemiyorsa patronun telefonuna (gündüz, kesinti başına en çok iki kez; istek yalnız haber varken)
   timers.push(setInterval(() => void bekleyenGunHaberi().catch((e) => console.error('[bildirim] bekleyen gün sonu', e)), 60_000));
   // İnternet dönüşü: bekleyenler beklemeden bir kez gider; internet yokken dakikada bir TCP denemesi (HTTP yok)

@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AgAdresiDTO } from '@shared/types';
-import { adresDegisimi, adresGoruldu } from '../lib/adres-takip';
+import { adresDegisimi, adresGoruldu, tabletUrl } from '../lib/adres-takip';
 import type { AppEnv } from '../lib/auth';
 import { body } from '../lib/http';
-import { gercekAglar, networkInfo } from '../lib/network';
 
 /**
  * Tabletlerin bağlanacağı adres, oturumu olan herkese (lib/adres-takip.ts): adres değişince kasadaki personel yeni
@@ -14,8 +13,7 @@ import { gercekAglar, networkInfo } from '../lib/network';
 export const agRoutes = new Hono<AppEnv>();
 
 agRoutes.get('/adres', (c) => {
-  const info = networkInfo();
-  return c.json({ url: info.loopbackOnly ? null : (gercekAglar(info)[0]?.url ?? null), degisim: adresDegisimi() } satisfies AgAdresiDTO);
+  return c.json({ url: tabletUrl(), degisim: adresDegisimi() } satisfies AgAdresiDTO);
 });
 
 agRoutes.post('/adres/goruldu', async (c) => {
