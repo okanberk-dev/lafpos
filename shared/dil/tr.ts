@@ -1676,7 +1676,7 @@ export const tr = {
   'stok.belgeler.neden.bicim': 'Belge okunamadı',
   // Ürünü kasada olmayan belge: ne yapılacağı ve "Ürünleri yenile"nin sonucu
   'stok.belgeler.urunleriYenile': 'Ürünleri yenile',
-  'stok.belgeler.urunYenileyin': 'Ürünleri yenileyin, belge ardından kendiliğinden işlenir',
+  'stok.belgeler.urunYenileyin': 'Ürünler kendiliğinden gelir, ardından belge işlenir. Acele varsa ürünleri yenileyin',
   'stok.belgeler.urunBekle': 'Ürün kasaya gelince belge kendiliğinden işlenir',
   'stok.belgeler.urunHala': 'Ürünler yenilendi ama hâlâ gelmedi. Asil yönetim panelinde bakın: ürün arşivde, satış dışı ya da fiyatsız olabilir',
   'stok.belgeler.urunGeldi': 'Ürünler yenilendi, {sayi} belge işlendi',

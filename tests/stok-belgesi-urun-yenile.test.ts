@@ -348,9 +348,9 @@ describe('ekran', () => {
 
   it('ürünü kasada olmayan belge kaç ürünün eksik olduğunu ve ne yapılacağını söyler, yanında "Ürünleri yenile"', async () => {
     const tr = await ciz('tr', [belge()], true);
-    for (const x of ['3 ürün kasada yok', 'Ürünleri yenileyin, belge ardından kendiliğinden işlenir', '>Ürünleri yenile<']) expect(tr).toContain(x);
+    for (const x of ['3 ürün kasada yok', 'Ürünler kendiliğinden gelir, ardından belge işlenir. Acele varsa ürünleri yenileyin', '>Ürünleri yenile<']) expect(tr).toContain(x);
     const en = await ciz('en', [belge()], true);
-    for (const x of ['3 products aren’t on this till', 'Refresh products; the document is then posted automatically', '>Refresh products<']) expect(en).toContain(x);
+    for (const x of ['3 products aren’t on this till', 'Products arrive on their own, then the document is posted. In a hurry? Refresh products', '>Refresh products<']) expect(en).toContain(x);
     expect(await ciz('en', [belge({ sayi: 1 })], true)).toContain('1 product isn’t on this till');
   });
 

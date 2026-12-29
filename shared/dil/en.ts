@@ -1624,7 +1624,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.belgeler.neden.seviye': 'This AsilPOS version doesn’t recognise the document; it’s posted after updating',
   'stok.belgeler.neden.bicim': 'The document couldn’t be read',
   'stok.belgeler.urunleriYenile': 'Refresh products',
-  'stok.belgeler.urunYenileyin': 'Refresh products; the document is then posted automatically',
+  'stok.belgeler.urunYenileyin': 'Products arrive on their own, then the document is posted. In a hurry? Refresh products',
   'stok.belgeler.urunBekle': 'The document is posted automatically once the products arrive',
   'stok.belgeler.urunHala': 'Products were refreshed but these still didn’t arrive. Check them in the Asil admin panel: they may be archived, not for sale or without a price',
   'stok.belgeler.urunGeldi': 'Products refreshed, {sayi} {sayi?document:documents} posted',
