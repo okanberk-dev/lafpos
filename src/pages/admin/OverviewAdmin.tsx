@@ -11,6 +11,7 @@ import { AlertTriangle, ChevronRight, Cloud, Globe, HardDrive, Info, MonitorSmar
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 import { tl, tlShort } from '@shared/money';
+import { type PavoKdvRet, pavoRetMetni } from '@shared/pavo-kdv-ret';
 import { fmtTime } from '@shared/time';
 import { visibleSections } from '@/components/admin/sections';
 import { Badge, Card, CARD, EmptyState, IconBox, type KpiCell, KpiStrip, KpiStripSkeleton, PageHeader, type Tone, TONE_SOFT } from '@/components/admin/ui';
@@ -50,6 +51,8 @@ interface SyncStatus {
     lastError: { message: string; at: number } | null;
     /** Menünün cihazda karşılığı olmayan KDV oranları (yoksa eski sunucu) */
     kisim?: { issues: { rate: number; state: string; message: string | null }[] };
+    /** Pavo'nun reddettiği KDV oranları, kod 224 (yoksa eski sunucu) */
+    kdvRet?: PavoKdvRet[];
   };
 }
 
@@ -194,7 +197,28 @@ export default function OverviewAdmin() {
       attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: t('genel.dikkat.kdv', { oran: k.rate }), detail: sunucuMetni(dil, k.message) ?? '', to: to('/yonetim/yazarkasa') });
     }
   }
-  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${sunucuMetni(dil, s.okc.lastError.message)} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
+  // Pavo'nun reddettiği oran (kod 224) ve ret bitince oranı geri alınmamış ürünler; süren ret ikinci kez "son hata" olarak yazılmaz
+  const kdvRet = s?.okc.kdvRet ?? [];
+  for (const r of kdvRet) {
+    if (r.suruyor)
+      attention.push({
+        key: `kdv-ret-${r.oran}`,
+        tone: 'danger',
+        title: t('genel.dikkat.kdvRet', { oran: r.oran }),
+        detail: t('genel.dikkat.kdvRetDetay', { ilk: tarihSaat(r.ilkRet, dil), son: r.sonBasarili != null ? tarihSaat(r.sonBasarili, dil) : t('yazarkasa.kdvRet.kayitYok'), sayi: r.urunSayisi }),
+        to: to('/yonetim/yazarkasa'),
+      });
+    else if (r.cevrilen.length)
+      attention.push({
+        key: `kdv-geri-${r.oran}`,
+        tone: 'warning',
+        title: t('genel.dikkat.kdvGeri', { sayi: r.cevrilen.length }),
+        detail: t('genel.dikkat.kdvGeriDetay', { urunler: r.cevrilen.map((p) => p.name).join(', '), oran: r.oran }),
+        to: to('/yonetim/menu'),
+      });
+  }
+  const retYazildi = kdvRet.some((r) => r.suruyor) && pavoRetMetni(s?.okc.lastError?.message);
+  if (s?.okc.lastError && !retYazildi) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${sunucuMetni(dil, s.okc.lastError.message)} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
   if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: t('genel.dikkat.gunKapali'), detail: t('genel.dikkat.gunKapaliDetay'), to: can('kasa.gun') ? '/kasa' : undefined });
   // Uyarıların ilk altısı burada; fazlası denetim kaydında
   const moreAlerts = d && d.alerts.length > 6 && audit ? d.alerts.length : 0;

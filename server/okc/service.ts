@@ -11,7 +11,7 @@ import { type Actor, type AuthUser, need, needDirect, seesCashNumbers, toAuthUse
 import { Effects } from '../lib/effects';
 import { zSummaryFor } from '../lib/kor-kasa';
 import { kasaProfili } from '../lib/profil';
-import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, iletiMetni, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
 import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
 import { labelOf } from '../services/adisyon-adi';
@@ -37,6 +37,7 @@ import {
   pavo,
   PavoAdresHatasi,
   type PavoEodSummary,
+  PavoKdvRetHatasi,
   pavoGonderimi,
   pavoKdvGruplari,
   pavoProvider,
@@ -60,6 +61,7 @@ import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddres
 import { type TokenxBasket, TokenxError, type TokenxSale } from './tokenx';
 import { PAVO_TABAN_KASA } from '@shared/eski-adlar';
 import { posYonlendirmesi } from '@shared/pos-yonlendirme';
+import { bitmisRet, hamRet, pavoKdvRetBildir, pavoKdvRetleri } from './kdv-ret';
 
 /**
  * Yazarkasa POS (ÖKC) bağlantısı. Sağlayıcılar `providers/` altında (Token, eğitim cihazı...); burası markadan
@@ -113,6 +115,8 @@ export function okcStatus(user?: AuthUser) {
   const s = getSettings();
   const p = providerFor(s.okcProvider);
   const eod = getSyncState<PavoEodRecord>(EOD_LAST);
+  const sonHata = getSyncState<{ message: string; at: number }>('okc.lastError');
+  const kdvRet = pavoKdvRetleri(pavoProvider.terminalId());
   return {
     provider: s.okcProvider,
     mode: s.okcMode,
@@ -158,9 +162,11 @@ export function okcStatus(user?: AuthUser) {
     ),
     /** KDV oranları ve cihazdaki kısımlar: menünün her oranının cihazda karşılığı (yönetimin uyarısı, Genel bakış) */
     kisim: kisimDurumu(s),
-    lastError: getSyncState<{ message: string; at: number }>('okc.lastError'),
+    /** Pavo'nun reddettiği KDV oranları (kod 224; okc/kdv-ret.ts): süren retler ve biteli oranı geri alınmamış ürünler */
+    kdvRet,
+    lastError: bitmisRet(sonHata?.message, kdvRet) ? null : sonHata,
     /** Son hata cihazın başka programla eşleştiği (73/74): ekranda doğrudan "Yeniden eşleştir" */
-    pairingLost: !!getSyncState<{ message: string }>('okc.lastError')?.message?.includes(PAIRING_LOST_MESSAGE),
+    pairingLost: !!sonHata?.message?.includes(PAIRING_LOST_MESSAGE),
   };
 }
 
@@ -436,13 +442,25 @@ export async function sendOrderToDevice(
       const stillPending = and(eq(schema.fiscalReceipts.id, basketId), inArray(schema.fiscalReceipts.status, [...PENDING]));
       const changed = db
         .update(schema.fiscalReceipts)
-        .set(uncertain ? { error: `Gönderimin yanıtı alınamadı: ${message}`, updatedAt: Date.now() } : { status: 'hata', error: message, updatedAt: Date.now() })
+        .set(
+          uncertain
+            ? { error: `Gönderimin yanıtı alınamadı: ${message}`, updatedAt: Date.now() }
+            : // KDV reddinde cihazın ham yanıtı sonuçta kalır: sepet sonradan kaldırılsa da ret bilinir (okc/kdv-ret.ts)
+              { status: 'hata', error: message, updatedAt: Date.now(), ...(e instanceof PavoKdvRetHatasi ? { result: { status: 'cancelled', docKind: null, zNo: null, receiptNo: null, docId: null, payments: [], raw: e.response } satisfies FiscalResult } : {}) },
+        )
         .where(stillPending)
         .run().changes;
       if (changed) {
         // Adresi değişen cihaz bulunduysa hata geçmiştir; aranıyorsa "Son hata"ya asıl neden yazılır (kasiyere söylenen değil)
         const kayit = e instanceof PavoAdresHatasi ? e.asil : message;
         if (kayit) recordError(kayit);
+        if (e instanceof PavoKdvRetHatasi) {
+          pavoKdvRetBildir(message, built.basket);
+          // Kasiyer yalnız bilineni görür: satış reddedildi, cihazın sözü altında. "Fiş kesilmedi" ancak cihaza sorulup görüldüyse
+          const hata = new HttpError(502, ileti(e.kesilmedi ? 'hata.yazarkasa.pavoRetKesilmedi' : 'hata.yazarkasa.pavoRet', { cihaz: message }), 'pavo_send');
+          publish(orderId, 'okc.error', hata.message, actor.user.id);
+          throw hata;
+        }
         if (!uncertain) {
           // Cihaz ya da Token köprüsü yanıt vermedi, cihaz bağlı değil: kasiyere "POS cihazını kapatıp açın, sonra
           // Yeniden dene" (shared/pos-yonlendirme.ts). Öbür retler (sepeti almadı, KDV kısmı) olduğu gibi
@@ -814,8 +832,10 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
 
   // Cihazda vazgeçildi: yalnız bekleyen sepet kapanır (işlenmiş ya da iptal sayılmış sepet değişmez)
   if (!PENDING.includes(r.status as (typeof PENDING)[number])) return;
+  // Kasiyer beklemeden sonra gelen KDV reddi (kod 224): kimse vazgeçmedi, cihaz satışı almadı
+  const ret = r.provider === 'pavo' ? hamRet(result) : null;
   tx((t) => {
-    t.update(schema.fiscalReceipts).set({ status: 'iptal', result, updatedAt: now }).where(eq(schema.fiscalReceipts.id, r.id)).run();
+    t.update(schema.fiscalReceipts).set({ status: 'iptal', result, updatedAt: now, ...(ret ? { error: ret } : {}) }).where(eq(schema.fiscalReceipts.id, r.id)).run();
     fx.audit(t, {
       userId: by?.userId ?? null,
       action: 'okc.cancelled',
@@ -824,7 +844,11 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
       message: `#${loadOrder(t, r.orderId).no} adisyonun yazarkasa sepeti (${tl(r.amount)}) cihazda ödenmeden kapatıldı (${source})`,
     });
   });
-  fx.emit({ topic: 'okc', kind: 'okc.cancelled', orderId: r.orderId, message: 'Cihazda ödemeden vazgeçildi' });
+  if (ret) {
+    recordError(ret);
+    pavoKdvRetBildir(ret, r.basket);
+    fx.emit({ topic: 'okc', kind: 'okc.error', orderId: r.orderId, message: iletiMetni(ileti('hata.yazarkasa.pavoRet', { cihaz: ret })) });
+  } else fx.emit({ topic: 'okc', kind: 'okc.cancelled', orderId: r.orderId, message: 'Cihazda ödemeden vazgeçildi' });
   fx.emit({ topic: 'orders', kind: 'okc.cancelled', orderId: r.orderId });
   fx.flush();
 }

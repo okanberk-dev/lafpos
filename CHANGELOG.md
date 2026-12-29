@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.139.0 (29 Aralık 2026)
+
+- Pavo bir KDV oranını reddedince (kod 224) kasiyer kısa bir cümle ve altında cihazın kendi sözünü görür; fişin kesilmediği yalnız
+  cihaza sorulup görülünce yazılır.
+- Yönetim › Yazarkasa POS ve Genel bakış reddi gösterir: ilk ret, son başarılı satış, kaç ürünü etkilediği, sırayla ne yapılacağı ve
+  Pavo desteğine gönderilecek hazır metin. O oranla ilk satış geçince kendiliğinden kalkar; patrona günde en çok bir bildirim gider.
+- Ret sürerken ürünün KDV oranı değiştirilirse fişe yanlış oran yazılacağı söylenir; ret bitince geri alınmamış ürünler listelenir.
+
 ## 0.138.0 (29 Aralık 2026)
 
 - Yönetim › Yazarkasa POS'ta "KDV gruplarını cihazdan oku": Pavo'ya tanımlı KDV gruplarını sorar ve yanıtını olduğu gibi

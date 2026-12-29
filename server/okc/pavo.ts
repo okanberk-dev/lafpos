@@ -192,8 +192,8 @@ export class PavoClient {
   }
 
   /** Cihazda tanımlı ödeme araçları (nakit, kart, yemek kartı...) */
-  paymentMediators(): Promise<PavoResponse> {
-    return this.call('/PaymentMediators', {}, { timeoutMs: 15_000 });
+  paymentMediators(timeoutMs = 15_000): Promise<PavoResponse> {
+    return this.call('/PaymentMediators', {}, { timeoutMs });
   }
 
   /**
@@ -219,8 +219,8 @@ export class PavoClient {
   }
 
   /** Sipariş no ile satışın sonucunu sorar */
-  saleResult(orderNo: string): Promise<PavoResponse> {
-    return this.call('/GetSaleResult', { Sale: { OrderNo: orderNo } }, { timeoutMs: 15_000 });
+  saleResult(orderNo: string, timeoutMs = 15_000): Promise<PavoResponse> {
+    return this.call('/GetSaleResult', { Sale: { OrderNo: orderNo } }, { timeoutMs });
   }
 
   /**

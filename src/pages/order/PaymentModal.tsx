@@ -22,6 +22,7 @@ import { REMOTE } from '@/lib/remote';
 import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
+import { pavoRetMetni, retIletisiBol } from '@shared/pavo-kdv-ret';
 import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
@@ -177,7 +178,8 @@ export function PaymentModal({
         // Bu ekranın otomatik gönderdiği sepet cihazda reddedildi ya da iptal edildi: neden pencerede, ödeme yeniden denenir.
         // AsilPOS'tan "Sepeti iptal et" (olayı yapan kullanıcı belli) müşteri reddi değildir: uyarı çıkmaz
         if (autoSent.current && !(e.kind === 'okc.cancelled' && e.byUserId)) setDeviceError(e.kind === 'okc.cancelled' ? t('odeme.cihazVazgecti') : (e.message ?? t('odeme.cihazAlmadi')));
-        if (e.kind === 'okc.cancelled') {
+        // Kod 224'te sepet cihazda kalmaz: bu satış için sonuç beklenmez
+        if (e.kind === 'okc.cancelled' || pavoRetMetni(e.message)) {
           okcSentHere.current = null;
           autoSent.current = null;
         }
@@ -630,6 +632,8 @@ export function PaymentModal({
                       : null;
   // Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi düğmede söylenir (kart ve yemekte onay)
   const offDevice = offDeviceLabel(route, gorunenTur, amount + tip, dil);
+  // Kod 224: kasiyerin cümlesi ve altında cihazın kendi sözü (kodu sunucunun metninde aranır, çeviri onu değiştirmez)
+  const hataSozu = deviceError ? retIletisiBol(canliMetin(posIletisiBol(deviceError, tt('odeme.posYenidenBaslat')).ileti), tt('odeme.cihazinYaniti')) : null;
   const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method ? hazirAd('odeme', method.name) : '' })));
   // Para üstü ve bahşiş notu yalnız düğme tutarı gösterirken (eksik adım varken "Para üstü" yanıltır)
   const changeNote = !payStep && change != null && change !== 0 ? change : null;
@@ -706,8 +710,9 @@ export function PaymentModal({
             // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
             // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
             <p role="alert" className="text-sm font-medium text-[var(--admin-danger-ink)]">
-              {canliMetin(posIletisiBol(deviceError, tt('odeme.posYenidenBaslat')).ileti)}
+              {hataSozu?.ileti}
               {posIletisiBol(deviceError, tt('odeme.posYenidenBaslat')).yonlendirme && <span className="mt-0.5 block font-semibold">{tt('odeme.posYenidenBaslat')}</span>}
+              {hataSozu?.cihaz && <span className="mt-0.5 block text-[13px] font-normal text-muted [overflow-wrap:anywhere]">{hataSozu.cihaz}</span>}
             </p>
           ) : (
             route.on &&

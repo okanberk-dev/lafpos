@@ -786,6 +786,47 @@ const yazarkasaPavoYanit = state('/yonetim/yazarkasa', 'pavo-yanit', async (page
   await kopyala.last().scrollIntoViewIfNeeded();
 });
 
+/** Pavo %10 KDV'yi reddediyor (kod 224; docs/04-YAZARKASA.md §8.7): yönetim kartı, Genel bakış'ın Dikkat satırı */
+const PAVO_KDV_RET = {
+  oran: 10,
+  suruyor: true,
+  ilkRet: Date.parse('2026-12-29T09:12:00+03:00'),
+  sonRet: Date.parse('2026-12-29T11:40:00+03:00'),
+  sonBasarili: Date.parse('2026-12-28T22:41:00+03:00'),
+  gecenOranlar: [20],
+  cihazMesaji: 'NACE faaliyet kodunuza göre %10.0 KDV ile satış yapamazsınız. (kod 224)',
+  urunSayisi: 42,
+  cevrilen: [{ id: 'x1', name: 'Filtre Kahve (Kolombiya, büyük boy)', kdvRate: 20 }],
+};
+const kdvRetOkc = (okc) => ({ ...okc, provider: 'pavo', kdvRet: [PAVO_KDV_RET], lastError: { message: PAVO_KDV_RET.cihazMesaji, at: PAVO_KDV_RET.sonRet } });
+const yazarkasaPavoKdvRet = state('/yonetim/yazarkasa', 'pavo-kdv-ret', async (page) => {
+  await page.route('**/api/okc/status', async (route) => {
+    const res = await route.fetch();
+    const json = kdvRetOkc(await res.json());
+    json.pavo = { ...json.pavo, configured: true, source: 'panel', url: 'https://192.168.1.50:4567', serial: 'PAV860000001', paired: true };
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: 'Pavo %10 KDV’li satışı reddetti', exact: true }).waitFor({ timeout: 8000 });
+  if (await page.getByText('Son hata', { exact: false }).count()) throw new Error('süren ret "Son hata" olarak ikinci kez yazılmamalı');
+});
+const genelPavoKdvRet = state('/yonetim/genel', 'pavo-kdv-ret', async (page) => {
+  await page.route('**/api/sync/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    await route.fulfill({ response: res, json: { ...json, okc: kdvRetOkc(json.okc) } });
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const satir = page.getByText('Pavo %10 KDV’li satışı reddetti', { exact: true }).first();
+    await satir.waitFor({ timeout: 8000 });
+    await satir.scrollIntoViewIfNeeded();
+  } finally {
+    gecinceBirak(page);
+  }
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -798,6 +839,30 @@ const checkTab = async (page) => {
  * (seed.s2'yi değiştirir, flows.mjs onu sonra açar), yarı self Masa no (bütün tarama için başka servis modu ister)
  */
 const checkDialogs = [
+  // Pavo satışı reddetti (kod 224): kasiyerin cümlesi, altında ayrı satırda cihazın kendi sözü
+  state(
+    '@s2',
+    'odeme-pavo-ret',
+    async (page) => {
+      await page.route('**/api/bootstrap', async (route) => {
+        const res = await route.fetch();
+        const json = await res.json();
+        json.integrations = { ...json.integrations, okc: { ...json.integrations.okc, provider: 'pavo', mode: 'anlik', auto: true } };
+        await route.fulfill({ response: res, json });
+      });
+      await page.route('**/api/okc/orders/*/send', (route) => route.fulfill({ status: 502, json: { error: `Pavo bu satışı reddetti; yöneticiye haber verin. Fiş kesilmedi, para çekilmedi. Cihazın yanıtı: ${PAVO_KDV_RET.cihazMesaji}`, code: 'okc_failed' } }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await checkTab(page);
+      await page.getByRole('button', { name: /^Öde · / }).first().click({ timeout: 5000 });
+      const dialog = page.getByRole('dialog', { name: /^Ödeme · / });
+      await dialog.waitFor({ timeout: 5000 });
+      await dialog.getByRole('button', { name: 'Kredi kartı', exact: true }).click({ timeout: 5000 });
+      await dialog.getByRole('button', { name: /₺.* al$/ }).last().click({ timeout: 5000 });
+      await dialog.getByText(`Cihazın yanıtı: ${PAVO_KDV_RET.cihazMesaji}`, { exact: true }).waitFor({ timeout: 5000 });
+    },
+    { allow: /\b502\b/ },
+  ),
   ...[
     ['odeme', null],
     ['odeme-nakit', 'Nakit'],
@@ -1200,6 +1265,7 @@ const ROUTES = {
     '/yonetim',
     '/yonetim/genel',
     genelBekleyen,
+    genelPavoKdvRet,
     '/yonetim/menu',
     state('/yonetim/menu', 'yeni-urun', async (page) => {
       await page.getByRole('button', { name: 'Yerel ürün', exact: true }).first().click({ timeout: 5000 });
@@ -1241,6 +1307,7 @@ const ROUTES = {
     yazarkasaPavoArama,
     yazarkasaPavoSertifika,
     yazarkasaPavoYanit,
+    yazarkasaPavoKdvRet,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     platformPanelDurumu,

@@ -83,9 +83,11 @@ describe('yönetim ekranına giden son yanıtlar', () => {
     return m.gonder((await h.ok<OrderDTO>('kasa', 'GET', `/orders/${(await m.adisyon()).id}`)).id);
   };
 
-  it('reddedilen satışın yanıtı tam görünür; kasiyerin iletisi değişmez, başarılı yanıt saklanmaz', async () => {
+  it('reddedilen satışın yanıtı tam görünür; kasiyere yalnız cümlesi gider, başarılı yanıt saklanmaz', async () => {
     const r = await reddet();
-    expect([r.status, r.json.error]).toEqual([502, `Yazarkasaya gönderilemedi: ${RET.Message} (kod 224)`]);
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(/^Pavo bu satışı reddetti.*\(kod 224\)$/);
+    expect(r.json.error).not.toContain('RequiredActivityCode');
     const [x] = await satisRetleri();
     expect(x).toMatchObject({ ok: false, errorCode: '224', message: RET.Message });
     expect(x!.yanit).toContain('RequiredActivityCode');
