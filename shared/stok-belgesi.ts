@@ -29,7 +29,7 @@ export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
 export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim', 'depo_yok'] as const;
 export type StokBeklemeNedeni = (typeof STOK_BEKLEME_NEDENLERI)[number];
 
-/** `uygulandi` bildiriminde uygulanmayan satırın nedeni (`ortak_kod` seviye 5'ten: kodu başka bir panel ürününde de var) */
+/** `uygulandi` bildiriminde uygulanmayan satırın nedeni (`ortak_kod` seviye 5'ten: kasada başka bir panel ürünüyle aynı ürüne düşüyor) */
 export const STOK_UYGULANMAMA_NEDENLERI = ['urun_yok', 'hizmet', 'ortak_kod'] as const;
 export type StokUygulanmamaNedeni = (typeof STOK_UYGULANMAMA_NEDENLERI)[number];
 
