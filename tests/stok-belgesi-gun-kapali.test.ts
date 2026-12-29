@@ -27,6 +27,9 @@ let ayar: typeof import('../server/lib/settings');
 /** Panelin stok ucu: belgeler, işaret, `ag` (liste gelmez) ve `sayfa2` (liste iki sayfa, ikincisi söz tutulunca gelir) */
 const stok = { isaret: 0, belgeler: [] as unknown[], ag: false, sayfa2: null as Promise<void> | null };
 let yollar: string[] = [];
+/** Panele giden sayım sonuçlarının gövdeleri; menü yanıtı `menuBekle` tutulunca gelir */
+let sonuclar: { belge: number; satirlar: [number, number, number, number][]; kasadaYok: number[] }[] = [];
+let menuBekle: Promise<void> | null = null;
 let gunSayaci = 0;
 let simdi = Date.parse('2026-12-10T20:00:00Z');
 
@@ -36,7 +39,11 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   const yol = url.pathname.replace('/api/panel/pos/', '');
   yollar.push(yol);
   const an = new Date().toISOString();
-  if (yol === 'menu') return menu.fetch(input as never, init);
+  if (yol === 'menu') {
+    await menuBekle;
+    return menu.fetch(input as never, init);
+  }
+  if (yol === 'stok/belge/sonuc') sonuclar.push(JSON.parse(String(init?.body)));
   if (yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, menu: { isaret: menu.isaret(), kaynak: menu.kaynak }, stok: { isaret: String(stok.isaret), v: 1 } });
   if (yol === 'stok/belgeler') {
     if (stok.ag) throw new TypeError('fetch failed');
@@ -57,6 +64,8 @@ const bakiye = (no: number) => {
   return client.db.select().from(client.schema.stockBalances).all().find((b) => b.productId === p?.id)?.qty ?? 0;
 };
 const bekleyen = () => (ayar.getSyncState<{ bekleyenler?: { belge: number; neden: string }[] }>('stok.belgeler')?.bekleyenler ?? []).map((b) => [b.belge, b.neden]);
+/** Kuyruğa yazılmış sayım sonucunun kasada olmayan ürünleri; sonuç yoksa null */
+const sonucKaydi = (belge: number) => (client.db.select().from(client.schema.outbox).all().find((x) => x.dedupeKey === `sonuc:${belge}:1`)?.payload as { govde: { kasadaYok: number[] } } | undefined)?.govde.kasadaYok ?? null;
 const ilerle = (ms: number) => vi.setSystemTime((simdi += ms));
 /** Arka planda başlayan menü ve belge turları bitene dek */
 async function durul() {
@@ -117,6 +126,8 @@ beforeEach(async () => {
   expect(bekleyen()).toEqual([]);
   expect(client.db.select().from(client.schema.businessDays).all().filter((d) => !d.closedAt)).toEqual([]);
   yollar = [];
+  sonuclar = [];
+  menuBekle = null;
   gunSayaci++;
 });
 /** Denemenin kendi belge ve ürün numarası */
@@ -212,6 +223,133 @@ describe('gün kapalıyken ürünü kasada olmayan belge', () => {
     expect(uygulandi(no(1))).toBe(true);
     expect(say('menu')).toBe(1);
   });
+
+  it('ürünler indi, belge listesi gelmeden bilgisayar kapandı: açılınca ilk soruda belge listesi yeniden istenir', async () => {
+    panelde(malKabul(no(1), no(11)));
+    await soru();
+    satista(1, no(11));
+    stok.ag = true;
+    await soru();
+    stok.ag = false;
+    // Kapanan süreç hatayı yazamadı
+    ayar.setSyncState('stok.belgeler', { ...ayar.getSyncState<object>('stok.belgeler'), hata: null, hataTuru: null, hataIsaret: null, hataSayisi: 0, sonraki: 0 });
+    pm.resetPanelMenu();
+    yollar = [];
+    await soru();
+    expect(uygulandi(no(1))).toBe(true);
+    await soru();
+    expect([say('menu'), say('stok/belgeler')]).toEqual([0, 1]);
+  });
+});
+
+describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürün listesi', () => {
+  it('gün kapalı, bekleyen belge yok: liste bir kez çekilir, ürün sonuçta sayılır; sonraki sorularda yeni istek yok', async () => {
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    await soru();
+    expect([say('menu'), sonuclar.length]).toEqual([1, 1]);
+    expect(sonuclar[0]).toMatchObject({ belge: no(1), satirlar: [[no(11), 0, 4, 0]], kasadaYok: [] });
+    expect(bekleyen()).toEqual([]);
+    yollar = [];
+    await soru();
+    await soru();
+    expect([say('menu'), say('stok/belgeler'), sonuclar.length]).toEqual([0, 0, 1]);
+  });
+
+  it('işaret uygulananla aynıysa istek yok, sonuç bugünkü gibi hemen gider', async () => {
+    panelde(sayim(no(1), no(11)));
+    await soru();
+    expect(say('menu')).toBe(0);
+    expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [], kasadaYok: [no(11)] }]);
+  });
+
+  it('ürünü kasada olan ya da sonucu gitmiş sayım için istek yok', async () => {
+    satista(1, no(11));
+    panelde(sayim(no(1), 1));
+    await soru();
+    expect([say('menu'), sonuclar.length]).toEqual([0, 1]);
+  });
+
+  for (const [ad, ariza] of [
+    ['panel hata verirse', { zorla: { status: 500, body: {} } }],
+    ['panele ulaşılamazsa', { ag: true }],
+  ] as const)
+    it(`${ad} sonuç ürün listesi olmadan hesaplanır, sayım asılı kalmaz ve menü bir daha istenmez`, async () => {
+      Object.assign(menu, ariza);
+      satista(1, no(11));
+      panelde(sayim(no(1), no(11)));
+      await soru();
+      expect([say('menu'), sonucKaydi(no(1))]).toEqual([1, [no(11)]]);
+      Object.assign(menu, { ag: false, zorla: null });
+      await soru();
+      await soru();
+      // İnternet yokken denenmeyen bildirim: dakikalık iş gönderir
+      await sb.stokBelgeKuyrugunuGonder();
+      expect(say('menu')).toBe(1);
+      expect(sonuclar).toMatchObject([{ belge: no(1), kasadaYok: [no(11)] }]);
+    });
+
+  it('ürün gelen listede de yoksa bir istek, sonuç bugünkü gibi', async () => {
+    satista(1, no(12));
+    panelde(sayim(no(1), no(11)));
+    await soru();
+    await soru();
+    expect(say('menu')).toBe(1);
+    expect(sonuclar).toMatchObject([{ belge: no(1), kasadaYok: [no(11)] }]);
+  });
+
+  it('son istekten 60 saniye geçmediyse ya da panel bekle dediyse istek yok, sonuç beklemeden gider', async () => {
+    satista(1, no(11));
+    await bd.pullConnections();
+    await pm.panelMenuEsitle({ now: simdi });
+    satista(1, no(11), no(12));
+    panelde(sayim(no(1), no(12)));
+    yollar = [];
+    await soru(30_000);
+    expect(say('menu')).toBe(0);
+    expect(sonuclar).toMatchObject([{ belge: no(1), kasadaYok: [no(12)] }]);
+
+    ayar.setSyncState('panel.menu', { ...ayar.getSyncState<object>('panel.menu'), retryAt: simdi + 60 * DK });
+    satista(1, no(11), no(12), no(13));
+    panelde(sayim(no(2), no(13)));
+    await soru();
+    expect(say('menu')).toBe(0);
+    expect(sonuclar.at(-1)).toMatchObject({ belge: no(2), kasadaYok: [no(13)] });
+  });
+
+  it('gün açıkken süren menü çekimi beklenir, ikinci istek gitmez', async () => {
+    await h.ok('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
+    await durul();
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    let birak = () => {};
+    menuBekle = new Promise((r) => (birak = r));
+    yollar = [];
+    ilerle(10 * DK);
+    await bd.connectionsTick();
+    await new Promise((r) => setTimeout(r, 30));
+    const arada = sonuclar.length;
+    birak();
+    await durul();
+    client.db.update(client.schema.businessDays).set({ closedAt: simdi }).run();
+    expect(arada).toBe(0);
+    expect(say('menu')).toBe(1);
+    expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [[no(11), 0, 4, 0]], kasadaYok: [] }]);
+  });
+
+  it('ürünler alınırken deneme bitirildiyse eski liste işlenmez', async () => {
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    let birak = () => {};
+    menuBekle = new Promise((r) => (birak = r));
+    ilerle(10 * DK);
+    await bd.connectionsTick();
+    await new Promise((r) => setTimeout(r, 30));
+    ayar.setSyncState('stok.belgeler', { ...ayar.getSyncState<object>('stok.belgeler'), sifirlama: 99 });
+    birak();
+    await durul();
+    expect(sonuclar).toEqual([]);
+  });
 });
 
 describe('gece ek istek gitmez', () => {
@@ -225,6 +363,8 @@ describe('gece ek istek gitmez', () => {
     satista(1, no(11), no(12));
     await soru();
     expect(bekleyen()).toEqual([[no(2), 'seviye']]);
+    // Belge artık beklerken bir soru daha: işaret hâlâ farklı, istek yine yok
+    await soru();
     expect(say('menu')).toBe(0);
   });
 
