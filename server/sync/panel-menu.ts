@@ -59,8 +59,9 @@ import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
  * - **Tetik:** kendi zamanlayıcısı yok. 10 dakikalık bağlantı sorusunun yanıtındaki `menu.isaret` kasanın son
  *   uyguladığından farklıysa (tetik C), sitenin sürüm sinyalindeki `panel` işareti değişince (tetik A) ya da AsilPOS
  *   Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni olunca (tetik B; `panelMenuTetik`), gün açılınca, kasa
- *   yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken çekilmez (AGENTS.md
- *   kural 6).
+ *   yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken yalnız ürünü kasada
+ *   olmayan stok belgesi beklerken ya da biten sayımın sonucu hesaplanmadan önce (`sayimdanOnceUrunler`) ve yalnız tetik C
+ *   (AGENTS.md kural 6).
  * - **Yazım** tek veritabanı işlemi: yarıda kesilirse eski menü ve eski işaret kalır. Ürün silinmez: şubenin menüsünden
  *   kaldırılan `ext_removed_at` ile işaretlenir, geri gelince işaret kalkar. Kasanın alanlarına (Tükendi, Gizle, istasyon,
  *   kısa ad, renk, porsiyon, sıra) dokunulmaz. Açık adisyon etkilenmez: kalem fiyatı ve KDV'yi eklendiği anda taşır.
@@ -1355,15 +1356,15 @@ export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelM
  * Şimdi çekim gerekiyor mu; gerekiyorsa nedeni. Hiçbir istek atmaz. Sırasıyla: panel bağlı, kip `karma` ya da `panel`, son bağlantı
  * yanıtında `menu` alanı var (yoksa panel eski), gün açık, geri çekilme süresi doldu, son istekten 60 sn geçti; sonra
  * kasa yeniden başladı, gün açıldı, şubenin fiyat anı geldi ya da bağlantı yanıtının işareti uygulanandan farklı. Gün
- * kapalıyken yalnız ürünü kasada olmayan stok belgesi beklerken ve yalnız işaret için
+ * kapalıyken yalnız ürünü kasada olmayan stok belgesi beklerken (`eksikSayim`: biten sayımda öyle ürün var) ve yalnız işaret için
  */
-export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | 'tetik' | null {
+export function panelMenuGerekli(now = Date.now(), eksikSayim = false): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | 'tetik' | null {
   if (!panelMenuBagli()) return null;
   const d = oku();
   if (kipOf(d) === 'site' || !d.alan || bilinmeyenKip(d)) return null;
   const isaretDegisti = !!d.isaret && d.isaret !== d.uygulanan && d.isaret !== d.gorulen;
   const gunAcik = !!getOpenDay(db);
-  if (!gunAcik && !(isaretDegisti && urunuEksikBelgeVar())) return null;
+  if (!gunAcik && !(isaretDegisti && (eksikSayim || urunuEksikBelgeVar()))) return null;
   if (now < (d.retryAt ?? 0) || now - sonIstekAt < PANEL_MENU_MIN_MS) return null;
   if (!gunAcik) return 'isaret';
   if (!surecEsitlendi) return 'yeniden-baslama';
@@ -1470,6 +1471,22 @@ async function tetikTuru(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu | 
   } catch (e) {
     console.error('[panel menü] tetik turu tamamlanamadı:', e instanceof Error ? e.message : e);
     return null;
+  }
+}
+
+/**
+ * Biten sayımda kasada olmayan ürün var, sonucu birazdan hesaplanacak (server/sync/stok-belgesi.ts): süren çekim beklenir;
+ * yoksa ve panelin işareti uygulanandan farklıysa liste bir kez çekilir, gün kapalıyken de. Çekim gerekmiyorsa, aralık ya da
+ * bekleme dolmadıysa hemen döner. Hata dışarı çıkmaz: sayım ürünsüz de sonuçlanır
+ */
+export async function sayimdanOnceUrunler(opts: PanelMenuSecenekleri = {}): Promise<void> {
+  try {
+    const now = opts.now ?? Date.now();
+    if (!calisan && !panelMenuGerekli(now, true)) return;
+    await panelMenuEsitle(opts);
+    fiyatSayaciKur(now);
+  } catch (e) {
+    console.error('[panel menü] sayımdan önce ürünler alınamadı:', e instanceof Error ? e.message : e);
   }
 }
 

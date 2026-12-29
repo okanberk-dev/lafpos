@@ -37,9 +37,9 @@ Bu repoda çalışan her ajan ve geliştirici için.
    göndermeyen panelde yalnız bağlantı sorusu), işaret başına bir kez, koşullu (ETag) ve zorunlu eşitlemeler
    arası en az 60 sn; aynı değişikliği getiren iki tetik tek çekim; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin
    fiyat anında birer kez. Gün kapalıyken çekilmez; tek istisna: mağaza kasasında ürünü kasada olmayan stok belgesi
-   (`urun_yok`) beklerken bağlantı sorusunun yanıtındaki işaret uygulanandan farklıysa, yine işaret başına bir kez ve en az
-   60 sn arayla. Sürüm sinyali kip `karma` ya da `panel` iken gün açıkken bu işaret
-   için de okunur; Uzaktan itmesi şubeyi söyler, yeni istek ve yeni Upstash komutu yoktur. Panel bağlantısı yoksa ya da
+   (`urun_yok`) beklerken ya da biten sayımın sonucu hesaplanmadan önce, sayılan bir ürün kasada yoksa, bağlantı sorusunun
+   yanıtındaki işaret uygulanandan farklıysa; yine işaret başına bir kez ve en az 60 sn arayla. Sürüm sinyali kip
+   `karma` ya da `panel` iken gün açıkken bu işaret için de okunur; Uzaktan itmesi şubeyi söyler, yeni istek ve yeni Upstash komutu yoktur. Panel bağlantısı yoksa ya da
    şubenin kipi `site` ise hiç istek gitmez. Geçiş döneminde (`karma`) kendiliğinden geçiş raporu (GEÇ-OTO) gün açıkken
    işaret değişince, panele son gidenin üzerinden 20 saat geçince (gün kapalıyken de, günde en çok bir), raporlar arası
    en az 15 dakika (az önce uygulanan listenin işaretiyse menü
