@@ -1,4 +1,5 @@
 import type { StokHareketTuru, StokSayimAyrintisi } from '../db/schema';
+import { panelAnina, type SaatDonemi } from './stok-belge-hesap';
 
 /**
  * Sayımların yeniden hesabı (saf; veritabanına ve saate bağlı değil). Sayımın hareketi rafta sayılan ile o anda beklenen
@@ -11,6 +12,8 @@ import type { StokHareketTuru, StokSayimAyrintisi } from '../db/schema';
  *   Boş `sira` (eski belge) defterden bulunur ve sonuçla birlikte yazılmak üzere döner (`siralar`): sonradan eklenen
  *   sıfırlama satırının numarası büyüktür, sıra bir daha hareketlerden türetilemez.
  * - **Beklenen(ürün, belge, t):** ürünün belgenin yerinde, belgeden önce duran, etkin anı t ya da öncesi olan hareketleri.
+ *   Anlar panel saatinde karşılaştırılır (`Akis`): kasanın saati arada değiştiyse sayım uygulanırken de öyle hesaplanmıştır.
+ *   Çevrilen an hiçbir yere yazılmaz.
  * - **Raftaki adet (S):** satırın adedi + beklenen; silmeden önce defterden okunur. Sıfırlanan satırda 0'dır.
  * - **Sessiz ürün:** "sayılmayanları sıfırla" kararlı sayımın kapsamında olup sayılmamış, dışarıda bırakılmamış, belgede
  *   hareketi olmayan ve bitişte beklenen adedi tam 0 olan ürün: sayımda sıfırlanacak bir şeyi yoktu. Beklenen artık 0
@@ -48,6 +51,8 @@ export interface DefterBelgesi {
 export interface Defter {
   hareketler: readonly DefterHareketi[];
   belgeler: readonly DefterBelgesi[];
+  /** Kasanın saatinin değişmediği dönemler (`panelAnina`). Yoksa ya da tekse anlar yazıldığı gibi karşılaştırılır */
+  saatler?: readonly SaatDonemi[];
 }
 
 const BELGE_TURLERI: ReadonlySet<StokHareketTuru> = new Set<StokHareketTuru>(['mal_kabul', 'cikis', 'transfer', 'sayim', 'acilis']);
@@ -118,6 +123,7 @@ class Akis {
   constructor(
     hareketler: readonly DefterHareketi[],
     readonly belgeler: readonly SiraliBelge[],
+    private readonly saatler: readonly SaatDonemi[] = [],
   ) {
     this.yeri = new Map(belgeler.map((b, i) => [String(b.panelDocId), i]));
     for (const m of hareketler) this.ekle(m);
@@ -125,16 +131,29 @@ class Akis {
 
   ekle(m: Omit<DefterHareketi, 'originalQty'>): Yerlesik {
     const ref = belgesi(m, this.yeri);
-    const y: Yerlesik = { belge: ref === null ? null : this.yeri.get(ref)!, id: m.id, yer: m.locationId, an: m.effectiveAt ?? m.at, qty: m.qty };
+    const y: Yerlesik = { belge: ref === null ? null : this.yeri.get(ref)!, id: m.id, yer: m.locationId, an: this.panelAni(ref, m), qty: m.qty };
     const l = this.urunler.get(m.productId);
     if (l) l.push(y);
     else this.urunler.set(m.productId, [y]);
     return y;
   }
 
-  /** Sıradaki `i`. belgeden önce duran, `yer`deki, etkin anı `t` ya da öncesi olan hareketlerin toplamı */
-  beklenen(productId: string, i: number, yer: number | null, t: number): number {
+  private panelAni(ref: string | null, m: Pick<DefterHareketi, 'id' | 'at' | 'effectiveAt'>): number {
+    const an = m.effectiveAt ?? m.at;
+    if (ref !== null) return this.belgeAni(this.yeri.get(ref)!, an);
+    return panelAnina(this.saatler, m.effectiveAt === null ? { sira: m.id, belge: null } : { sira: m.id - 1, belge: m.at }, an);
+  }
+
+  /** Sıradaki `i`. belgenin kendi saatiyle yazılmış anı, panel saatinde */
+  belgeAni(i: number, an: number): number {
+    const { sira, appliedAt } = this.belgeler[i]!;
+    return panelAnina(this.saatler, { sira, belge: appliedAt }, an);
+  }
+
+  /** Sıradaki `i`. belgeden önce duran, `yer`deki, etkin anı `an` (belgenin saatiyle) ya da öncesi olan hareketlerin toplamı */
+  beklenen(productId: string, i: number, yer: number | null, an: number): number {
     const sira = this.belgeler[i]!.sira;
+    const t = this.belgeAni(i, an);
     let n = 0;
     for (const y of this.urunler.get(productId) ?? []) if (y.yer === yer && y.an <= t && (y.belge === null ? y.id <= sira : y.belge < i)) n += y.qty;
     return n;
@@ -149,6 +168,7 @@ export function beklenenAdet(d: Defter, belge: number, productId: string, yer: n
   return new Akis(
     d.hareketler.filter((m) => m.productId === productId),
     sirali,
+    d.saatler,
   ).beklenen(productId, i, yer, t);
 }
 
@@ -157,7 +177,7 @@ export function beklenenAdetler(d: Defter, belge: number, yer: number | null, t:
   const sirali = belgeleriSirala(d);
   const i = sirali.findIndex((b) => b.panelDocId === belge);
   if (i < 0) return new Map();
-  const akis = new Akis(d.hareketler, sirali);
+  const akis = new Akis(d.hareketler, sirali, d.saatler);
   return new Map([...akis.urunler.keys()].map((id) => [id, akis.beklenen(id, i, yer, t)]));
 }
 
@@ -383,7 +403,7 @@ export interface SayimDuzeltmesi {
 
 /** Sayımların defterde bugün belirlediği adetler: satırların raftaki adedi ve sessiz ürünler (değişiklikten önce) */
 function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: ReadonlyMap<number, ArsivKarari>, bozuklar?: ReadonlySet<number>) {
-  const onceAkis = new Akis(d.hareketler, once);
+  const onceAkis = new Akis(d.hareketler, once, d.saatler);
   const satirlar = new Map<string, DefterHareketi[]>();
   for (const m of d.hareketler) {
     if (m.ref === null || !BELGE_TURLERI.has(m.type)) continue;
@@ -462,7 +482,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
     yeniBelgeler.push({ ...belge, detail, sira: belge.sira ?? anaGoreSira(d.hareketler, [...once, ...yeniBelgeler], belge.appliedAt) });
   }
   const sirali = [...once, ...yeniBelgeler].sort(belgeKiyas);
-  const akis = new Akis([], sirali);
+  const akis = new Akis([], sirali, d.saatler);
   const yazilan = new Map<number, Yerlesik>();
   for (const m of kalan) yazilan.set(m.id, akis.ekle(m));
   const out: SayimDuzeltmesi = { degisen: [], eklenen: [], belgeler: yeniBelgeler.sort(belgeKiyas), siralar: [], sifirlanan: [], belirsiz: [], denetim: [] };
@@ -475,9 +495,9 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
   for (const b of out.belgeler) if (b.kind !== 'sayim') for (const m of konan.get(b.panelDocId)!.hareketler ?? []) yeni(b, { ...m, type: b.kind, originalQty: null });
 
   const sonraSayildi = (i: number, productId: string, yer: number | null, bitti: number) =>
-    sirali.slice(i + 1).some((b) => {
+    sirali.slice(i + 1).some((b, n) => {
       const m = belirleyen.get(`${b.panelDocId}:${productId}`);
-      return !!m && m.locationId === yer && (m.effectiveAt ?? m.at) >= bitti;
+      return !!m && m.locationId === yer && akis.belgeAni(i + 1 + n, m.effectiveAt ?? m.at) >= akis.belgeAni(i, bitti);
     });
 
   // 3. Sayımlar sırayla: önce satırlar, sonra eksik sıfırlama satırları
@@ -554,7 +574,7 @@ export function bakiyeleriTopla(hareketler: readonly DefterHareketi[]): Bakiyele
 export function duzeltmeyiDenetle(d: Defter, denetim: readonly SayimDenetimi[], saklanan: Bakiyeler): void {
   const sirali = belgeleriSirala(d);
   const yeri = new Map(sirali.map((b, i) => [b.panelDocId, i]));
-  const akis = new Akis(d.hareketler, sirali);
+  const akis = new Akis(d.hareketler, sirali, d.saatler);
   const satir = new Map<string, DefterHareketi>();
   for (const m of d.hareketler) if (BELGE_TURLERI.has(m.type)) satir.set(`${m.ref}:${m.productId}`, m);
   for (const k of denetim) {

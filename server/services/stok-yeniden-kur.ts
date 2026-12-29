@@ -3,6 +3,7 @@ import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
 import { SIPARIS_TURLERI } from './stok';
 import { urunHaritasi } from './stok-belgesi';
+import { saatDonemleri } from './stok-saati';
 import { bozanSilmeler, type GecisDuzeltmesi } from './stok-devir';
 import { type ArsivKarari, type Bakiyeler, bakiyeleriTopla, beklenenAdetler, belgeleriSirala, type Defter, type DefterHareketi, duzeltmeyiDenetle, type EklenenBelge, sayimlariDuzelt, type SiraliBelge } from './stok-sayim-duzelt';
 
@@ -86,6 +87,7 @@ export function defteriOku(t: Tx): Defter {
       .orderBy(M.id)
       .all(),
     belgeler: t.select({ panelDocId: D.panelDocId, kind: D.kind, appliedAt: D.appliedAt, sira: D.sira, detail: D.detail }).from(D).orderBy(D.panelDocId).all(),
+    saatler: saatDonemleri(t),
   };
 }
 

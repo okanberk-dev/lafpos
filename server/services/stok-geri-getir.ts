@@ -11,7 +11,7 @@ import { type ArsivBelgesi, eksikler, eksiktenDus, type PanelArsivi, paneldenArs
 import { denemeBitisineHazirla, stokArsivBaglami, stokDevirBaglami, stokOzetiYaz } from '../sync/stok-belgesi';
 import { geriAlinan } from './prova';
 import { belgeGunlugu, belgeGunlugunuEsitle, bilinenKayiplar, kayitliKayiplar } from './stok-belge-gunlugu';
-import { kasaAnina } from './stok-belge-hesap';
+import { kasaAnina, panelAnina, SAAT_OYNAMASI_MS } from './stok-belge-hesap';
 import { belgeOku, bilinmeyenDepolar, DENEMEDE_UYGULANAN, esle, GERI_GETIRME_EYLEMI, type StokBelgesi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 import { arsivAyrintilariniYaz, arsivAyrintisi, bozanSilmeler, type GecisDuzeltmesi, gecisiKuyrugaYaz } from './stok-devir';
 import { anaGoreSira, type ArsivKarari, type ArsivSatiri, arsivKarari, belgeleriSirala, type Defter, sayimlariDuzelt } from './stok-sayim-duzelt';
@@ -79,6 +79,8 @@ interface Yer {
   at: number;
   sira: number;
 }
+/** `an`: uygulandığı an, defterde o yerde geçerli saatle; etkin anlar bununla çevrilir. Kasanın saati değişmediyse `at`'tir */
+type KonanYer = Yer & { an: number };
 
 /** Belgenin panel saatiyle başladığı an: sayımda ilk okutma, öbürlerinde uygulandığı an */
 function panelBasi(b: ArsivBelgesi): number {
@@ -94,10 +96,16 @@ function panelBasi(b: ArsivBelgesi): number {
  * Kasanın saati arada geri alınmışsa çevrilen an, sonra uygulanmış belgenin ardına düşebilir ya da önceki belge ileri
  * tarihli kalır. O zaman aradaki belgelerin anı sonraki belgenin (kasada yoksa şimdinin) farkıyla çevrilir: geri gelen mal
  * sonraki sayımdan önce girmiştir. Öncekinden sonra durduklarını an değil `sira` söyler. Hiçbir belge, panelde kendisinden
- * sonra uygulanıp kasada duran belgeyi geçmez
+ * sonra uygulanıp kasada duran belgeyi geçmez.
+ *
+ * Etkin anlar (`an`) belgenin girdiği yerin saatiyle yazılır: hesap onları o saat döneminin farkıyla okur (`saatDonemleri`).
+ * Dönemlerin bilmediği eski bir saatle yazılmış belgelerin yanına giren belge onlar kadar kayar, aralarındaki sıra bozulmaz
  */
-function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): Map<number, Yer> {
+function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): Map<number, KonanYer> {
   const d = defteriOku(t);
+  const saatler = d.saatler ?? [];
+  const donemFarki = (y: Yer) => (saatler.length ? panelAnina(saatler, { sira: y.sira, belge: y.at }, 0) : 0);
+  const bugun = { fark: arsiv.fark, kayma: 0 };
   const belgeler = belgeleriSirala(d);
   const kasada = new Map(belgeler.map((b): [number, Yer] => [b.panelDocId, { at: b.appliedAt, sira: b.sira }]));
   const sonSira = d.hareketler.reduce((n, m) => Math.max(n, m.id), belgeler.at(-1)?.sira ?? 0);
@@ -105,11 +113,21 @@ function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): 
   const sirali = [...uygulanan.values()].sort(arsivSirasi);
   const farki = (b: ArsivBelgesi) => panelAni(b) - kasada.get(b.id)!.at;
   const duran = sirali.filter((b) => kasada.has(b.id));
-  const yakinFark = (an: number) => {
-    const y = duran.reduce<ArsivBelgesi | null>((x, b) => (x && Math.abs(panelAni(x) - an) <= Math.abs(panelAni(b) - an) ? x : b), null);
-    return y ? farki(y) : arsiv.fark;
+  const etkin = new Map(d.hareketler.flatMap((m) => (m.effectiveAt !== null && m.ref !== null ? [[m.ref, m.effectiveAt]] : [])));
+  const ayrintilar = new Map(belgeler.map((b) => [b.panelDocId, b.detail]));
+  /** Belgenin etkin anlarının yazıldığı fark. Geri getirilmiş belgede uygulandığı anın farkından başka olabilir */
+  const etkinFark = (b: ArsivBelgesi) => {
+    const o = arsivdenOku(b);
+    const [panel, kasa] = o?.tur === 'sayim' ? [o.bitti, ayrintilar.get(b.id)?.bitti] : [o?.onaylandi, etkin.get(String(b.id))];
+    return panel == null || kasa === undefined ? farki(b) : panel - kasa;
   };
-  const out = new Map<number, Yer>();
+  /** `kayma`: etkin anların yazıldığı fark ile defterde o yerde okunduğu farkın arası; saat dönemleri doğruysa 0 */
+  const saati = (b: ArsivBelgesi) => ({ fark: farki(b), kayma: saatler.length ? etkinFark(b) - donemFarki(kasada.get(b.id)!) : 0 });
+  const yakinSaat = (an: number) => {
+    const y = duran.reduce<ArsivBelgesi | null>((x, b) => (x && Math.abs(panelAni(x) - an) <= Math.abs(panelAni(b) - an) ? x : b), null);
+    return y ? saati(y) : bugun;
+  };
+  const out = new Map<number, KonanYer>();
   let onceki: Yer | null = null;
   for (let i = 0; i < sirali.length; i++) {
     const duranYer = kasada.get(sirali[i]!.id);
@@ -120,8 +138,9 @@ function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): 
     const ara: ArsivBelgesi[] = [];
     while (i < sirali.length && !kasada.has(sirali[i]!.id)) ara.push(sirali[i++]!);
     const s = sirali[i--];
-    const sonraki = s ? { ...kasada.get(s.id)!, fark: farki(s), basi: panelBasi(s) } : { at: Infinity, sira: sonSira, fark: arsiv.fark, basi: now + arsiv.fark };
-    const tahmin = ara.map((b) => panelAni(b) - yakinFark(panelAni(b)));
+    const sonraki = s ? { ...kasada.get(s.id)!, ...saati(s), basi: panelBasi(s) } : { at: Infinity, sira: sonSira, ...bugun, basi: now + arsiv.fark };
+    const yakin = ara.map((b) => yakinSaat(panelAni(b)));
+    const tahmin = ara.map((b, n) => panelAni(b) - yakin[n]!.fark);
     const oncekiAn = onceki?.at ?? -Infinity;
     const saatDegisti = ara.some((b, n) => tahmin[n]! >= sonraki.at || tahmin[n]! <= oncekiAn || (panelAni(b) <= sonraki.basi && tahmin[n]! > sonraki.basi - sonraki.fark));
     ara.forEach((b, n) => {
@@ -135,7 +154,9 @@ function kasaYerleri(t: Tx, arsiv: PanelArsivi, bosaltma: number, now: number): 
       // Aynı sırada an belirler: sonraki belgeden önce, kendisinden sonraki eksik belgelere de yer kalır
       if (sira === sonraki.sira) at = Math.min(at, sonraki.at - (ara.length - n));
       onceki = { at, sira };
-      out.set(b.id, onceki);
+      const { kayma } = saatDegisti && panelAni(b) - sonraki.fark < tahmin[n]! ? sonraki : yakin[n]!;
+      const an = panelAni(b) - donemFarki(onceki) - kayma;
+      out.set(b.id, { ...onceki, an: saatler.length && Math.abs(an - at) > SAAT_OYNAMASI_MS ? an : at });
     });
   }
   return out;
@@ -160,14 +181,14 @@ function yazilanSatirlar(b: ArsivBelgesi, o: OnayliBelge) {
 const kodu = (s: { perakendeId: number; barkod: string | null; sku: string | null }) => s.barkod ?? s.sku ?? `#${s.perakendeId}`;
 
 /** Geri konacak belge: satırlarının hareketleri (sayımda ayrıntısı), kasanın yazmadığı satırlar hariç */
-function belgeyiKur(b: ArsivBelgesi, o: OnayliBelge, x: Yer & { h: UrunHaritasi; fark: number; denemede: boolean }): GeriKonanBelge | null {
+function belgeyiKur(b: ArsivBelgesi, o: OnayliBelge, x: KonanYer & { h: UrunHaritasi; fark: number; denemede: boolean }): GeriKonanBelge | null {
   const ortak = { isaret: o.surum, egitim: x.denemede && b.egitim === true };
   const belge = { panelDocId: o.id, kind: o.tur, appliedAt: x.at, sira: x.sira };
   if (o.tur === 'sayim') {
-    const detail = arsivAyrintisi(b, { panelDocId: o.id, isaret: o.surum, appliedAt: x.at }, { fark: x.fark, h: x.h, defter: () => ({ hareketler: [], belgeler: [] }), bozuk: false });
+    const detail = arsivAyrintisi(b, { panelDocId: o.id, isaret: o.surum, appliedAt: x.an }, { fark: x.fark, h: x.h, defter: () => ({ hareketler: [], belgeler: [] }), bozuk: false });
     return detail && { ...ortak, belge: { ...belge, detail } };
   }
-  const effectiveAt = kasaAnina(o.onaylandi!, panelAni(b) - x.at, x.at);
+  const effectiveAt = kasaAnina(o.onaylandi!, panelAni(b) - x.an, x.an);
   const hareketler = yazilanSatirlar(b, o).flatMap((s) => {
     const m = { productId: esle(x.h, s)!.id, effectiveAt };
     if (o.tur === 'transfer') return [{ ...m, qty: -s.adet, locationId: o.depo }, { ...m, qty: s.adet, locationId: o.hedefDepo }];

@@ -1086,7 +1086,7 @@ export interface StokSayimAyrintisi {
   reddedilen: [number, string | null, number | null, number | null][] | null;
   /**
    * `reddedilen` eksik: bir satırın kasada ürünü vardı ama hangisi olduğu yazılmamış (eski sürümün hesapladığı sonuç; ürünü
-   * null) ya da sonuç kaydı yok, yalnız aynı ürünün onaylanan satırıyla gruplanan reddedilenler biliniyor
+   * null) ya da 0.139.1'den önce sonuç kaydı yokken yalnız aynı ürünün onaylanan satırıyla gruplanan reddedilenler yazılmış
    */
   reddedilenEksik?: true;
   /** Onaylanıp uygulanmayan satırlar: `[perakende kimliği, kasa ürünü]` (karşılığı yok, kesirli birim, hizmet) */

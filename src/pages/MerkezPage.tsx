@@ -476,7 +476,8 @@ function Merkez() {
   const waiting = rows.filter((r) => r.bekleyen);
   const send = useMutation({
     // Güncellemeyi şimdi gönder: hedef kanalın son sürümü ve kasaya "hemen denetle" isteği. Kasa en geç 5 dakikada alır,
-    // indirir; gün açıksa kasada "Şimdi güncelle / Gün sonunda güncelle" sorulur, gün kapalıysa hemen kurulur
+    // indirir ve sormadan kurar: gün kapalıysa hemen, açıksa gün sonunda (server/sync/merkez.ts effectiveUpdateChoice).
+    // Hemen isteyen kasada Yönetim › Ayarlar ve yedek › Şimdi güncelle'ye basar
     mutationFn: (ids: string[]) => post<SendResult>('/merkez/simdi-guncelle', { ids }),
     onSuccess: (r) => {
       setPicked(new Set());

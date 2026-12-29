@@ -856,23 +856,42 @@ describe('veritabanı yedekten geri yüklenince', () => {
     }
   });
 
-  /** Kasanın saati `ms` ileriymiş gibi: defterde duran belge ve hareketler o kadar ileri tarihli, paneldeki anlar doğru */
-  const saatIleriydi = (ms: number) =>
+  /**
+   * Kasanın saati `ms` ileriymiş gibi: defterde duran belge ve hareketler o kadar ileri tarihli, paneldeki anlar doğru.
+   * `bilir` false: o günleri saat dönemlerini yazmayan sürüm yaşamış, dönemler yalnız sonraki saati bilir
+   */
+  const saatIleriydi = (ms: number, bilir = true) =>
     k.tx((t) => {
       t.run(sql`update stock_docs_applied set applied_at = applied_at + ${ms}`);
       t.run(sql`update stock_moves set at = at + ${ms}, effective_at = effective_at + ${ms}`);
+      const D = k.schema.stockDocsApplied;
+      const kay = <T extends unknown[]>(r: T) => r.map((x, i) => (i === 3 && x !== null ? (x as number) + ms : x)) as T;
+      for (const b of t.select().from(D).all()) {
+        if (b.detail) t.update(D).set({ detail: { ...b.detail, bitti: b.detail.bitti + ms, satirlar: b.detail.satirlar.map(kay), reddedilen: b.detail.reddedilen?.map(kay) ?? null } }).where(eq(D.panelDocId, b.panelDocId)).run();
+      }
+      if (!bilir) return;
+      const d = k.ayar.getSyncState<{ saatFarki: number; saatlerFarki?: number; saatler: { fark: number; ilk: { belge: number }; son: { belge: number } }[] }>('stok.belgeler')!;
+      const olcum = <T extends { belge: number }>(o: T) => ({ ...o, belge: o.belge && o.belge + ms });
+      k.ayar.setSyncState('stok.belgeler', { ...d, saatFarki: d.saatFarki - ms, saatlerFarki: d.saatFarki - ms, saatler: d.saatler.map((x) => ({ ...x, fark: x.fark - ms, ilk: olcum(x.ilk), son: olcum(x.son) })) });
     });
   /** Belgelerin defterdeki sırası */
   const siradakiler = () => [...k.db.select().from(k.schema.stockDocsApplied).all()].sort((a, b) => a.sira! - b.sira! || a.appliedAt - b.appliedAt || a.panelDocId - b.panelDocId).map((b) => b.panelDocId);
 
-  it.each([[[[3, 4, 5]]], [[[4], [3, 5]]], [[[5], [3], [4]]]])('kasanın saati sonradan düzelmişse de belgeler kendilerinden sonraki canlı sayımın önünde kalır (%j)', async (seferler) => {
+  it.each([
+    [[[3, 4, 5]], true],
+    [[[4], [3, 5]], true],
+    [[[5], [3], [4]], true],
+    [[[3, 4, 5]], false],
+    [[[4], [3, 5]], false],
+    [[[5], [3], [4]], false],
+  ])('kasanın saati sonradan düzelmişse de belgeler kendilerinden sonraki canlı sayımın önünde kalır (%j, dönemler biliniyor: %s)', async (seferler, bilir) => {
     await fis(2, 'mal_kabul', [[4, 7]]);
     const don = k.kaydet();
     await fis(3, 'mal_kabul', [[3, 20]]);
     await fis(4, 'mal_kabul', [[3, 30]]);
     await fis(5, 'mal_kabul', [[3, 40]]);
     veritabaniniDondur(don);
-    saatIleriydi(60 * 60_000);
+    saatIleriydi(60 * 60_000, bilir);
     k.ilerle(10 * 60_000);
     await say(21, [[3, 100]]);
     for (const s of seferler) {
@@ -884,13 +903,13 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect(siradakiler()).toEqual([2, 3, 4, 5, 21]);
   });
 
-  it.each([21, 22, 23, 24, 25, 26])('saat düzelmişken rastgele geçmiş panelin sırasıyla gelir, sonraki sayımın bulduğu adet değişmez; tohum %i', async (tohum) => {
+  it.each([21, 22, 23, 24, 25, 26].flatMap((t): [number, boolean][] => [[t, true], [t, false]]))('saat düzelmişken rastgele geçmiş panelin sırasıyla gelir, sonraki sayımın bulduğu adet değişmez; tohum %i, dönemler biliniyor: %s', async (tohum, bilir) => {
     const r = uret(tohum * 7919);
     for (let id = 1; id <= 3; id++) await belgeEkle(r, id);
     const don = k.kaydet();
     for (let id = 4; id <= 8; id++) await belgeEkle(r, id);
     veritabaniniDondur(don);
-    saatIleriydi(60 * 60_000);
+    saatIleriydi(60 * 60_000, bilir);
     await say(31, [[3, 40], [4, 50], [5, 60]]);
     const once = [3, 4, 5].map(magazada);
     const ids = karistir(r, (await eksik()).map((b) => b.belge));
@@ -902,26 +921,78 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect([3, 4, 5].map(magazada)).toEqual(once);
   });
 
-  it('saat düzelmişken belge kendisinden önceki canlı sayımın da önüne geçmez', async () => {
+  it.each([-1, 1])('saat %i saat şaşıkken yazılmış yedeğe dönüldü: geri gelen mal, saat düzelince yapılan sayımdan önce kalır', async (saat) => {
+    await fis(2, 'mal_kabul', [[4, 7]]);
+    const don = k.kaydet();
+    k.ilerle(3 * 60 * 60_000);
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    veritabaniniDondur(don);
+    saatIleriydi(saat * 60 * 60_000);
+    k.ilerle(10 * 60_000);
+    await say(21, [[3, 20]]);
+    await geriGetir([3]);
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([20, 7]);
+    expect(siradakiler()).toEqual([2, 3, 21]);
+  });
+
+  it.each([
+    [-1, 10, 50, [3, 4]],
+    [-1, 10, 50, [4, 3]],
+    [1, -5, 0, [3, 4]],
+    [1, -5, 0, [4, 3]],
+  ])('saat %i saat şaşıkken yazılmış yedeğe dönüldü, belgelerden %i dk sonra %i sayıldı: belgeler ayrı seferlerde de doğru yere gelir (%j)', async (saat, dakika, sayilan, seferler) => {
+    await fis(2, 'mal_kabul', [[4, 7]]);
+    const don = k.kaydet();
+    k.ilerle(3 * 60 * 60_000);
+    const ilk = k.simdi() + dakika * 60_000;
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    await fis(4, 'mal_kabul', [[3, 30]]);
+    veritabaniniDondur(don);
+    saatIleriydi(saat * 60 * 60_000);
+    k.ilerle(10 * 60_000);
+    await say(21, [[3, sayilan]], dakika < 0 ? { an: ilk } : {});
+    for (const b of seferler) {
+      await geriGetir([b]);
+      k.ilerle();
+    }
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([50, 7]);
+    expect(siradakiler()).toEqual([2, 3, 4, 21]);
+  });
+
+  it('saat ileriyken sayılmış, sonra düzelmiş: sayımın okutmasından sonraki mal kabul geri gelince sayılanın üstüne eklenir', async () => {
+    await fis(2, 'mal_kabul', [[3, 10]]);
+    const don = k.kaydet();
+    k.ilerle(3 * 60 * 60_000);
+    const ilk = k.simdi() - 5 * 60_000;
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    veritabaniniDondur(don);
+    await say(21, [[3, 10]], { an: ilk });
+    saatIleriydi(60 * 60_000);
+    k.ilerle(10 * 60_000);
+    await geriGetir([3]);
+    expect(k.bakiye(3)).toBe(30);
+  });
+
+  it.each([true, false])('saat düzelmişken belge kendisinden önceki canlı sayımın da önüne geçmez (dönemler biliniyor: %s)', async (bilir) => {
     await say(11, [[3, 50]]);
     const don = k.kaydet();
     await fis(3, 'mal_kabul', [[3, 20]]);
     await fis(4, 'mal_kabul', [[3, 30], [4, 2]]);
     veritabaniniDondur(don);
-    saatIleriydi(60 * 60_000);
+    saatIleriydi(60 * 60_000, bilir);
     await say(21, [[4, 2]], { bolum: [4] });
     await geriGetir([3, 4]);
     expect([k.bakiye(3), k.bakiye(4)]).toEqual([100, 2]);
     expect(siradakiler()).toEqual([11, 3, 4, 21]);
   });
 
-  it('saat düzeldikten sonra kasada belge yoksa geri gelen mal sonraki sayımda beklenen adettedir', async () => {
+  it.each([true, false])('saat düzeldikten sonra kasada belge yoksa geri gelen mal sonraki sayımda beklenen adettedir (dönemler biliniyor: %s)', async (bilir) => {
     await fis(2, 'mal_kabul', [[4, 7]]);
     const don = k.kaydet();
     await fis(3, 'mal_kabul', [[3, 20]]);
     await fis(4, 'mal_kabul', [[3, 30]]);
     veritabaniniDondur(don);
-    saatIleriydi(60 * 60_000);
+    saatIleriydi(60 * 60_000, bilir);
     await geriGetir([3, 4]);
     expect(siradakiler()).toEqual([2, 3, 4]);
     k.ilerle();

@@ -808,13 +808,13 @@ describe('deneme bitişinin kuyruk hazırlığı', () => {
     bildirimEkle(5, { tur: 'sonuc' });
     bildirimEkle(6, { tur: 'durum' });
     c.db.update(c.schema.outbox).set({ sentAt: 1 }).where(eq(c.schema.outbox.dedupeKey, 'sonuc:5:1')).run();
-    ayar.setSyncState('stok.belgeler', { ...durum(), farklar: { 3: 5 }, gruplar: { 3: [] } });
+    ayar.setSyncState('stok.belgeler', { ...durum(), gruplar: { 3: [] } });
     c.tx((t) => {
       sb.denemeBitisineHazirla(t);
       dv.gecisiKuyrugaYaz(t, baglam(), { neden: 'deneme_bitti', belgeler: [1, 2], duzeltmeler: [] }, Date.now());
     });
     expect(kutu(BELGE).map((r) => r.dedupeKey)).toEqual(['uygulandi:1', 'uygulandi:2', 'sonuc:5:1', 'durum:6']);
-    expect(durum()).toMatchObject({ farklar: {}, gruplar: {}, islenen: null, islenenBaglanti: null });
+    expect(durum()).toMatchObject({ gruplar: {}, islenen: null, islenenBaglanti: null });
     await gonder();
     expect(giden('belge/uygulandi').map((i) => i.body!.belge)).toEqual([1]);
     expect(gecisler()).toHaveLength(1);

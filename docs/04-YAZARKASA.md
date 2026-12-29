@@ -638,6 +638,8 @@ de değişir (`okcPavoMediatorMethods`: araç no → ödeme türü).
 **Olay (Marina).** Cihaz, AsilPOS'tan gelen %10'lu satışı "NACE faaliyet kodunuza göre %10.0 KDV ile satış yapamazsınız."
 (kod 224) ile reddediyor; %20'li satış geçiyor. Bir gün önce gün sonuna kadar %10 aynı kasadan geçti.
 
+**Aynı gün saat 13.44'te %10'luk satış yeniden geçti;** kasa 0.136.0'daydı. Neyin değiştiği bilinmiyor.
+
 **Bilinen**
 - Kasanın isteği değişmedi: 0.80.0'dan 0.136.0'a 52 sürümün cihaza gönderdiği her şey (eşleştirme, `/Ping`, ödeme araçları,
   satış, sonuç sorgusu, gün sonu) sahte cihazda birebir aynı. Cümle kodda geçmez, cihazdan gelir.
@@ -652,7 +654,7 @@ de değişir (`okcPavoMediatorMethods`: araç no → ödeme türü).
   (`tests/pavo-takip.test.ts`).
 
 **Bilinmeyen:** cihazda hangi faaliyet kodlarının tanımlı olduğu, harici satışta yalnız ana koda mı bakıldığı, denetimin neden o
-gün başladığı.
+gün başladığı ve %10'un neden yeniden geçtiği.
 
 **Alanlar için bulunan kaynaklar.** Pavo'nun belgesi kapalı. Aynı mevzuata (VUK 507) göre çalışan iyzico'nun herkese açık belgesi
 aynı alan kümesini kullanır; iki sistemin aynı tabandan geldiği **çıkarımdır**, belgede yazmaz.

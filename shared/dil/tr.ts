@@ -794,7 +794,7 @@ export const tr = {
   'merkez.sonuc.kip': '{sayi} dükkâna gönderilmedi: son sürüm bu dükkânın menü kaynağını ya da şube profilini bilmiyor',
   'merkez.sonuc.sabit': '{sayi} dükkânın sürümü sabit; önce sabitlemeyi kaldırın',
   'merkez.sonuc.guncel': 'En güncel sürüm zaten kurulu{surum}; güncelleme gönderilmedi',
-  'merkez.sonuc.gonderildi': '{sayi} dükkâna gönderildi; kasada "Şimdi" ya da "Gün sonunda" sorulacak',
+  'merkez.sonuc.gonderildi': '{sayi} dükkâna gönderildi; gün kapalıysa hemen, açıksa gün sonunda kurulur. Beklemeden kurmak için kasada: Yönetim › Ayarlar ve yedek › Şimdi güncelle',
   'merkez.sonuc.zatenGuncel': '{sayi} dükkân zaten en güncel sürümde{surum}',
   // Merkez: Uzaktan bağı
   'merkez.bag.baglandi': 'Kasa {sube} şubesine bağlandı; birkaç dakika içinde gönderir',
