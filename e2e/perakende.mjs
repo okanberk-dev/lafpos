@@ -253,18 +253,25 @@ const musteriSec = state('@satis', 'musteri', async (page) => {
   await page.getByRole('dialog', { name: 'Müşteri', exact: true }).waitFor({ timeout: 5000 });
 });
 
+/** Denemenin kasası yalnız kendini dinler, ağ adresi yoktur: tabletin adresi ve karekodu görünsün diye uydurma adres */
+const AG_ADRESI = '192.168.1.10:4000';
+const agAdresiVer = (page) => page.route('**/api/ag/adres', (route) => route.fulfill({ json: { url: `http://${AG_ADRESI}`, degisim: null } }));
+
 /**
  * İşlemler › Müşteri ekranı (KS17): yansıtma açık, "Kasa 2" seçili; mağaza sözüyle ("adisyon" yok). Tercih cihazda kalır,
- * tarama bağlamı kapanınca gider
+ * tarama bağlamı kapanınca gider. Uydurma ağ adresi sonraki ekrana geçince bırakılır
  */
 const musteriEkraniPenceresi = state('@satis', 'musteri-ekrani', async (page) => {
+  await agAdresiVer(page);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  page.once('framenavigated', () => void page.unroute('**/api/ag/adres').catch(() => undefined));
   await islemler.act(page);
   await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click({ timeout: 5000 });
   const d = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
   const anahtar = d.getByRole('switch');
   if ((await anahtar.getAttribute('aria-checked', { timeout: 5000 })) !== 'true') await anahtar.click({ timeout: 5000 });
   await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
-  await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+  await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
 });
 
 /**
@@ -6403,6 +6410,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
       await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
       const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      await agAdresiVer(page);
       await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
       await settle(page);
 
@@ -6413,7 +6421,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       if (await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).count()) failures.push(`${where}: yansıtma kapalıyken ekran seçici görünüyor`);
       await d.getByRole('switch').click({ timeout: 5000 });
       await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
-      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
       await settle(page);
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteri ekranı › pencere', sinif: 'satis', slug: 'musteri-ekrani-akis-pencere' });
       problems.length = 0;
@@ -6441,7 +6449,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       adim = 'yansıtmayı yeniden aç';
       await d.getByRole('switch').click({ timeout: 5000 });
       // Son seçilen ekran geri gelir: kasiyer "Kasa 2"yi yeniden seçmez, satış aynı ekranda yeniden yansır
-      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await d.getByText(AG_ADRESI).and(d.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
       await kapat(d);
       await baslik.waitFor({ timeout: 10000 });
       await ekran.page.getByText(yastikAdi, { exact: true }).waitFor({ timeout: 8000 });

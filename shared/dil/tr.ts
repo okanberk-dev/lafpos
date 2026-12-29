@@ -43,6 +43,7 @@ export const tr = {
   'musteriEkrani.kasa2': 'Kasa 2',
   'musteriEkrani.adIpucu': 'İkinci kasada “Kasa 2”yi seçin: iki kasa aynı ekranı ezmez. Kasa 2’nin ekranı aşağıdaki adresle açılır',
   // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
+  'musteriEkrani.agYok': 'Müşteriye dönük tablet için kasa bilgisayarı ağa bağlı olmalı; şu an ağda görünmüyor. Wi-Fi’ını ya da kablosunu denetleyin',
   'musteriEkrani.adminIkinci': 'İkinci kasa (tablet ya da telefon) aynı pencerede “Kasa 2”yi seçer; iki kasa birbirinin ekranını ezmez. Kasa 2’nin ekranı:',
   // Müşteri ekranının kendisi (KS17): şubenin dilinde çizilir (cihazın seçtiği dilde değil; `cevir(dil, …)`). Türkçesi ekranın
   // eski sabit metinleriyle harfi harfine aynı
@@ -7917,6 +7918,7 @@ export const tr = {
   'denetim.eylem.item.void': 'Kalem iptali',
   'denetim.eylem.item.zayi': 'Zayi',
   'denetim.eylem.kasa.bakim': 'Kasa penceresi bakımı',
+  'denetim.eylem.ag.adres': 'Kasanın ağ adresi',
   'denetim.eylem.kitchen.undo': 'Hazır geri alındı',
   'denetim.eylem.menu.baglandi': 'Ürün panele bağlandı',
   'denetim.eylem.menu.category': 'Kategori',
@@ -8130,6 +8132,13 @@ export const tr = {
   'ag.kurulum.host': 'Sunucunun dinlediği adres {ayar} ayarıyla değişir; ağdaki cihazların bağlanması için {deger} (varsayılan) kalmalı.',
   'ag.kurulum.uzaktan': 'AsilPOS Uzaktan: kasa bilgisayarının ayarlarına {adres} ve {anahtar} yazın; Vercel’de aynı anahtar ve bir parola tanımlanır.',
   'ag.kurulum.ayrinti': 'Ayrıntı: {belge}',
+  // Kasa bilgisayarının ağ adresi değişti (server/lib/adres-takip.ts): kabuğun üstündeki satır ve karekod penceresi
+  'ag.degisti.serit': 'Kasa bilgisayarının ağ adresi değişti; tablet ve telefonlar bağlanamayabilir.',
+  'ag.degisti.goster': 'Yeni karekodu göster',
+  'ag.degisti.baslik': 'Tablet ve telefonları yeniden bağlayın',
+  'ag.degisti.neden': 'Modem kasa bilgisayarına yeni adres verdi ({eski} → {yeni}). Satışlar ve kayıtlar yerinde; yalnız öteki cihazlar eski adresi arıyor',
+  'ag.degisti.okut': 'Bağlanamayan her tablet ve telefonun kamerasıyla bu karekodu okutup PIN ile girin; ana ekrandaki eski kısayolu silip yenisini ekleyin',
+  'ag.degisti.tamam': 'Tabletleri bağladım',
 
   // Kasa açılışının 1. ve 2. adımı (src/components/admin/AcilisAdimlari.tsx; KS37). `kasaAcilis.yalnizAsil` ve
   // `kasaAcilis.sube.yokNot` shared/acilis.ts'teki YALNIZ_ASIL_ACAR ve SUBE_YOK_ACILIS'in aynısı (tests/yonetim-dil-ks37.test.ts)
@@ -10177,6 +10186,9 @@ export const tr = {
   'uyari.logoKaldirildi': '{kisi} işletmenin logosunu kaldırdı',
   'uyari.bakimVerildi': 'Kasa penceresine 15 dakikalık bakım arası verildi (bekçi bu sürede yeniden açmaz)',
   'uyari.bakimBitti': 'Kasa penceresinin bakım arası bitirildi',
+  'uyari.agAdresi.degisti': 'Kasa bilgisayarının ağ adresi değişti: {eski} → {yeni}. Tabletler yeni karekod okutulana kadar bağlanamaz',
+  'uyari.agAdresi.dondu': 'Kasa bilgisayarı eski ağ adresine döndü ({eski}): tabletler yeniden bağlanır',
+  'uyari.agAdresi.goruldu': 'Kasa bilgisayarının yeni ağ adresi ({yeni}) görüldü: tabletler bağlandı',
   'uyari.yaziciSecildi': 'Fiş yazıcısı: {ad}',
   'uyari.yaziciKendiliginden': 'Fiş yazıcısı kendiliğinden seçilecek',
   'uyari.buluttanGeri': 'Buluttan geri yükleme: {yedek}',
@@ -10748,6 +10760,9 @@ export const tr = {
   'uyari.parca.bildirimMetni.kapanisAcik': 'Kapanış {saat} · gün hâlâ açık (Z {z})',
   'uyari.parca.bildirimMetni.internet': 'İnternet {n} dakika yoktu',
   'uyari.parca.bildirimMetni.internetSaat': '{bas} ile {son} arası; satış sürdü, bekleyenler gönderiliyor',
+  'uyari.parca.bildirimMetni.agAdresi': 'Kasa bilgisayarının ağ adresi değişti',
+  'uyari.parca.bildirimMetni.agAdresiEski': 'Tablet ve telefonlar eski adresle ({eski}) kasaya bağlanamaz',
+  'uyari.parca.bildirimMetni.agAdresiYeni': 'Kasa ekranındaki yeni karekodu okutun; yeni adres {yeni}',
   'uyari.parca.bildirimMetni.eskiSurum': 'Kasa eski sürümde',
   'uyari.parca.bildirimMetni.eskiSurumGun': '{n} gündür eski sürümde ({surum}; son sürüm {son})',
   'uyari.parca.bildirimMetni.eskiSurumBilinmiyor': '{n} gündür eski sürümde (bilinmiyor; son sürüm {son})',

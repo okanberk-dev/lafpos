@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type BildirimDeps, bildirimAdresi, broadcast, type Notice, setPushSender } from '../api/_bildirim';
+import { adresBildirimi } from '../server/lib/adres-takip';
 import { signedHeaders } from '../server/lib/signature';
 import { closingNoticeText } from '../server/sync/bildirim';
 import { bekleyenGunMetni, pushRejectNotice } from '../server/sync/lafmaliyet';
@@ -34,6 +35,7 @@ const BILDIRIMLER: { title: string; body: string; en: [string, string]; kafe?: s
   { ...pushRejectNotice(409, { error: 'wrong_branch', sube: 'westlands', expected: 'merkez' }, GOVDE), en: ['The Asil admin panel refused the end of day (Z 3)', 'Mon, 2 Nov: the till is on branch “westlands”, the panel expects “merkez”. Correct the branch ID or the key in the panel (it’s tried once a day), or send it again with Till › Past days › Z › Send'] },
   { ...pushRejectNotice(422, { error: 'bad', field: 'z.vat' }, GOVDE), en: ['The Asil admin panel refused the end of day (Z 3)', 'Mon, 2 Nov: the day’s data wasn’t accepted (HTTP 422, bad: z.vat). Update AsilPOS and the panel, then send it again with Till › Past days › Z › Send'] },
   { title: 'Gün sonu Asil yönetim paneline gitmedi (Z 3)', body: '2 Kas Pzt: gün kapandı ama gövde kurulamadı (fetch failed). Kasa › Geçmiş günler › Z › Gönder ile yeniden deneyin, sürerse destekle görüşün', en: ['The end of day didn’t reach the Asil admin panel (Z 3)', 'Mon, 2 Nov: the day was closed but its data couldn’t be put together (fetch failed). Try again with Till › Past days › Z › Send, and contact support if it continues'] },
+  { ...adresBildirimi({ eski: '192.0.2.10', yeni: '192.0.2.77', at: 0 }), en: ['The till computer’s network address changed', 'Tablets and phones can’t reach the till at the old address (192.0.2.10). Scan the new QR code on the till screen; the new address is 192.0.2.77'] },
   { ...bekleyenGunMetni('2026-11-02', 1, null), en: ['The end of day can’t reach the Asil admin panel', 'Mon, 2 Nov: the end of day is waiting on the till. Nothing is lost, the till keeps trying by itself. Open the panel on your phone: if it doesn’t open, contact support; if it does, send again with Till › Past days › Z › Send'] },
   { ...bekleyenGunMetni('2026-11-02', 4, 3), en: ['The end of day hasn’t reached the Asil admin panel for 3 days', 'Mon, 2 Nov: 4 ends of day are waiting on the till since this day. Nothing is lost, the till keeps trying by itself. Open the panel on your phone: if it doesn’t open, contact support; if it does, send again with Till › Past days › Z › Send'] },
   { title: 'Kasa eski sürümde', body: '3 gündür eski sürümde (0.120.0; son sürüm 0.123.0). Gün kapalıyken kurulur; olmazsa Merkez’de “Şimdi güncelle”', en: ['Till is on an old version', 'On an old version for 3 days (0.120.0; latest version 0.123.0). It installs while the day is closed; if it doesn’t, use “Update now” in Merkez'] },

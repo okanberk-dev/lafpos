@@ -121,6 +121,7 @@ describe('denetim satırları', () => {
 
   it('iletisi kaynaktan okunamayanlar bilinen sayıda: yenisi buraya örneğiyle eklenir', () => {
     expect(hepsi.filter((u) => !u.iletiler && !kalan(u)).map((u) => u.yer.replace(/:\d+$/, ''))).toEqual([
+      'server/lib/adres-takip.ts',
       'server/lib/auth.ts',
       'server/lib/kasa-bilgisayari.ts',
       'server/routes/admin.ts',
@@ -145,6 +146,9 @@ describe('denetim satırları', () => {
       ['Owner Z 3 kasa sayımını değiştirdi: KSh 1,000 → KSh 900, fark -KSh 100', 'Owner changed the till count of Z 3: KSh 1,000 → KSh 900, difference -KSh 100'],
       ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till not counted'],
       ['Owner günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: float used for change)', 'Owner opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: float used for change)'],
+      ['Kasa bilgisayarının ağ adresi değişti: 192.0.2.10 → 192.0.2.77. Tabletler yeni karekod okutulana kadar bağlanamaz', 'The till computer’s network address changed: 192.0.2.10 → 192.0.2.77. Tablets can’t connect until the new QR code is scanned'],
+      ['Kasa bilgisayarı eski ağ adresine döndü (192.0.2.10): tabletler yeniden bağlanır', 'The till computer is back on its old network address (192.0.2.10): the tablets connect again'],
+      ['Kasa bilgisayarının yeni ağ adresi (192.0.2.77) görüldü: tabletler bağlandı', 'The till computer’s new network address (192.0.2.77) was acknowledged: the tablets are connected'],
       ['Cashier #12 adisyonda 2× Cotton Pillow iptal etti (KSh 3,780, Wrong item), hesap yazdırıldıktan sonra', 'Cashier voided 2× Cotton Pillow on #12 (KSh 3,780, Wrong item), after it was printed'],
       ['Cashier #12 adisyonda 1× Cotton Pillow ödenmez yazdı: Amina adına (personel) (KSh 1,890, Staff use)', 'Cashier marked 1× Cotton Pillow on #12 as no charge, for Amina (staff) (KSh 1,890, Staff use)'],
       ['Owner denemeyi bitirdi, gerçek kullanım başladı: 4 deneme adisyonu, 1 gün, 4 ödeme silindi; yedek y.db. Örnek PIN\'iyle kalan hesaplar kapatıldı: Brian; şube Westlands Yönetim konsolundan doğrulandı (Amina)', 'Owner finished the trial and live use started; deleted: trial sales 4, days 1, payments 4; backup y.db. Accounts still on their sample PIN were closed: Brian; branch Westlands was confirmed from the management console (Amina)'],

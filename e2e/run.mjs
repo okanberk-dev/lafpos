@@ -89,15 +89,19 @@ const state = (path, name, act, opts = {}) => ({ path, name, act, ...opts });
 
 /**
  * Adisyon › İşlemler › Müşteri ekranı: yansıtma açık ve "Kasa 2" seçili (ikinci kasanın kendi ekranı; sahibin onayı,
- * 14 Aralık 2026). Tercih cihazda kalır; tarama bağlamı kapanınca gider
+ * 14 Aralık 2026). Tercih cihazda kalır; tarama bağlamı kapanınca gider. Taramanın kasası yalnız kendini dinler, ağ adresi
+ * yoktur: tabletin karekodu görünsün diye uydurma bir ağ adresi yanıtlanır, sonraki ekrana geçince bırakılır
  */
 const musteriEkraniAdi = state('@s2', 'musteri-ekrani-adi', async (page) => {
+  await page.route('**/api/ag/adres', (route) => route.fulfill({ json: { url: 'http://192.168.1.10:4000', degisim: null } }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  page.once('framenavigated', () => void page.unrouteAll({ behavior: 'ignoreErrors' }));
   await page.getByRole('button', { name: 'İşlemler', exact: true }).click({ timeout: 5000 });
   await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click({ timeout: 5000 });
   const dialog = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
   await dialog.getByRole('switch').click({ timeout: 5000 });
   await dialog.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
-  await dialog.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+  await dialog.getByText('192.168.1.10:4000').and(dialog.getByText('?ekran=kasa-2')).waitFor({ timeout: 5000 });
 });
 
 /**
@@ -1074,12 +1078,32 @@ const patronGece = state('/patron', 'gece', async (page) => {
   }
 });
 
+/**
+ * Kasa bilgisayarının ağ adresi değişti (docs/05-KASA-BILGISAYARI.md §5): kabuğun üstündeki satır, sonra yeni karekodlu
+ * pencere. Adres sayfada taklit edilir (belgelere ayrılmış ağ), sunucuya yazma gitmez
+ */
+const agAdresiDegisti = async (page) => {
+  const degisim = { eski: '198.51.100.24', yeni: '198.51.100.31', at: Date.parse('2026-12-28T09:00:00+03:00') };
+  await page.route('**/api/ag/adres', (route) => route.fulfill({ json: { url: `http://${degisim.yeni}:5180`, degisim } }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-ag-adresi]').waitFor({ timeout: 8000 });
+};
+const adresSeridi = state('/masalar', 'ag-adresi-degisti', agAdresiDegisti);
+const adresPenceresi = state('/masalar', 'ag-adresi-karekod', async (page) => {
+  await agAdresiDegisti(page);
+  await page.locator('[data-ag-adresi]').click({ timeout: 5000 });
+  const pencere = page.getByRole('dialog', { name: 'Tablet ve telefonları yeniden bağlayın' });
+  await pencere.getByRole('img', { name: /198\.51\.100\.31.* karekodu$/ }).waitFor({ timeout: 5000 });
+});
+
 const ROUTES = {
   giris: ['/giris'],
   patron: [
     '/patron',
     patronGece,
     '/masalar',
+    adresSeridi,
+    adresPenceresi,
     // İki boylu üründe zorunlu seçim: Türk kahvesinin Büyük düğmesi seçenek penceresini açar (şeker seçilmedi, Ekle kapalı)
     state('@tz', 'zorunlu-secenek', async (page) => {
       await page.getByPlaceholder('Ürün ara').fill('Türk Kahvesi', { timeout: 5000 });
