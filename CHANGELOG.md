@@ -12,6 +12,12 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Müşteriye dönük tablet için yazan adres artık kasanın ağdaki adresidir ve karekoduyla görünür; kasa bilgisayarında tablette
   açılmayan bir adres yazıyordu.
 
+## 0.139.2 (29 Aralık 2026)
+
+- Mağaza: ürünü henüz kasada olmayan mal kabul, stok çıkışı ya da transfer beklerken kasa yeni ürünleri gün kapalıyken de Asil
+  yönetim panelinden kendiliğinden alır, belge ve onu bekleyen sayımlar kendiliğinden işlenir. Kasada düğmeye basmak ya da gün
+  açmak gerekmez.
+
 ## 0.139.1 (29 Aralık 2026)
 
 - Mağaza: kasadaki tek ürün Asil yönetim panelinde iki ayrı ürünün koduyla kayıtlıysa sayım artık her onayda geri dönmez. O
