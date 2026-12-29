@@ -164,6 +164,12 @@ kapalıysa, yenileniyorsa, kilitliyse ya da canlı bağlantı (SSE) kopuksa nüs
 - Alma atomiktir: iki sekme ya da iki cihaz aynı nüshayı isterse yalnız biri alır, öbürü 409 `copy_taken` alır ve
   basmaz. Alınıp 2 dk içinde "basıldı" denmeyen nüsha (ekran basarken kapandı) yeniden verilir; denetim kaydı iki kez
   basılmış olabileceğini yazar.
+- **Ağdaki yazıcı yanıt vermiyorsa nüsha basıldı sayılmaz** (29 Aralık 2026): tarayıcıdan da denenmez (Windows'un kuyruğunda
+  bekleyen kopya sonra ikinci kâğıt olurdu), ekran nüshayı geri bırakır (`POST /api/okc/store-copies/:id/birak`, yalnız alan
+  ekranın anahtarıyla; denetim kaydı yazılmaz) ve dakikada bir yeniden dener. Kasiyer K-402'yi görür, yazıcı açılınca bekleyen
+  nüshalar sırayla kendiliğinden çıkar. Öbür kâğıtlar (müşteri nüshası, hesap, yeniden yazdırma) eskisi gibi tarayıcıdan da
+  denenir ama artık sessizce değil: K-401 çıkar, elle istenen kâğıtta her seferinde, kendiliğinden basılanda en sık 10 dakikada
+  bir. USB yazıcıda değişen bir şey yok.
 - Yalnız açık günün ödemeleri: gün kapanınca bekleyen nüsha basılmaz. İki nüsha ayarı da kapalıysa hiçbiri; yalnız
   müşteri nüshası açıksa nüsha yine bekler ve ekran yalnız onu basar (eskiden işyeri nüshası kapalıyken cihaz
   ödemesinin müşteri nüshası hiç çıkmıyordu). Fişi iptal edilen ödemenin nüshası da basılmaz. Uçlar `odeme.al` ister.
