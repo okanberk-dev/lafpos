@@ -4493,7 +4493,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   bağlantı sorusu ve günün açılışı bunun için istek yapmaz. Yol "Menüyü yenile"nindir (§2.2): kişiler arası 30 sn'nin
   yanında panelin menü ucuna en sık 60 sn ve onun `Retry-After`'ı da geçerlidir; süre dolmadıysa istek gitmez, ekran kalan
   süreyi yazar. `urun_yok` ile bekleyen belge yoksa menü istenmez. Biten sayımın sonucundan önceki tek istek (yukarıda)
-  "Panelden belgeleri al"da ve Yönetim › Stok açılınca yeni işareti beklemez: kasa işareti on dakikada bir duyar, ürünü ekleyip
+  "Panelden belgeleri al"da ve Yönetim › Stok açılınca, sayımın sonucu o turda yazılacaksa (önünde ürünü ya da deposu kasada olmayan
+  belge yoksa) yeni işareti beklemez: kasa işareti on dakikada bir duyar, ürünü ekleyip
   sayımı bitirip hemen kasaya bakan kişi ondan önce gelebilir.
 - **Sonuç, durum ve uygulandı** yalnız çekilen belgenin işinden doğar; giden kutusundan gider, internet yokken denenmez.
 - **Özet:** gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve deneme bitince birer kez; kuyrukta tek bekleyen
