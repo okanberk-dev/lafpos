@@ -8,7 +8,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Ağa bağlı fiş yazıcısı kapalıysa ya da adresi değiştiyse kasa artık sessiz kalmaz: fişin yazıcıya ulaşmadığını ve neye
   bakacağınızı söyler (K-401).
-- Kartlı ödemenin işyeri nüshası yazıcıya ulaşılamadığında basılmış sayılmaz; yazıcı dönünce kendiliğinden basılır.
+- Kartlı ödemenin nüshası yazıcıya ulaşılamadığında basılmış sayılmaz; gün kapanmadan yazıcı dönerse kendiliğinden
+  basılır. Yazıcı kâğıdı yarıda bırakıyorsa kasa üç kez dener, sonra adisyondan yeniden basmanızı söyler.
 - Kasa bilgisayarının ağ adresi değişince çıkan sarı satırın da kısa kodu var (K-206); Yardım'da kodu yazınca ne yapılacağı
   çıkar.
 

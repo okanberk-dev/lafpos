@@ -166,8 +166,12 @@ kapalıysa, yenileniyorsa, kilitliyse ya da canlı bağlantı (SSE) kopuksa nüs
   basılmış olabileceğini yazar.
 - **Ağdaki yazıcı yanıt vermiyorsa nüsha basıldı sayılmaz** (29 Aralık 2026): tarayıcıdan da denenmez (Windows'un kuyruğunda
   bekleyen kopya sonra ikinci kâğıt olurdu), ekran nüshayı geri bırakır (`POST /api/okc/store-copies/:id/birak`, yalnız alan
-  ekranın anahtarıyla; denetim kaydı yazılmaz) ve dakikada bir yeniden dener. Kasiyer K-402'yi görür, yazıcı açılınca bekleyen
-  nüshalar sırayla kendiliğinden çıkar. Öbür kâğıtlar (müşteri nüshası, hesap, yeniden yazdırma) eskisi gibi tarayıcıdan da
+  ekranın anahtarıyla) ve dakikada bir yeniden dener. Bırakma, liste ya da alma isteği düşse de deneme durmaz; bırakılan nüshayı
+  öbür kasa ekranları da duyar (`okc.store_copy_bekliyor`), bırakan ekran kapansa da biri sorar. Kasiyer K-402'yi görür, yazıcı gün
+  kapanmadan açılınca bekleyen nüshalar sırayla kendiliğinden çıkar. Müşteri nüshası çıktıktan sonra yazıcı sustuysa yeniden
+  denemede yalnız işyeri nüshası basılır. Yazıcı bağlanıp kâğıdı yarıda bıraktıysa (`printer_unreachable`, `yarim: true`; ör. kâğıt
+  bitti) denetim kaydı yazılır ve ekran en çok üç kez dener, sonra adisyondan yeniden basılmasını söyler. Bilinen sınır: bağlantıyı
+  kabul edip veriyi okumayan yazıcıda küçük iş "basıldı" görünebilir. Öbür kâğıtlar (müşteri nüshası, hesap, yeniden yazdırma) eskisi gibi tarayıcıdan da
   denenir ama artık sessizce değil: K-401 çıkar, elle istenen kâğıtta her seferinde, kendiliğinden basılanda en sık 10 dakikada
   bir. USB yazıcıda değişen bir şey yok.
 - Yalnız açık günün ödemeleri: gün kapanınca bekleyen nüsha basılmaz. İki nüsha ayarı da kapalıysa hiçbiri; yalnız

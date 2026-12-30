@@ -12,7 +12,9 @@ import type { OrderDTO } from '@shared/types';
  *
  * İşler sırayla yürür (aynı sekmede iki alma ya da iki yazdırma üst üste binmez). Basılamayan nüshanın onayı gitmez:
  * ekran onu geri bırakır ve bir dakika sonra yeniden dener (`yenidenMs`); bırakamadan kapandıysa sunucu süresi dolunca
- * yeniden verir. Onayı ulaşmayan nüsha bu sekmede yeniden basılmaz, onay yeniden gider.
+ * yeniden verir. Bırakma, liste ya da alma isteği düşse de deneme durmaz; bırakılan nüshayı öbür kasa ekranları da duyar
+ * (`okc.store_copy_bekliyor`), bırakan ekran kapansa da biri sorar. Kâğıt yarım çıkmış olabilirse nüsha bu ekranda en çok
+ * `EN_COK_DENEME` kez denenir. Onayı ulaşmayan nüsha bu sekmede yeniden basılmaz, onay yeniden gider.
  * `ready` yanlışken (sekme görünmüyor: tarayıcı arka plandaki sekmede yazdırmayı bekletir) nüsha alınmaz; görünür bir
  * sekme alır, yoksa nüsha sunucuda bekler ve sekme görünür olunca sorulur.
  */
@@ -37,14 +39,21 @@ export interface StoreCopyApi {
   claim: (receiptId: string) => Promise<ClaimedStoreCopy | null>;
   /** "Basıldı" onayı; nüsha başka ekrana verildiyse de sessizce biter. Hata atarsa (ağ) onay sonra yeniden denenir */
   printed: (receiptId: string, claim: string) => Promise<void>;
-  /** Basılamadı: nüsha yeniden bekler */
-  birak: (receiptId: string, claim: string) => Promise<void>;
+  /** Basılamadı: nüsha yeniden bekler. `yarim`: kâğıdın bir kısmı çıkmış olabilir (denetim kaydına yazılır) */
+  birak: (receiptId: string, claim: string, yarim: boolean) => Promise<void>;
 }
+
+/** Kâğıdın hiç çıkmadığı kesin değilse nüsha bu sekmede en çok bu kadar denenir: her dakika bir yarım kâğıt çıkmasın */
+const EN_COK_DENEME = 3;
 
 export interface StoreCopyQueueOpts {
   ready?: () => boolean;
-  /** Nüsha alınamadı ya da basılamadı; fiş başına bir kez */
-  hata?: (receiptId: string, e: unknown) => void;
+  /** Nüsha alınamadı ya da basılamadı: ilk seferde ve ekran denemeyi bırakınca (`birakti`), fiş başına birer kez */
+  hata?: (receiptId: string, e: unknown, birakti: boolean) => void;
+  /** Bu hatada kâğıt hiç çıkmadı (yazıcıya bağlanılamadı): sınırsız yeniden denenir. Verilmezse hiçbir hata sayılmaz */
+  kagitKesinCikmadi?: (e: unknown) => boolean;
+  /** Kâğıt yarım çıkmış olabilir: bırakırken sunucuya söylenir */
+  yarimKaldi?: (e: unknown) => boolean;
   /** Yazıcının kendisi yok (ağda yanıt vermiyor): sıradaki nüshalar da çıkmaz, bu tur biter */
   yaziciYok?: (e: unknown) => boolean;
   /** Basılamayan nüsha bu kadar sonra yeniden sorulur; verilmezse yalnız olayda ve bağlantı kurulunca */
@@ -57,12 +66,18 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
   const done = new Set<string>();
   /** Basıldı ama onayı sunucuya ulaşmadı: anahtarıyla yeniden denenir */
   const unconfirmed = new Map<string, string>();
+  /** Basılamadı ama geri bırakma isteği düştü: anahtarıyla yeniden denenir */
+  const birakilacak = new Map<string, { claim: string; yarim: boolean }>();
+  /** Kâğıdın hiç çıkmadığı kesin olmayan denemeler (fiş → sayı) */
+  const deneme = new Map<string, number>();
+  const vazgecildi = (id: string) => (deneme.get(id) ?? 0) >= EN_COK_DENEME;
   /** Basılamadığı söylenen nüshalar: sunucu yeniden verdikçe uyarı yinelenmez */
   const soylenen = new Set<string>();
   const basilamadi = (id: string, e: unknown) => {
-    if (soylenen.has(id)) return;
+    const birakti = vazgecildi(id);
+    if (soylenen.has(id) && !birakti) return;
     soylenen.add(id);
-    opts.hata?.(id, e);
+    opts.hata?.(id, e, birakti);
   };
   let chain: Promise<void> = Promise.resolve();
   let syncQueued = false;
@@ -78,6 +93,23 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
     }
   };
 
+  const geriBirak = async (id: string, b: { claim: string; yarim: boolean }) => {
+    try {
+      await api.birak(id, b.claim, b.yarim);
+      birakilacak.delete(id);
+    } catch {
+      // Sonraki turda yeniden denenir; o da olmazsa sunucu süresi dolunca kendisi yeniden verir
+      birakilacak.set(id, b);
+    }
+  };
+
+  /** Önceki turlardan kalan onay ve bırakmalar */
+  const borclar = async () => {
+    for (const [id, claim] of [...unconfirmed]) await confirm(id, claim);
+    if (birakilacak.size) yenidenDene();
+    for (const [id, b] of [...birakilacak]) await geriBirak(id, b);
+  };
+
   const yenidenDene = () => {
     if (zaman || kapandi || !opts.yenidenMs) return;
     zaman = setTimeout(() => {
@@ -88,26 +120,24 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
 
   /** Nüshalar teker teker alınır, basılır ve onaylanır: yazıcı arada susarsa basılanlar ikinci kez çıkmaz */
   const take = async (ids: string[]) => {
-    for (const [id, claim] of [...unconfirmed]) await confirm(id, claim);
     for (const id of new Set(ids)) {
       // Yazdıramayan (görünmeyen) sekme nüsha almaz: alırsa nüsha süresi dolana dek kimseye verilmezdi
       if (kapandi || !ready()) break;
-      if (done.has(id)) continue;
+      if (done.has(id) || vazgecildi(id)) continue;
       const copy = await api.claim(id).catch((e: unknown) => {
         basilamadi(id, e);
+        yenidenDene();
         return null;
       });
       if (!copy) continue;
+      birakilacak.delete(id);
       try {
         await print([copy]);
       } catch (e) {
         // Yazdırılamadı: söylenir, onay gitmez, nüsha geri bırakılır
+        if (opts.kagitKesinCikmadi && !opts.kagitKesinCikmadi(e)) deneme.set(id, (deneme.get(id) ?? 0) + 1);
         basilamadi(id, e);
-        try {
-          await api.birak(id, copy.claim);
-        } catch {
-          // Bırakılamadı: sunucu süresi dolunca kendisi yeniden verir
-        }
+        await geriBirak(id, { claim: copy.claim, yarim: !!opts.yarimKaldi?.(e) });
         yenidenDene();
         if (opts.yaziciYok?.(e)) break;
         continue;
@@ -129,7 +159,15 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
     syncQueued = true;
     return run(async () => {
       syncQueued = false;
-      await take((await api.pending()).map((p) => p.id));
+      await borclar();
+      let bekleyen: { id: string }[];
+      try {
+        bekleyen = await api.pending();
+      } catch (e) {
+        yenidenDene();
+        throw e;
+      }
+      await take(bekleyen.map((p) => p.id));
     });
   };
 
@@ -141,11 +179,21 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
       if (zaman) clearTimeout(zaman);
       zaman = null;
     },
-    /** Canlı olay: yalnız `okc.paid`; fiş kimliği varsa o nüsha, yoksa (eski sürümün olayı) bekleyenler */
+    /**
+     * Canlı olay: `okc.paid` (fiş kimliği varsa o nüsha, yoksa, eski sürümün olayı, bekleyenler) ve bir ekranın
+     * basamayıp bıraktığı nüsha (`okc.store_copy_bekliyor`: bir dakika sonra sorulur)
+     */
     onEvent(e: Pick<LiveEvent, 'topic' | 'kind' | 'receiptId'>): Promise<void> | null {
-      if (e.topic !== 'okc' || e.kind !== 'okc.paid') return null;
+      if (e.topic !== 'okc') return null;
+      if (e.kind === 'okc.store_copy_bekliyor') yenidenDene();
+      if (e.kind !== 'okc.paid') return null;
       const id = typeof e.receiptId === 'string' && e.receiptId ? e.receiptId : null;
-      return id ? run(() => take([id])) : sync();
+      return id
+        ? run(async () => {
+            await borclar();
+            await take([id]);
+          })
+        : sync();
     },
   };
 }

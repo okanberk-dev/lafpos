@@ -92,6 +92,8 @@ interface ScreenModule {
 }
 const AFTER_PAYMENT = '../src/lib/after-payment';
 const papers: string[] = [];
+/** Bu kâğıtta yazıcı yanıt vermez (başlığıyla) */
+const susan = { baslik: null as string | null };
 const host = { hostname: 'localhost' };
 const paperTitle = (part: ReactNode) => {
   const html = isValidElement(part) ? renderToStaticMarkup(part) : '';
@@ -102,7 +104,10 @@ const screenModule = async (): Promise<ScreenModule> => {
   vi.doMock('../src/lib/print', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     printEach: async (parts: ReactNode[]) => {
-      papers.push(...parts.map(paperTitle));
+      for (const ad of parts.map(paperTitle)) {
+        if (susan.baslik === ad) throw new Error('yazıcı');
+        papers.push(ad);
+      }
     },
   }));
   return (await import(/* @vite-ignore */ AFTER_PAYMENT)) as ScreenModule;
@@ -117,6 +122,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   host.hostname = 'localhost';
   papers.length = 0;
+  susan.baslik = null;
 });
 
 const audits = async (receiptId: string) => {
@@ -298,6 +304,27 @@ describe('işyeri nüshası sunucuda bekler', () => {
     expect((await audits(r.id)).filter((a) => a.action === 'okc.store_copy')).toHaveLength(1);
   });
 
+  it('yarıda kalan basım bırakılınca denetim kaydına yazılır ve öbür kasa ekranlarına haber gider', async () => {
+    const o = await newOrder();
+    const r = await paidOnDevice(o);
+    const ilk = await h.ok<ClaimedStoreCopy>('kasa', 'POST', `/okc/store-copies/${r.id}/claim`);
+    const { bus } = await import('../server/lib/events');
+    const olaylar: string[] = [];
+    const dinle = (e: LiveEvent) => void olaylar.push(e.kind);
+    bus.on('event', dinle);
+    // Tutmayan anahtar ne yazar ne haber verir
+    await h.ok('kasa', 'POST', `/okc/store-copies/${r.id}/birak`, { claim: 'baska', yarim: true });
+    expect(olaylar).toEqual([]);
+    await h.ok('kasa', 'POST', `/okc/store-copies/${r.id}/birak`, { claim: ilk.claim, yarim: true });
+    bus.off('event', dinle);
+    expect(olaylar).toEqual(['okc.store_copy_bekliyor']);
+    const kayit = (await audits(r.id)).filter((a) => a.action === 'okc.store_copy');
+    expect(kayit).toHaveLength(1);
+    expect(kayit[0]!.message).toContain('yarıda kaldı');
+    await screen().queue.sync();
+    expect(await pending()).toEqual([]);
+  });
+
   it('istenmeyen nüsha beklemez: telefondan (nüsha basmayan ekrandan) giden sepet, fişi iptal edilen ödeme', async () => {
     const phone = await paidOnDevice(await newOrder(), { storeCopy: false });
     const voided = await paidOnDevice(await newOrder());
@@ -416,6 +443,20 @@ describe('ekranın kararı ve kâğıtları (src/lib/after-payment.tsx)', () => 
     expect(ekran.deviceCopyHere(kasaBoot(h.boot, true, true))).toBe(false);
   });
 
+  it('müşteri nüshası çıktıktan sonra yazıcı susarsa yeniden denemede yalnız işyeri nüshası basılır', async () => {
+    const ekran = await screenModule();
+    const [bir] = await claimed();
+    const nusha = { ...bir!, receiptId: 'r-yarim' };
+    const boot = kasaBoot(h.boot, true, true);
+    susan.baslik = 'İŞYERİ NÜSHASI';
+    await expect(ekran.printStoreCopies(boot, [nusha])).rejects.toThrow('yazıcı');
+    await expect(ekran.printStoreCopies(boot, [nusha])).rejects.toThrow('yazıcı');
+    expect(papers).toEqual(['MÜŞTERİ NÜSHASI']);
+    susan.baslik = null;
+    await ekran.printStoreCopies(boot, [nusha]);
+    expect(papers).toEqual(['MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI']);
+  });
+
   it("AsilPOS'ta alınan ödemenin kâğıtları da kendi ayarıyla", async () => {
     const ekran = await screenModule();
     const order = await newOrder(1);
@@ -445,9 +486,15 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
     const waiting: string[] = [];
     const calls: string[] = [];
     let failConfirm = 0;
+    let failRelease = 0;
+    let failList = 0;
     const api: StoreCopyApi = {
       pending: async () => {
         calls.push('pending');
+        if (failList > 0) {
+          failList -= 1;
+          throw new Error('ağ');
+        }
         return waiting.map((id) => ({ id }));
       },
       claim: async (id) => {
@@ -466,10 +513,21 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
       },
       birak: async (id) => {
         calls.push(`birak:${id}`);
+        if (failRelease > 0) {
+          failRelease -= 1;
+          throw new Error('ağ');
+        }
         waiting.push(id);
       },
     };
-    return { api, calls, grant: (id: string) => waiting.push(id), failConfirmOnce: () => (failConfirm = 1) };
+    return {
+      api,
+      calls,
+      grant: (id: string) => waiting.push(id),
+      failConfirmOnce: () => (failConfirm = 1),
+      failRelease: (n: number) => (failRelease = n),
+      failList: (n: number) => (failList = n),
+    };
   };
 
   it('yazdırılamayan nüshanın onayı gitmez; sunucu yeniden verince basılır', async () => {
@@ -528,6 +586,91 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
       const son = srv.calls.length;
       await vi.advanceTimersByTimeAsync(600_000);
       expect(srv.calls.length).toBe(son);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** Dakikada bir yeniden deneyen ekran; `durum` yazıcının hatası (null: basıyor) */
+  const denemeli = (srv: ReturnType<typeof fakeServer>, durum: { hata: string | null }) => {
+    const denenen: string[] = [];
+    const soylenen: string[] = [];
+    const q = storeCopyQueue(
+      srv.api,
+      async ([c]) => {
+        denenen.push(c!.receiptId);
+        if (durum.hata) throw new Error(durum.hata);
+      },
+      {
+        yaziciYok: (e) => (e as Error).message !== 'çizim',
+        kagitKesinCikmadi: (e) => (e as Error).message === 'kapalı',
+        yenidenMs: 60_000,
+        hata: (id, _e, birakti) => void soylenen.push(`${id}:${birakti ? 'bıraktı' : 'dener'}`),
+      },
+    );
+    return { q, denenen, soylenen };
+  };
+
+  it('bırakma ya da liste isteği düşse de yeniden deneme durmaz; yazıcı dönünce nüsha bir kez basılır', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const dusen of ['bırakma', 'liste', 'alma'] as const) {
+        const srv = fakeServer();
+        const durum = { hata: 'kapalı' as string | null };
+        const alma = srv.api.claim;
+        const { q, denenen } = denemeli(srv, durum);
+        srv.grant('a');
+        if (dusen === 'bırakma') srv.failRelease(2);
+        if (dusen === 'alma') srv.api.claim = () => Promise.reject(new Error('ağ'));
+        await q.sync();
+        srv.api.claim = alma;
+        durum.hata = null;
+        if (dusen === 'liste') srv.failList(2);
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(srv.calls.filter((c) => c.startsWith('printed')), dusen).toEqual(['printed:a']);
+        expect(denenen.length, dusen).toBe(dusen === 'alma' ? 1 : 2);
+        const sayi = srv.calls.length;
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(srv.calls.length, `${dusen}: iş bitince sormaz`).toBe(sayi);
+        q.dur();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('yazıcı kâğıdı yarıda bırakıyorsa en çok üç kez denenir, sonra söylenip bırakılır; öbür nüshalar sürer', async () => {
+    vi.useFakeTimers();
+    try {
+      const srv = fakeServer();
+      const durum = { hata: 'yarım' as string | null };
+      const { q, denenen, soylenen } = denemeli(srv, durum);
+      srv.grant('a');
+      await q.sync();
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(denenen).toEqual(['a', 'a', 'a']);
+      expect(soylenen).toEqual(['a:dener', 'a:bıraktı']);
+      durum.hata = null;
+      srv.grant('b');
+      await q.sync();
+      expect(denenen.slice(3)).toEqual(['b']);
+      q.dur();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('başka ekran nüshayı bıraktı: bu ekran da bir dakika sonra sorar (bırakan ekran kapanmış olabilir)', async () => {
+    vi.useFakeTimers();
+    try {
+      const srv = fakeServer();
+      const { q, denenen } = denemeli(srv, { hata: null });
+      srv.grant('a');
+      await q.onEvent({ topic: 'okc', kind: 'okc.store_copy_bekliyor' });
+      expect(denenen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(denenen).toEqual(['a']);
+      q.dur();
     } finally {
       vi.useRealTimers();
     }

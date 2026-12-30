@@ -98,7 +98,7 @@ export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
   'src/lib/shell.ts': { yutulan: 1 },
   'src/lib/son-uyarilar.ts': { yutulan: 1 },
   'src/lib/staleReload.ts': { yutulan: 1 },
-  'src/lib/store-copies.ts': { sessiz: 1, yutulan: 2 },
+  'src/lib/store-copies.ts': { sessiz: 1, yutulan: 1 },
   'src/lib/tercih.ts': { yutulan: 2 },
   'src/lib/theme.ts': { yutulan: 1 },
   'src/lib/wakelock.ts': { yutulan: 2 },

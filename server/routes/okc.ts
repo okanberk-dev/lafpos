@@ -292,8 +292,8 @@ okcRoutes.post('/store-copies/:id/printed', async (c) => {
 
 /** Ekran nüshayı basamadı (yazıcı kapalı): nüsha yeniden bekler (alışın anahtarıyla) */
 okcRoutes.post('/store-copies/:id/birak', async (c) => {
-  const input = await body(c, z.object({ claim: z.string().min(1).max(64) }));
-  return c.json(releaseStoreCopy(actorFrom(c), c.req.param('id'), input.claim));
+  const input = await body(c, z.object({ claim: z.string().min(1).max(64), yarim: z.boolean().optional() }));
+  return c.json(releaseStoreCopy(actorFrom(c), c.req.param('id'), input.claim, !!input.yarim));
 });
 
 okcRoutes.get('/orders/:id/receipts', (c) => c.json(receiptsForOrder(c.req.param('id'))));

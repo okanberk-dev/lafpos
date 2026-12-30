@@ -155,18 +155,34 @@ export function storeCopyPrinted(actor: Actor, receiptId: string, claim: string,
 }
 
 /**
- * Ekran nüshayı basamadı (yazıcıya ulaşılamadı): `bekliyor`a döner, kâğıt çıkmadığı için denetim kaydı yazılmaz ve "iki
- * kez basılmış olabilir" denmez. Yalnız alan ekranın anahtarıyla; anahtar tutmuyorsa ya da basıldıysa hiçbir şey olmaz
+ * Ekran nüshayı basamadı (yazıcıya ulaşılamadı): `bekliyor`a döner ve öbür kasa ekranlarına haber gider (bırakan ekran
+ * kapanırsa biri sorar). Kâğıt çıkmadığı için denetim kaydı yazılmaz ve "iki kez basılmış olabilir" denmez; yazıcı
+ * yarıda bıraktıysa (`yarim`) yazılır. Yalnız alan ekranın anahtarıyla; anahtar tutmuyorsa ya da basıldıysa hiçbir şey olmaz
  */
-export function releaseStoreCopy(actor: Actor, receiptId: string, claim: string): { ok: true } {
+export function releaseStoreCopy(actor: Actor, receiptId: string, claim: string, yarim = false): { ok: true } {
   needDirect(actor, 'odeme.al');
-  tx((t) =>
-    t
-      .update(fr)
-      .set({ storeCopy: 'bekliyor', storeCopyClaim: null, storeCopyAt: null })
-      .where(and(eq(fr.id, receiptId), eq(fr.storeCopy, 'basiliyor'), eq(fr.storeCopyClaim, claim)))
-      .run(),
-  );
+  const fx = new Effects();
+  const birakildi = tx((t) => {
+    const r = t.select().from(fr).where(eq(fr.id, receiptId)).get();
+    if (!r || r.storeCopy !== 'basiliyor' || r.storeCopyClaim !== claim) return false;
+    t.update(fr).set({ storeCopy: 'bekliyor', storeCopyClaim: null, storeCopyAt: null }).where(eq(fr.id, receiptId)).run();
+    if (yarim) {
+      fx.audit(t, {
+        userId: actor.user.id,
+        action: 'okc.store_copy',
+        orderId: r.orderId,
+        entity: 'fiscal_receipt',
+        entityId: r.id,
+        amount: r.amount,
+        message: `#${loadOrder(t, r.orderId).no} adisyonun ${copyName()} yarıda kaldı: fiş yazıcısı kâğıdı bitirmeden sustu, nüsha yeniden basılmayı bekliyor`,
+      });
+    }
+    return true;
+  });
+  if (birakildi) {
+    fx.emit({ topic: 'okc', kind: 'okc.store_copy_bekliyor' });
+    fx.flush();
+  }
   return { ok: true };
 }
 

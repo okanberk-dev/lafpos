@@ -10976,7 +10976,7 @@ export const tr = {
   'uyariKod.K301.ret': 'Bu adisyonun ödemesi cihazda ALINDI ama yazılamadı. Uyarısı kapatılmadan adisyon değişmez; yeniden almayın.',
   'uyariKod.K306.asistan': 'Ödemenin yazılıp yazılmadığı belli değil. Yeniden almadan önce adisyonun ödemelerine bakın.',
   'uyariKod.K401.tarayici': 'Kasa fiş yazıcısına ulaşamadı, fiş bu cihazın yazdırmasına gitti. Kâğıt çıkmadıysa yazıcının açık ve kablosunun takılı olduğuna bakın, yeniden basın.',
-  'uyariKod.K402.nusha': 'Ödeme alındı, nüshası basılamadı. Yazıcının açık ve kablosunun takılı olduğuna bakın; yazıcı dönünce kendiliğinden basılır.',
+  'uyariKod.K402.nusha': 'Ödeme alındı, nüshası basılamadı. Yazıcının açık, kablosunun ve kâğıdının takılı olduğuna bakın; gün kapanmadan yazıcı dönerse kendiliğinden basılır.',
   'uyariKod.K402.kapanis': 'Adisyon kapandı, fiş basılamadı. Yazıcının kâğıdına ve kablosuna bakın; fişi adisyondan yeniden basın.',
   'uyariKod.K402.degisim': 'Değişim yapıldı, fişi basılamadı. Yazıcının kâğıdına ve kablosuna bakın, sonra yeniden basın.',
   'uyariKod.kopyala': 'Kopyala',

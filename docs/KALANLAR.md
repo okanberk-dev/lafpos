@@ -12,12 +12,14 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 30 Aralık 2026 (0.142.0'a kadar her şey ana dalda).
+Son güncelleme: 30 Aralık 2026 (0.143.0'a kadar her şey ana dalda).
 
 ## 0. Şu anki durum (30 Aralık 2026)
 
-- **Yarım iş:** ağa bağlı fiş yazıcısına ulaşılamayınca uyarı (dal `fis-yazicisi-ulasilamadi`; panel deposunda
-  `docs/planlar/kalan/devir/kasa-adres.md`).
+- **Ağa bağlı fiş yazıcısına ulaşılamayınca kasa söyler (0.143.0, göç yok; docs/04-YAZARKASA.md §4.1).** Yarım kasa işi kalmadı;
+  adres işinin sahip isterse yapılacak dilimleri panel deposunda `docs/planlar/kalan/devir/kasa-adres.md`'de. Mağazada denenecek:
+  ağdaki yazıcıyı kapatıp kartlı ödeme al: ödeme ekranında nüshanın basılamadığı yazar, yazıcı açılınca nüsha bir kez kendiliğinden
+  çıkar. Bilinen sınır: bağlantıyı kabul edip veriyi okumayan yazıcıda küçük kâğıt "basıldı" görünebilir.
 - **Uyarılar ne olduğunu söyler ve kod yazar (0.142.0, göç yok; docs/04-YAZARKASA.md §6 ve §8.7, docs/UYARILAR.md).** Gerçek Pavo'yla
   mağazada denenecek, henüz denenmedi: (1) sepeti gönder, kablosuz ağı kes, cihazda öde, ağı aç, bir kez dokun: ödeme ekranında
   "Ödeme alındı" yazar, cihaza ikinci sepet düşmez; (2) gönderilen sepeti kasada iptal et, cihaz izin verirse yine öde: ödeme
@@ -31,7 +33,7 @@ Son güncelleme: 30 Aralık 2026 (0.142.0'a kadar her şey ana dalda).
   satışın tam yanıtı (0.137.0, Yönetim › Yazarkasa POS › Cihazın son yanıtları), "KDV gruplarını cihazdan oku" yanıtı (0.138.0) ve
   karttaki hazır metin (0.139.0) Pavo'ya gider. Denetim Pavo'nundur, satış isteği değiştirilmez (docs/04-YAZARKASA.md §8.7). Uzaktan'ın ürün
   formunda ret uyarısı yok.
-- **Main ve kanal:** main 0.142.0 (30 Aralık 2026; uyarılar ne olduğunu ve ne yapılacağını kısa kodla söyler; öncesi 0.141.2, kodu iki üründe olan sayım satırı panele kendi nedeniyle gider; 0.141.1, kısayol hatası günlükte Türkçe harfleriyle; 0.141.0, kasanın ağ adresi değişince haber; 0.140.0, "Panelden belgeleri al" eksik ürünleri de getirir; 0.139.2 ve 0.139.3, ürünü kasada olmayan stok belgesi beklerken ve öyle bir sayımın sonucundan önce ürünler gün kapalıyken de iner); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.143.0 (30 Aralık 2026; ağdaki fiş yazıcısına ulaşılamayınca kasa söyler; öncesi 0.142.0, uyarılar ne olduğunu ve ne yapılacağını kısa kodla söyler; 0.141.2, kodu iki üründe olan sayım satırı panele kendi nedeniyle gider; 0.141.1, kısayol hatası günlükte Türkçe harfleriyle; 0.141.0, kasanın ağ adresi değişince haber; 0.140.0, "Panelden belgeleri al" eksik ürünleri de getirir; 0.139.2 ve 0.139.3, ürünü kasada olmayan stok belgesi beklerken ve öyle bir sayımın sonucundan önce ürünler gün kapalıyken de iner); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).

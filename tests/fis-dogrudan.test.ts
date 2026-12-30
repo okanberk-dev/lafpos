@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { escposRaster, printerAddress, sendRaw } from '../server/lib/escpos';
+import { escposRaster, printerAddress, sendRaw, YaziciYaridaKaldi } from '../server/lib/escpos';
 import { type Harness, startApp } from './harness';
 
 type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; reddet?: (e: unknown) => boolean; dustu?: (e: unknown) => void; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
@@ -253,7 +253,7 @@ describe('uç: POST /api/kasa/fis', () => {
     await report([{ Name: 'KASA', PortName: `127.0.0.1:${deadPort}` }]);
     const r = await req('/kasa/fis', { who: 'kasa', body: slip() });
     expect(r.status).toBe(502);
-    expect(((await r.json()) as { code: string }).code).toBe('printer_unreachable');
+    expect(await r.json()).toMatchObject({ code: 'printer_unreachable', yarim: false });
     await report([{ Name: 'KASA', PortName: 'USB001' }]);
     const r2 = await req('/kasa/fis', { who: 'kasa', body: slip() });
     expect(r2.status).toBe(409);
@@ -272,6 +272,21 @@ describe('uç: POST /api/kasa/fis', () => {
     // Yönlendirilemeyen adres: ya hemen reddedilir ya da bağlantı süresi dolar
     await expect(sendRaw({ host: '10.255.255.1', port: 9100 }, new Uint8Array([0x1b, 0x40]), { connectMs: 300 })).rejects.toThrow();
     expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it('bağlandıktan sonra susan ya da kopan yazıcı ayrı söylenir: kâğıt yarım çıkmış olabilir', async () => {
+    // Fişten büyük veri: küçük iş işletim sisteminin arabelleğine sığar, yazıcı okumasa da bitmiş görünür
+    const veri = new Uint8Array(24 * 1024 * 1024);
+    for (const kopar of [true, false]) {
+      const yazici = createServer({ pauseOnConnect: true }, (s) => {
+        s.on('error', () => undefined);
+        if (kopar) setTimeout(() => s.resetAndDestroy(), 100);
+      });
+      await new Promise<void>((ok) => yazici.listen(0, '127.0.0.1', ok));
+      const { port } = yazici.address() as { port: number };
+      await expect(sendRaw({ host: '127.0.0.1', port }, veri, { idleMs: 400 }), kopar ? 'koptu' : 'sustu').rejects.toBeInstanceOf(YaziciYaridaKaldi);
+      yazici.close();
+    }
   });
 
   it('ayar varsayılan açık ve herkese gider; yönetimden kapatılır', async () => {

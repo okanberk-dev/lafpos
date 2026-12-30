@@ -51,21 +51,25 @@ export function printerAddress(port: string | null | undefined): { host: string;
 /** Aynı yazıcıya iki iş aynı anda gitmez (RAW port tek bağlantı kabul eder; iki nüsha sırayla kesilir) */
 let queue: Promise<unknown> = Promise.resolve();
 
+/** Yazıcıya bağlanıldı ama veri bitmeden sustu ya da koptu: kâğıt yarım çıkmış olabilir */
+export class YaziciYaridaKaldi extends Error {}
+
 /**
  * Baytları yazıcıya gönderir. Bağlantı `connectMs` içinde kurulmazsa ya da yazıcı `idleMs` boyunca veri almazsa
- * reddedilir. Veri işletim sistemine teslim edilince (yazıcı almaya başlamışken) biter
+ * reddedilir (bağlandıktan sonraysa `YaziciYaridaKaldi`). Veri işletim sistemine teslim edilince (yazıcı almaya başlamışken) biter
  */
 export function sendRaw(addr: { host: string; port: number }, data: Uint8Array, opts: { connectMs?: number; idleMs?: number } = {}): Promise<void> {
   const run = () =>
     new Promise<void>((done, fail) => {
       let settled = false;
+      let baglandi = false;
       const finish = (e?: Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(connectTimer);
         if (e) {
           sock.destroy();
-          fail(e);
+          fail(baglandi ? new YaziciYaridaKaldi(e.message) : e);
         } else done();
       };
       const sock = connect({ host: addr.host, port: addr.port });
@@ -73,6 +77,7 @@ export function sendRaw(addr: { host: string; port: number }, data: Uint8Array, 
       sock.on('error', (e) => finish(e));
       sock.on('connect', () => {
         clearTimeout(connectTimer);
+        baglandi = true;
         sock.setTimeout(opts.idleMs ?? 10_000, () => finish(new Error('Yazıcı veriyi almadı (zaman aşımı)')));
         sock.end(data, () => {
           finish();

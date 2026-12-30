@@ -10773,7 +10773,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uyariKod.K301.ret': 'This bill’s payment WAS taken on the device but isn’t on the bill. The bill can’t change until the warning is closed; don’t take it again.',
   'uyariKod.K306.asistan': 'We don’t know if the payment was recorded. Check the bill’s payments before taking it again.',
   'uyariKod.K401.tarayici': 'The till couldn’t reach the receipt printer, so this device tried to print. If no paper came out, check the printer is on and plugged in, then reprint.',
-  'uyariKod.K402.nusha': 'Payment taken, but its copy didn’t print. Check that the printer is on and its cable is in; it prints by itself once the printer is back.',
+  'uyariKod.K402.nusha': 'Payment taken, but its copy didn’t print. Check the printer is on, plugged in and has paper; it prints by itself if the printer is back before day close.',
   'uyariKod.K402.kapanis': 'The bill is closed, but the receipt didn’t print. Check the printer’s paper and cable, then reprint from the bill.',
   'uyariKod.K402.degisim': 'The exchange is done, but its slip didn’t print. Check the printer’s paper and cable, then print it again.',
   'uyariKod.kopyala': 'Copy',

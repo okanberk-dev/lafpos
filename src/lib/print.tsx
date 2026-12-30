@@ -207,6 +207,9 @@ export async function printVia<T>(opts: {
 /** Ağdaki fiş yazıcısı yanıt vermedi (adresi var, kapalı ya da adresi değişmiş). USB yazıcıda (409, adresi yok) değil */
 export const yaziciyaUlasilamadi = (e: unknown): boolean => e instanceof ApiError && e.code === 'printer_unreachable';
 
+/** Yazıcı bağlandı ama veriyi alırken sustu ya da koptu: kâğıt yarım çıkmış olabilir */
+export const yarimKalmisOlabilir = (e: unknown): boolean => yaziciyaUlasilamadi(e) && (e as ApiError).data.yarim === true;
+
 /** Kendiliğinden basılan kâğıtların yazıcı uyarısı en sık bu arayla: yazıcı kapalıyken her ödemede yinelenmesin */
 const YAZICI_UYARI_MS = 10 * 60_000;
 
