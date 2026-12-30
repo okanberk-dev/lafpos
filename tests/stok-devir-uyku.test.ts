@@ -66,7 +66,7 @@ async function adimlar(): Promise<string[]> {
 }
 
 describe('seviye 3 panel', () => {
-  it('kasanın bildiği seviye 4', () => expect(STOK_BELGE_SEVIYESI).toBe(4));
+  it('kasanın bildiği seviye 5', () => expect(STOK_BELGE_SEVIYESI).toBe(5));
 
   it('bekleyen mesaj ve ayrıntısız sayım hiçbir istek doğurmaz', async () => {
     c.db.delete(c.schema.outbox).run();

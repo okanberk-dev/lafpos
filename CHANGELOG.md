@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.141.2 (30 Aralık 2026)
+
+- Mağaza: kasadaki tek ürün, Asil yönetim panelindeki iki ürünün kodunu taşıyorsa ve sayımın o satırları bu yüzden
+  yazılamadıysa panel artık gerçek nedeni gösterir: "kasada başka bir ürünle aynı". Eskiden "kasada karşılığı yok" yazıyordu.
+
 ## 0.141.1 (29 Aralık 2026)
 
 - Bilgisayara kısayol yazılamazsa kasanın günlüğünde kısayolun adı ve nedeni artık Türkçe harfleriyle okunur; harfler bozuk

@@ -12,7 +12,7 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 29 Aralık 2026 (0.141.1'e kadar her şey ana dalda).
+Son güncelleme: 30 Aralık 2026 (0.141.2'ye kadar her şey ana dalda).
 
 ## 0. Şu anki durum (29 Aralık 2026)
 
@@ -24,7 +24,7 @@ Son güncelleme: 29 Aralık 2026 (0.141.1'e kadar her şey ana dalda).
   satışın tam yanıtı (0.137.0, Yönetim › Yazarkasa POS › Cihazın son yanıtları), "KDV gruplarını cihazdan oku" yanıtı (0.138.0) ve
   karttaki hazır metin (0.139.0) Pavo'ya gider. Denetim Pavo'nundur, satış isteği değiştirilmez (docs/04-YAZARKASA.md §8.7). Uzaktan'ın ürün
   formunda ret uyarısı yok.
-- **Main ve kanal:** main 0.141.1 (29 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.141.2 (30 Aralık 2026; kodu iki üründe olan sayım satırı panele kendi nedeniyle gider; öncesi 0.141.1, kısayol hatası günlükte Türkçe harfleriyle; 0.141.0, kasanın ağ adresi değişince haber; 0.140.0, "Panelden belgeleri al" eksik ürünleri de getirir; 0.139.2 ve 0.139.3, ürünü kasada olmayan stok belgesi beklerken ve öyle bir sayımın sonucundan önce ürünler gün kapalıyken de iner); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -347,12 +347,6 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 - Tahsilat iptali (KS33, 0.77.0) yalnız aynı gün: kapanmış günün tahsilatı için yol yok; yeniden açılan (Z'si panele
   gitmiş) gün yeniden açık sayılır, tahsilatı iptal edilir ve gövde düzeltmeyle yeniden gider. Kafede kapalı (sahibin
   kararı, aşağıda).
-- Sayım, iki panel ürününün kodunu taşıyan tek kasa ürünü (0.139.1; docs/03 §4l "Aynı kasa ürününe düşen satırlar"): sayım artık
-  onaylanır, farkı yazılamayan ürünün satırları uygulanmaz. Kalan: panel o satıra "Uygulanmadı: kasada karşılığı yok" yazar; asıl
-  neden kodun iki üründe olmasıdır. Kendi adıyla yazmak panelin sözleşmesini değiştirir (panel `uygulanmayan`'da yalnız `urun_yok`
-  ve `hizmet` kabul eder, başkasını 400 ile reddeder), bu yüzden yapılmadı. Tarif: panel
-  `ortak_kod` nedenini kabul edip metnini yazar ve bunu yeni belge seviyesiyle duyurur; kasa nedeni yalnız konuşulan seviye
-  yetince gönderir (server/services/stok-belgesi.ts `uygulamaKarari`).
 - Sayım ve kasanın saati (0.139.1; docs/03 §4l "Saat ve sıra"). Kalan:
   - Kasa farkı on dakikada bir ölçer. Saat iki ölçümün arasında, aradan daha kısa bir süre değiştiyse ya da değiştirilip geri
     getirildiyse yalnız o arada yapılmış satışın yeri kesin değildir. İnternet yokken ölçüm de yoktur:
