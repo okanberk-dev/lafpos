@@ -729,7 +729,7 @@ class Islem {
     delete kalanGruplar[id];
     const r = tx((t) => {
       if (uygulanmis(t, b.id)) return { tur: 'zaten' as const };
-      const k = uygulamaKarari(t, b, { fark: this.fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t), gruplar: b.tur === 'sayim' ? this.gruplar[id] : undefined, saat: this.saat });
+      const k = uygulamaKarari(t, b, { fark: this.fark, simdi: now, egitim: trainingMode(), seviye: this.v, harita: urunHaritasi(t), gruplar: b.tur === 'sayim' ? this.gruplar[id] : undefined, saat: this.saat });
       if (k.tur === 'bekle') return k;
       belgeyiUygula(t, fx, b, k, this.baglam(), now);
       if (id in this.gruplar) yazT(t, { gruplar: kalanGruplar });
