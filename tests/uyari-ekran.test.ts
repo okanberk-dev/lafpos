@@ -48,7 +48,7 @@ const ciz = (x: ReactElement, yol = '/masalar') => renderToStaticMarkup(createEl
 
 describe('kasa bilgisayarının adresi değişti satırı', () => {
   it('kodunu yazar: arayan kişi K-206 der, Yardım bulur', async () => {
-    const { AgAdresiSeridi } = await import('@/components/AgAdresiSeridi');
+    const { AgAdresiSeridi } = await load('src/components/AgAdresiSeridi.tsx');
     qc.setQueryData(['ag', 'adres'], { url: 'http://198.51.100.31:4000', degisim: { eski: '198.51.100.24', yeni: '198.51.100.31', at: 1 } });
     expect(ciz(createElement(AgAdresiSeridi))).toContain('Kasa bilgisayarının ağ adresi değişti; tablet ve telefonlar bağlanamayabilir. (K-206)');
     qc.setQueryData(['ag', 'adres'], { url: 'http://198.51.100.31:4000', degisim: null });
