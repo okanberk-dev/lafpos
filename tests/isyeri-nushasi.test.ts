@@ -592,7 +592,7 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
   });
 
   /** Dakikada bir yeniden deneyen ekran; `durum` yazıcının hatası (null: basıyor) */
-  const denemeli = (srv: ReturnType<typeof fakeServer>, durum: { hata: string | null }) => {
+  const denemeli = (srv: ReturnType<typeof fakeServer>, durum: { hata: string | null }, deneme?: Map<string, number>) => {
     const denenen: string[] = [];
     const soylenen: string[] = [];
     const q = storeCopyQueue(
@@ -605,6 +605,7 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
         yaziciYok: (e) => (e as Error).message !== 'çizim',
         kagitKesinCikmadi: (e) => (e as Error).message === 'kapalı',
         yenidenMs: 60_000,
+        deneme,
         hata: (id, _e, birakti) => void soylenen.push(`${id}:${birakti ? 'bıraktı' : 'dener'}`),
       },
     );
@@ -644,7 +645,8 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
     try {
       const srv = fakeServer();
       const durum = { hata: 'yarım' as string | null };
-      const { q, denenen, soylenen } = denemeli(srv, durum);
+      const sayac = new Map<string, number>();
+      const { q, denenen, soylenen } = denemeli(srv, durum, sayac);
       srv.grant('a');
       await q.sync();
       await vi.advanceTimersByTimeAsync(60 * 60_000);
@@ -655,6 +657,45 @@ describe('ekranın nüsha sırası (sunucu sahtesiyle)', () => {
       await q.sync();
       expect(denenen.slice(3)).toEqual(['b']);
       q.dur();
+      // Kilit açılınca kuyruk yeniden kurulur: bırakılan nüsha (kasiyer elle bastı) kendiliğinden bir daha çıkmaz
+      const sonra = denemeli(srv, durum, sayac);
+      await sonra.q.acilis();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(sonra.denenen).toEqual([]);
+      sonra.q.dur();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('yanıtı kaybolan alma: sunucunun iki dakikalık süresi dolunca nüsha yine sorulur; açılışta da', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const acilis of [false, true]) {
+        const srv = fakeServer();
+        const alma = srv.api.claim;
+        const { q, denenen } = denemeli(srv, { hata: null });
+        if (acilis) {
+          // Önceki ekran aldı ve kapandı: süre bu ekran açıldıktan sonra dolar
+          setTimeout(() => srv.grant('a'), 110_000);
+          await q.acilis();
+        } else {
+          srv.grant('a');
+          srv.api.claim = async (id) => {
+            await alma(id);
+            setTimeout(() => srv.grant(id), 120_000);
+            throw new Error('ağ');
+          };
+          await q.sync();
+          srv.api.claim = alma;
+        }
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(denenen, String(acilis)).toEqual(['a']);
+        const sayi = srv.calls.length;
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(srv.calls.length).toBe(sayi);
+        q.dur();
+      }
     } finally {
       vi.useRealTimers();
     }

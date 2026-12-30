@@ -101,6 +101,8 @@ export function printAfterExchange(boot: BootstrapDTO, belge: DegisimDTO) {
 
 /** Bu sekmede çıkmış parçalar (`<fiş>:<parça>`): yazıcı ikinci kâğıtta susarsa yeniden denemede birincisi yinelenmez */
 const basilanParca = new Set<string>();
+/** Kâğıdın hiç çıkmadığı kesin olmayan denemeler: kilit açılınca sıfırlanmaz (`storeCopyQueue`) */
+const nushaDenemesi = new Map<string, number>();
 
 /**
  * Sunucudan alınan cihaz ödemesi nüshaları: her ödemenin müşteri ve işyeri nüshası (ayarı açık olanlar) ayrı yazdırma
@@ -193,8 +195,9 @@ export function useDeviceCopies(boot: BootstrapDTO) {
       kagitKesinCikmadi: (e) => yaziciyaUlasilamadi(e) && !yarimKalmisOlabilir(e),
       yarimKaldi: yarimKalmisOlabilir,
       yenidenMs: 60_000,
+      deneme: nushaDenemesi,
     });
-    void queue.sync();
+    void queue.acilis();
     const offLive = onLive((e) => void queue.onEvent(e));
     // Canlı bağlantı yeniden kuruldu: kopukken ödenenlerin nüshası
     const offStatus = useLive.subscribe((s, prev) => {

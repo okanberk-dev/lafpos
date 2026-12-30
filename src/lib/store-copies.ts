@@ -46,6 +46,9 @@ export interface StoreCopyApi {
 /** Kâğıdın hiç çıkmadığı kesin değilse nüsha bu sekmede en çok bu kadar denenir: her dakika bir yarım kâğıt çıkmasın */
 const EN_COK_DENEME = 3;
 
+/** Sunucunun verip geri almadığı nüsha iki dakika kimseye verilmez (`STORE_COPY_LEASE_MS`): o süre aşılana dek sorulur */
+const SORMAYA_DEVAM_MS = 3 * 60_000;
+
 export interface StoreCopyQueueOpts {
   ready?: () => boolean;
   /** Nüsha alınamadı ya da basılamadı: ilk seferde ve ekran denemeyi bırakınca (`birakti`), fiş başına birer kez */
@@ -58,6 +61,8 @@ export interface StoreCopyQueueOpts {
   yaziciYok?: (e: unknown) => boolean;
   /** Basılamayan nüsha bu kadar sonra yeniden sorulur; verilmezse yalnız olayda ve bağlantı kurulunca */
   yenidenMs?: number;
+  /** Deneme sayıları (fiş → sayı): ekran kilitlenip açılınca kuyruk yeniden kurulur, sayı sıfırlanmasın diye dışarıdan */
+  deneme?: Map<string, number>;
 }
 
 export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCopy[]) => Promise<void>, opts: StoreCopyQueueOpts = {}) {
@@ -69,7 +74,7 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
   /** Basılamadı ama geri bırakma isteği düştü: anahtarıyla yeniden denenir */
   const birakilacak = new Map<string, { claim: string; yarim: boolean }>();
   /** Kâğıdın hiç çıkmadığı kesin olmayan denemeler (fiş → sayı) */
-  const deneme = new Map<string, number>();
+  const deneme = opts.deneme ?? new Map<string, number>();
   const vazgecildi = (id: string) => (deneme.get(id) ?? 0) >= EN_COK_DENEME;
   /** Basılamadığı söylenen nüshalar: sunucu yeniden verdikçe uyarı yinelenmez */
   const soylenen = new Set<string>();
@@ -83,6 +88,8 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
   let syncQueued = false;
   let kapandi = false;
   let zaman: ReturnType<typeof setTimeout> | null = null;
+  /** Bu ana dek liste boş dönse de sorulur: yanıtı kaybolan ya da önceki ekranda kalan alış süresi dolunca listeye döner */
+  let sormayaDevam = 0;
 
   const confirm = async (id: string, claim: string) => {
     try {
@@ -126,6 +133,7 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
       if (done.has(id) || vazgecildi(id)) continue;
       const copy = await api.claim(id).catch((e: unknown) => {
         basilamadi(id, e);
+        sormayaDevam = Date.now() + SORMAYA_DEVAM_MS;
         yenidenDene();
         return null;
       });
@@ -167,12 +175,18 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
         yenidenDene();
         throw e;
       }
+      if (Date.now() < sormayaDevam) yenidenDene();
       await take(bekleyen.map((p) => p.id));
     });
   };
 
   return {
     sync,
+    /** Ekran açıldı: önceki ekranın alıp basamadığı nüsha süresi dolunca listeye döner, o süre boyunca da sorulur */
+    acilis(): Promise<void> {
+      sormayaDevam = Date.now() + SORMAYA_DEVAM_MS;
+      return sync();
+    },
     /** Ekran kapanıyor: bekleyen yeniden deneme çalışmaz */
     dur() {
       kapandi = true;
