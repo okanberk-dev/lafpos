@@ -11,8 +11,6 @@ const PRINT = '../src/lib/print';
 interface PrintModule {
   packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array;
   printVia: PrintVia;
-  yaziciyaUlasilamadi: (e: unknown) => boolean;
-  yaziciUyarisi: (goster: (metin: string) => void) => { ulasilamadi: (elle: boolean, now?: number) => void; basildi: () => void };
 }
 const print = () => import(/* @vite-ignore */ PRINT) as Promise<PrintModule>;
 
@@ -128,7 +126,8 @@ describe('doğrudan ya da tarayıcıdan', () => {
   });
 
   it('ağ yazıcısına ulaşılamadıysa: işyeri nüshası tarayıcıya düşmez (basıldı sayılmasın); öbür kâğıt düşer ve söylenir', async () => {
-    const { printVia, yaziciyaUlasilamadi } = await print();
+    const { printVia } = await print();
+    const { yaziciyaUlasilamadi } = await import('../src/lib/yazici-uyarisi');
     const { ApiError } = await import('../src/lib/api');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const kapali = new ApiError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', {});
@@ -150,7 +149,7 @@ describe('doğrudan ya da tarayıcıdan', () => {
   });
 
   it('kendiliğinden basılan kâğıtların yazıcı uyarısı on dakikada bir; elle basılanın her seferinde; yazıcı dönünce baştan', async () => {
-    const { yaziciUyarisi } = await print();
+    const { yaziciUyarisi } = await import('../src/lib/yazici-uyarisi');
     const { useToasts } = await import('../src/lib/toastStore');
     const goster = vi.spyOn(useToasts.getState(), 'push').mockImplementation(() => 1);
     const u = yaziciUyarisi((metin) => void useToasts.getState().push({ tone: 'warn', text: metin }));

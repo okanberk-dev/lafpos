@@ -11,10 +11,11 @@ import { ApiError, get, post } from './api';
 import { useAuth } from './auth';
 import { DegisimKagidi } from './degisim-kagidi';
 import { onLive, useLive } from './live';
-import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, yarimKalmisOlabilir, yaziciyaUlasilamadi, ZReceipt } from './print';
+import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
 import { etkinMagaza } from './sunucu-metni';
 import { useToasts } from './toastStore';
+import { yarimKalmisOlabilir, yaziciyaUlasilamadi } from './yazici-uyarisi';
 
 /** Bu sekmede basılmış AsilPOS ödemeleri (ödeme kimliği): aynı ödeme ikinci kez basılmaz */
 const once = printOnce();

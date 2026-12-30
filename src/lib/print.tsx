@@ -10,7 +10,7 @@ import type { BootstrapDTO, CompKind, IadeBelgesiDTO, KalemIadeFisiDTO, OrderDTO
 import type { ZSummary } from '@shared/types';
 import { hediyeFisiKalemleri, type IadeEdilenAdet } from '@shared/hediye-fisi';
 import type { ClosedOrderDetailDTO } from '@shared/history';
-import { buyuk, cevir, type Dil, dilEtiketi, etkinDil } from '@shared/dil';
+import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { barkodCizimi } from '@shared/barkod128';
 import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
@@ -18,12 +18,11 @@ import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { cesitliAd } from '@shared/urun-alanlari';
-import { kodluMetin } from '@shared/uyari-kodlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
-import { ApiError, get, post } from './api';
+import { get, post } from './api';
 import { hareketNotu } from './hesap-notu';
-import { useToasts } from './toastStore';
+import { yazici, yaziciyaUlasilamadi } from './yazici-uyarisi';
 
 /** Sunucunun verdiği banka gün sonu kâğıdı (`server/okc/service.ts` `PavoEodSlip`) */
 export interface BankEodSlip {
@@ -204,34 +203,6 @@ export async function printVia<T>(opts: {
   return { how: 'browser', result: opts.browser() };
 }
 
-/** Ağdaki fiş yazıcısı yanıt vermedi (adresi var, kapalı ya da adresi değişmiş). USB yazıcıda (409, adresi yok) değil */
-export const yaziciyaUlasilamadi = (e: unknown): boolean => e instanceof ApiError && e.code === 'printer_unreachable';
-
-/** Yazıcı bağlandı ama veriyi alırken sustu ya da koptu: kâğıt yarım çıkmış olabilir */
-export const yarimKalmisOlabilir = (e: unknown): boolean => yaziciyaUlasilamadi(e) && (e as ApiError).data.yarim === true;
-
-/** Kendiliğinden basılan kâğıtların yazıcı uyarısı en sık bu arayla: yazıcı kapalıyken her ödemede yinelenmesin */
-const YAZICI_UYARI_MS = 10 * 60_000;
-
-/**
- * Ağ yazıcısı yanıt vermeyince kâğıt tarayıcıdan denenir, ama o da çoğu kasada aynı yazıcıya gider: kâğıt çıkmayabilir.
- * Eskiden sessizdi, kasiyer basıldı sanıyordu. Elle istenen kâğıtta her seferinde, kendiliğinden basılanda aralıklı söylenir
- */
-export function yaziciUyarisi(goster: (metin: string) => void) {
-  let son: number | null = null;
-  return {
-    ulasilamadi(elle: boolean, now = Date.now()) {
-      if (!elle && son != null && now - son < YAZICI_UYARI_MS) return;
-      if (!elle) son = now;
-      goster(kodluMetin(etkinDil(), 'K-401', { anahtar: 'uyariKod.K401.tarayici' }));
-    },
-    basildi() {
-      son = null;
-    },
-  };
-}
-const uyari = yaziciUyarisi((text) => void useToasts.getState().push({ tone: 'warn', text }));
-
 interface BasimSecenegi {
   sheet?: boolean;
   onlyDirect?: boolean;
@@ -250,13 +221,13 @@ async function printOne(content: ReactNode, o: BasimSecenegi): Promise<{ how: 'd
     onlyDirect: o.onlyDirect,
     reddet: o.reddet ? yaziciyaUlasilamadi : undefined,
     dustu: (e) => {
-      if (o.uyar !== 'yok' && yaziciyaUlasilamadi(e)) uyari.ulasilamadi(o.uyar === 'elle');
+      if (o.uyar !== 'yok' && yaziciyaUlasilamadi(e)) yazici.ulasilamadi(o.uyar === 'elle');
     },
     direct: () => directPrint(content),
     browser: () => browserPrint(content, sheet),
   });
   if (r.how === 'direct') {
-    uyari.basildi();
+    yazici.basildi();
     return { how: 'direct', finished: Promise.resolve() };
   }
   await r.result.sent;
