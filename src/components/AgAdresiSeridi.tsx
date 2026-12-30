@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { AgAdresiDTO } from '@shared/types';
+import { kodluMetin } from '@shared/uyari-kodlari';
 import { agAdresiSorgusu } from '@/lib/ag-adresi';
 import { errorMessage, post } from '@/lib/api';
 import { DEMO } from '@/lib/demo';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { QrCode } from './QrCode';
@@ -18,6 +19,7 @@ import { Modal } from './ui/Modal';
  */
 export function AgAdresiSeridi() {
   const t = useT();
+  const dil = useDilDegeri();
   const [acik, setAcik] = useState(false);
   const q = useQuery({ ...agAdresiSorgusu, enabled: !REMOTE && !DEMO });
   const degisim = q.data?.degisim;
@@ -43,7 +45,7 @@ export function AgAdresiSeridi() {
         onClick={() => setAcik(true)}
         className="min-h-11 w-full shrink-0 border-b border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-4 py-1.5 text-center text-[13px] font-medium leading-5 text-ink md:rounded-xl md:border"
       >
-        {t('ag.degisti.serit')} <span className="whitespace-nowrap font-semibold underline underline-offset-2">{t('ag.degisti.goster')}</span>
+        {kodluMetin(dil, 'K-206')} <span className="whitespace-nowrap font-semibold underline underline-offset-2">{t('ag.degisti.goster')}</span>
       </button>
       <Modal
         open={acik}

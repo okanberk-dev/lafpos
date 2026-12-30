@@ -6,7 +6,7 @@ import { compress } from 'hono/compress';
 import { z } from 'zod';
 import { env } from './env';
 import { type AppEnv, authMiddleware, type AuthUser, can, clientKey } from './lib/auth';
-import { escposRaster, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw } from './lib/escpos';
+import { escposRaster, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw, YaziciYaridaKaldi } from './lib/escpos';
 import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
@@ -305,7 +305,7 @@ export function createApp() {
       await sendRaw(addr, escposRaster({ width: input.width, height: input.height, bits }));
     } catch (e) {
       console.warn('[fiş yazıcısı]', addr.host, e instanceof Error ? e.message : e);
-      throw new HttpError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', { kod: 'K-401' });
+      throw new HttpError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', { kod: 'K-401', yarim: e instanceof YaziciYaridaKaldi });
     }
     return c.json({ ok: true, printer: name });
   });

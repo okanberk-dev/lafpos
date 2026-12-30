@@ -47,7 +47,7 @@ export function useTestReceipt() {
     if (busy) return;
     setBusy(true);
     try {
-      const how = await printNow(<TestReceipt boot={boot} printer={printer} />);
+      const how = await printNow(<TestReceipt boot={boot} printer={printer} />, { uyarma: true });
       if (how === 'direct') toast.ok(t('ayarlar.yazici.denemeGitti'));
       else if (boot.settings.receiptDirect) toast.warn(t('ayarlar.yazici.denemeTarayici'));
       void post('/admin/yazici/deneme', { how })

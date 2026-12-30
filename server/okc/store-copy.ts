@@ -21,6 +21,7 @@ import { getOpenDay, getOrderDTO, loadOrder } from '../services/orders';
  *   isterse yalnız biri alır (`basiliyor`, alanın anahtarıyla), öbürü 409 `copy_taken`.
  * - Basan ekran "basıldı" der (`basildi`, denetim kaydı `okc.store_copy`). Alınıp süresinde basıldı denmeyen nüsha
  *   (ekran basarken kapandı) yeniden verilir.
+ * - Basamayan ekran nüshayı geri bırakır (`releaseStoreCopy`; ağdaki yazıcı kapalı): süre beklenmeden yeniden verilir.
  * - Yalnız açık günün ödemeleri: gün kapandıysa bekleyen nüsha artık basılmaz. İki nüsha ayarı da (işyeri ve müşteri
  *   nüshası) kapalıysa hiçbiri; biri açıksa nüsha bekler, ekran yalnız ayarı açık kâğıdı basar.
  */
@@ -148,6 +149,38 @@ export function storeCopyPrinted(actor: Actor, receiptId: string, claim: string,
   if (outcome === 'gone') throw conflict(ileti('hata.yazarkasa.nushaVerildi'), 'copy_taken');
   if (outcome === 'ok') {
     fx.emit({ topic: 'okc', kind: 'okc.store_copy' });
+    fx.flush();
+  }
+  return { ok: true };
+}
+
+/**
+ * Ekran nüshayı basamadı (yazıcıya ulaşılamadı): `bekliyor`a döner ve öbür kasa ekranlarına haber gider (bırakan ekran
+ * kapanırsa biri sorar). Kâğıt çıkmadığı için denetim kaydı yazılmaz ve "iki kez basılmış olabilir" denmez; yazıcı
+ * yarıda bıraktıysa (`yarim`) yazılır. Yalnız alan ekranın anahtarıyla; anahtar tutmuyorsa ya da basıldıysa hiçbir şey olmaz
+ */
+export function releaseStoreCopy(actor: Actor, receiptId: string, claim: string, yarim = false): { ok: true } {
+  needDirect(actor, 'odeme.al');
+  const fx = new Effects();
+  const birakildi = tx((t) => {
+    const r = t.select().from(fr).where(eq(fr.id, receiptId)).get();
+    if (!r || r.storeCopy !== 'basiliyor' || r.storeCopyClaim !== claim) return false;
+    t.update(fr).set({ storeCopy: 'bekliyor', storeCopyClaim: null, storeCopyAt: null }).where(eq(fr.id, receiptId)).run();
+    if (yarim) {
+      fx.audit(t, {
+        userId: actor.user.id,
+        action: 'okc.store_copy',
+        orderId: r.orderId,
+        entity: 'fiscal_receipt',
+        entityId: r.id,
+        amount: r.amount,
+        message: `#${loadOrder(t, r.orderId).no} adisyonun ${copyName()} yarıda kaldı: fiş yazıcısı kâğıdı bitirmeden sustu, nüsha yeniden basılmayı bekliyor`,
+      });
+    }
+    return true;
+  });
+  if (birakildi) {
+    fx.emit({ topic: 'okc', kind: 'okc.store_copy_bekliyor' });
     fx.flush();
   }
   return { ok: true };

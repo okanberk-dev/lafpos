@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.143.0 (30 Aralık 2026)
+
+- Ağa bağlı fiş yazıcısı kapalıysa ya da adresi değiştiyse kasa artık sessiz kalmaz: fişin yazıcıya ulaşmadığını ve neye
+  bakacağınızı söyler (K-401).
+- Kartlı ödemenin nüshası yazıcıya ulaşılamadığında basılmış sayılmaz; gün kapanmadan yazıcı dönerse kendiliğinden
+  basılır. Yazıcı kâğıdı yarıda bırakıyorsa kasa üç kez dener, sonra adisyondan yeniden basmanızı söyler.
+- Kasa bilgisayarının ağ adresi değişince çıkan sarı satırın da kısa kodu var (K-206); Yardım'da kodu yazınca ne yapılacağı
+  çıkar.
+
 ## 0.142.0 (30 Aralık 2026)
 
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
