@@ -110,6 +110,7 @@ function MalGirisiFormu() {
   }, [ara, items, satirlar]);
 
   const ekle = (m: StokMalzeme) => {
+    // uyari-kodsuz: form
     if (satirlar.length >= STOK_SINIR.kalem) return toast.warn(t('malGirisi.enCok', { kalem: STOK_SINIR.kalem }));
     setSatirlar((s) => [...s, { malzeme: m, miktar: 0, birim: 0 }]);
     setAra('');

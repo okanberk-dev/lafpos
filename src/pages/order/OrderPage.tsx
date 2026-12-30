@@ -285,7 +285,7 @@ function KafeAdisyon() {
     if (!lines.length) return false;
     // Arka plan döngüsü bu adisyonu şu an gönderiyor: ikinci istek gitmez
     if (!claimSend(order.id)) return false;
-    const batch = waiting ?? { id: newBatchId(), lines, hold, at: Date.now() };
+    const batch = waiting ?? { id: newBatchId(), ad: `${order.tableName ?? (order.numarator ? masaNoAdi(order.numarator) : turAdi(order.type))} #${orderNo}`, lines, hold, at: Date.now() };
     // Yalnız gönderilen adetler sepetten düşer: istek sürerken eklenen ya da "Geri al"la geri konan satır beklemede kalır
     const sent = new Map(lines.map((l) => [l.key, l.qty]));
     const count = lines.reduce((a, l) => a + l.qty, 0);
@@ -453,6 +453,7 @@ function KafeAdisyon() {
 
   // Ciro dışı kapanış sunucudaki kalemlere uygulanır: gönderilmemiş satırlar önce gönderilir ya da silinir (sessizce düşmesin)
   const compable = editable && order.paid === 0 && !order.room && (pending.length > 0 || order.items.some((i) => !i.voided && !i.complimentary));
+  // uyari-kodsuz: form
   const compAll = (kind: CompKind) => (pending.length ? toast.warn(t('siparis.onceGonder')) : setDialog(kind));
   const menuItems: { group: MenuGroup; icon: React.ReactNode; label: string; hint?: string; onClick: () => void; show: boolean; danger?: boolean }[] = [
     // Masa taşıma, birleştirme, hesap bölme ve kalem taşıma masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)

@@ -4,6 +4,26 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.142.0 (30 Aralık 2026)
+
+- Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
+  K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
+- Yazarkasada alınan ama adisyona yazılamayan ödeme, bir yetkili kapatana kadar bütün kasa ekranlarında kırmızı kutuda
+  durur; o adisyondan yeniden ödeme alınmaz ve hesabı değişmez. Uyarı kapatılınca aynı tutar "Başka yoldan aldım" ile
+  yazılır, cihaza ikinci kez gitmez. Başka müşterinin kendi kalemi için ödediği para bu tutarın yerine sayılmaz.
+- Müşteri aynı ürünü hem cihazda hem kasada ödediyse kasa bunu söyler, fişi iptal etmenizi ya da parayı geri vermenizi ister;
+  o para başka müşterinin hesabına yazılmaz. Cihazda alınan para yazılmadan adisyon kapanırsa uyarı yeniden çıkar. Geri
+  verdiğinizi söylediğiniz tutar bir daha istenmez; yeri yeniden açılırsa kasa yalnız "Geri verildi" mi "Para bizde" mi sorar.
+- Ödeme sırasında bağlantı koparsa "Yeniden dene" kartı ikinci kez çekmez, ödemeyi ikinci kez yazmaz. Bağlantı dönünce
+  sonuç kendiliğinden görünür; ödeme penceresi kapansa da kaybolmaz. Para üstü en son yazdığınız nakde göre hesaplanır.
+  Asistana söylenen ödeme de böyledir.
+- Kaydederken bağlantı koparsa kasa işlemin yapılmış olabileceğini söyler; yeniden denemeden önce kayda bakın.
+- Bağlantı yokken bekleyen sipariş kabul edilmezse uyarı hangi masa olduğunu yazar; birkaç masaysa hepsini sayar.
+- Ekranda aynı anda en çok iki uyarı durur, telefonda bir; kalanların sayısı altında yazar, sırası gelen görünür.
+- Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
+  anlamı ve yapılacak iş çıkar.
+- Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
 ## 0.141.2 (30 Aralık 2026)
 
 - Mağaza: kasadaki tek ürün, Asil yönetim panelindeki iki ürünün kodunu taşıyorsa ve sayımın o satırları bu yüzden

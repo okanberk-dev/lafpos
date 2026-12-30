@@ -376,6 +376,7 @@ export function MealCardMap({
     const kept = Object.keys(next).length;
     for (const [methodId, no] of Object.entries(sel)) if (no && !offDevice.has(methodId)) next[no] = methodId;
     // Aynı cihaz no'su iki karta verilmez
+    // uyari-kodsuz: form
     if (Object.keys(next).length !== kept + Object.entries(sel).filter(([id, no]) => no && !offDevice.has(id)).length) return toast.err(t('yazarkasa.yemek.ayniCihaz'));
     setSaving(true);
     try {

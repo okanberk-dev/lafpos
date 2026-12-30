@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as nodePath from 'node:path';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as crypto from '../demo/shims/crypto';
 import { EventEmitter } from '../demo/shims/events';
 import * as fs from '../demo/shims/fs';
@@ -63,6 +63,38 @@ describe('demo: node:path, node:fs, node:events karşılıkları', () => {
     e.off('x', fn);
     e.emit('x', 3);
     expect(got).toEqual([1, 10, 2]);
+  });
+  // Demoda olay yayılamazsa ilk yazma (günü açma) 500 döner ve demo hiç açılmaz: yayın Node'dakiyle aynı çalışır
+  it('sunucunun olay yayını demonun yayıcısıyla Node’daki gibi: hata veren dinleyici öbürlerini kesmez, once bir kez', async () => {
+    const dene = async () => {
+      const { bus } = await import('../server/lib/events');
+      const got: string[] = [];
+      const susan = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const bozuk = () => {
+        throw new Error('dinleyici');
+      };
+      const dinle = (e: { kind: string }) => got.push(e.kind);
+      bus.on('event', bozuk);
+      bus.once('event', (e: { kind: string }) => got.push(`once ${e.kind}`));
+      bus.on('event', dinle);
+      for (const kind of ['a', 'b']) bus.publish({ topic: 'orders', kind } as never);
+      bus.off('event', dinle).off('event', bozuk);
+      bus.publish({ topic: 'orders', kind: 'c' } as never);
+      expect(susan).toHaveBeenCalledTimes(2);
+      susan.mockRestore();
+      return got;
+    };
+    vi.resetModules();
+    const node = await dene();
+    vi.resetModules();
+    vi.doMock('node:events', () => import('../demo/shims/events'));
+    try {
+      expect(await dene()).toEqual(node);
+    } finally {
+      vi.doUnmock('node:events');
+      vi.resetModules();
+    }
+    expect(node).toEqual(['once a', 'a', 'b']);
   });
 });
 

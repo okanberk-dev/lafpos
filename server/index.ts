@@ -18,6 +18,7 @@ import { paraProfiliniKur } from './lib/para';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
+import { installedVersion } from './lib/surum';
 import { etiketTemeli } from './services/etiket-raf';
 import { etiketKoprusuAyarla, etiketKoprusunuDurdur } from './services/etiket-yazici';
 import { belgeGunlugunuEsitle } from './services/stok-belge-gunlugu';
@@ -104,7 +105,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(sig, sh
 // Node'un çökme davranışı (bekçinin yeniden başlatması) değişmez; kayıt zaman uyumlu yazılır, süreç ondan sonra kapanır
 process.on('uncaughtExceptionMonitor', (err, origin) => {
   const e = err instanceof Error ? err : null;
-  hataKaydet({ kaynak: 'surec', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: origin === 'unhandledRejection' ? 'sahipsiz söz reddi' : 'yakalanmamış hata', yigin: e?.stack });
+  hataKaydet({ kaynak: 'surec', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: origin === 'unhandledRejection' ? 'sahipsiz söz reddi' : 'yakalanmamış hata', yigin: e?.stack, kod: 'K-900', surum: installedVersion().version });
 });
 if (posEnv(process.env, 'STDIN_CONTROL') === '1') {
   process.stdin.setEncoding('utf8');

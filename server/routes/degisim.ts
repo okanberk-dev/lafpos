@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { IADE_NEDENLERI } from '@shared/iade';
-import { db, tx } from '../db/client';
+import { db } from '../db/client';
 import { type AppEnv, actorFrom, requirePermission } from '../lib/auth';
-import { Effects } from '../lib/effects';
 import { body, kurus, tamBirim } from '../lib/http';
 import { odemeTuruKapisi, profilEkKapisi } from '../lib/profil-kapisi';
+import { tekIslem } from '../lib/tek-islem';
 import { degisimFisDokumu, degisimOnizle, degisimYaz, satisinDegisimi } from '../services/degisim';
 import { islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { afterLoss, lossOf } from '../sync/bildirim';
@@ -66,9 +66,7 @@ degisimRoutes.post('/', async (c) => {
   const actor = actorFrom(c, input.approverPin);
   // Bugünün fişinden iade büyük iptal bildirimini kalem iadesindeki gibi verir
   const once = lossOf('iptal', input.orderId).value;
-  const fx = new Effects();
-  const sonuc = tx((t) => degisimYaz(t, actor, fx, { ...input, payments: input.payments.map((p) => ({ ...p, ...islemKoduGirdisi(p) })) }));
-  fx.flush();
+  const sonuc = tekIslem((t, fx) => degisimYaz(t, actor, fx, { ...input, payments: input.payments.map((p) => ({ ...p, ...islemKoduGirdisi(p) })) }));
   afterLoss('iptal', input.orderId, once, actor.user.id);
   return c.json(sonuc);
 });

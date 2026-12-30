@@ -38,12 +38,19 @@ export interface StoreCopyApi {
   printed: (receiptId: string, claim: string) => Promise<void>;
 }
 
-export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCopy[]) => Promise<void>, opts: { ready?: () => boolean } = {}) {
+export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCopy[]) => Promise<void>, opts: { ready?: () => boolean; /** Nüsha alınamadı ya da basılamadı; fiş başına bir kez */ hata?: (receiptId: string) => void } = {}) {
   const ready = opts.ready ?? (() => true);
   /** Bu sekmede basılan nüshalar: ikinci kez alınmaz */
   const done = new Set<string>();
   /** Basıldı ama onayı sunucuya ulaşmadı: anahtarıyla yeniden denenir */
   const unconfirmed = new Map<string, string>();
+  /** Basılamadığı söylenen nüshalar: sunucu yeniden verdikçe uyarı yinelenmez */
+  const soylenen = new Set<string>();
+  const basilamadi = (id: string) => {
+    if (soylenen.has(id)) return;
+    soylenen.add(id);
+    opts.hata?.(id);
+  };
   let chain: Promise<void> = Promise.resolve();
   let syncQueued = false;
 
@@ -63,7 +70,10 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
       // Yazdıramayan (görünmeyen) sekme nüsha almaz: alırsa nüsha süresi dolana dek kimseye verilmezdi
       if (!ready()) break;
       if (done.has(id)) continue;
-      const copy = await api.claim(id).catch(() => null);
+      const copy = await api.claim(id).catch(() => {
+        basilamadi(id);
+        return null;
+      });
       if (copy) got.push(copy);
     }
     if (!got.length) return;
@@ -71,6 +81,7 @@ export function storeCopyQueue(api: StoreCopyApi, print: (copies: ClaimedStoreCo
       await print(got);
     } catch {
       // Yazdırılamadı: onay gitmez, sunucu nüshayı süresi dolunca yeniden verir
+      for (const c of got) basilamadi(c.receiptId);
       return;
     }
     for (const c of got) {

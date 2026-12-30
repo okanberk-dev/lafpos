@@ -598,7 +598,9 @@ export function IadePenceresi({ open, order, odemeler: fisOdemeleri, fiscal, onC
   const mobilVar = [...turler.values()].some((m) => m.kind === 'mobil');
   const degis = (id: string, d: number, max: number) => setAdet((a) => ({ ...a, [id]: Math.max(0, Math.min(max, (a[id] ?? 0) + d)) }));
   const gonder = async () => {
+    // uyari-kodsuz: form
     if (!secili.length) return toast.err(t('siparisler.iade.kalemSecin'));
+    // uyari-kodsuz: form
     if (!neden.trim()) return toast.err(t('siparisler.iade.nedenYazin'));
     if (kodluYollar.some(([id]) => kodHatasi(id))) return;
     const references = kodluYollar.flatMap(([methodId]) => (islemKoduNormal(kodlar[methodId]) ? [{ methodId, reference: islemKoduNormal(kodlar[methodId]) }] : []));

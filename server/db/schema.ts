@@ -1147,8 +1147,8 @@ export const fiscalReceipts = sqliteTable(
     terminalId: text('terminal_id'),
     status: text('status').$type<FiscalStatus>().notNull(),
     amount: integer('amount').notNull(),
-    /** Sepetteki kalemler ve adetleri (kalem bazlı ödeme için) */
-    items: text('items', { mode: 'json' }).$type<{ itemId: string; qty: number }[]>().notNull(),
+    /** Sepetteki kalemler, adetleri ve satır tutarları (kalem bazlı ödeme için; tutar eski sepette yok) */
+    items: text('items', { mode: 'json' }).$type<{ itemId: string; qty: number; amount?: number }[]>().notNull(),
     basket: text('basket', { mode: 'json' }).$type<unknown>().notNull(),
     result: text('result', { mode: 'json' }).$type<unknown>(),
     zNo: integer('z_no'),

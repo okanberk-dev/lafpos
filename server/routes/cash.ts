@@ -6,7 +6,8 @@ import { staleDayMessage } from '@shared/time';
 import { z } from 'zod';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { CASH_MOVE_PAYMENTS, type ShiftCountDTO } from '@shared/types';
-import { db, schema } from '../db/client';
+import { db, schema, tx } from '../db/client';
+import { Effects } from '../lib/effects';
 import type { BulkCloseResultDTO } from '@shared/types';
 import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, seesCashNumbers } from '../lib/auth';
 import { kasaProfili } from '../lib/profil';
@@ -380,7 +381,10 @@ cashRoutes.post('/open-orders/close', async (c) => {
     const loss = input.mode === 'odenmez' ? 'ikram' : 'iptal';
     const before = lossOf(loss, id).value;
     try {
-      const how = write((t, fx) => closeOpenCheck(t, actor, fx, { id, updatedAt: seen.get(id)!, mode: input.mode, reason, person: input.person }));
+      // Her adisyon ayrı işlem: ortada hata çıkarsa öncekiler kapanmıştır, yanıt "kaydedilmedi" demez (`tekIslem` değil)
+      const fx = new Effects();
+      const how = tx((t) => closeOpenCheck(t, actor, fx, { id, updatedAt: seen.get(id)!, mode: input.mode, reason, person: input.person }));
+      fx.flush();
       res.closed.push({ id, no: check.no, label: check.label, how });
       // Büyük iptal ya da ödenmez patronun telefonuna (eşik Yönetim'de), tek adisyonun uçlarıyla aynı kural: ödenmez her
       // zaman, iptal yalnız denetim kaydı `info` değilse (kişinin az önce girdiği, hazırlanmamış kalem bildirim değildir)

@@ -342,6 +342,7 @@ export default function SettingsAdmin() {
       return;
     }
     if (branchError) {
+      // uyari-kodsuz: form
       toast.err(t('ayarlar.sube.gecersiz'));
       return;
     }

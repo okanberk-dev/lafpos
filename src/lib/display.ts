@@ -4,6 +4,7 @@ import { put } from './api';
 import type { PendingLine } from './cart';
 import { displayOrder } from './estimate';
 import { readLocalPref, useLocalPref, writeLocalPref } from './hooks';
+import { kasaBilgisayari } from './ortam';
 
 type Outgoing = { kind: 'idle' } | Omit<Extract<DisplayStateDTO, { kind: 'order' }>, 'at'> | Omit<Extract<DisplayStateDTO, { kind: 'thanks' }>, 'at'>;
 
@@ -38,7 +39,7 @@ export function useDisplayCode(): [string, (v: string) => void] {
  * (`useDisplayCode`; Adisyon › İşlemler'deki düğme orada hep açık). Başka cihazlar (tablet, telefon) eskisi gibi
  * oradan açıp kapatır
  */
-export const KASA_PC = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) && /Windows/i.test(window.navigator.userAgent) && import.meta.env.MODE !== 'demo';
+export const KASA_PC = kasaBilgisayari();
 
 /** Son gönderilen durum: adisyondan çıkınca yalnız adisyon gösteriliyorsa "hoş geldiniz"e dönülür */
 let lastKind: Outgoing['kind'] = 'idle';

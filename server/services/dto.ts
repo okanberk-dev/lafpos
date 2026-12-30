@@ -5,6 +5,7 @@ import { etkinVergiKodu } from '@shared/vergi';
 import type { CompPersonDTO, CompPersonKind, OrderDTO, OrderItemDTO, PaymentDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { elleAlani } from '../okc/para-uyarisi';
 import { fisKoduAlani } from './fis-kodu';
 
 type OrderRow = typeof schema.orders.$inferSelect;
@@ -195,6 +196,7 @@ export function orderToDTO(t: Tx | DB, order: OrderRow): OrderDTO {
     version: order.version,
     updatedAt: order.updatedAt,
     ...bekletmeAlani(t, order, names),
+    ...elleAlani(t, order),
     ...fisKoduAlani(t, order),
   };
 }

@@ -7,10 +7,12 @@ import { LafTile } from '@/components/LafMark';
 import { Button } from '@/components/ui/Button';
 import { Avatar, Notice } from '@/components/ui/misc';
 import { Numpad, PinDots } from '@/components/ui/Numpad';
+import { KodSatiri } from '@/components/ui/Kopyala';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, subeDiliniKur, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { ekranHatasi } from '@/lib/ekran-hatasi';
 import { ilkKurulumSuruyor } from '@/lib/ilkKurulum';
 import { sitesizSayfa, varsayilanIsletmeAdi } from '@/lib/kimlik';
 import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
@@ -69,6 +71,9 @@ export function LoginPage() {
     // şubenin dili kurulum kodunun yanıtıyla birkaç saniye sonra gelir: o gelene dek de sorulur (yazılan PIN'e dokunmaz)
     refetchInterval: (q) => (q.state.status === 'error' || ilkKurulumSuruyor(q.state.data) ? 5000 : false),
   });
+
+  // Kasa bilgisayarında "kasa programı yanıt vermiyor", başka cihazda "bu cihaz kasaya ulaşamıyor": Wi-Fi'ye yanlış yere baktırmaz
+  const hata = info.isError ? ekranHatasi(info.error, dil) : null;
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
@@ -184,7 +189,8 @@ export function LoginPage() {
                   </Button>
                 }
               >
-                {t('giris.sunucuYok')}
+                {hata?.uyari ? hata.metin : t('giris.sunucuYok')}
+                {hata?.uyari && <KodSatiri uyari={hata.uyari} />}
               </Notice>
             )}
             {/* Başlığın sağında dil seçimi (TR | EN): yalnız bu cihazın giriş ekranı; giren kişi kendi dilini görür */}

@@ -25,6 +25,8 @@ export interface PendingLine {
  */
 export interface SendBatch {
   id: string;
+  /** Adisyonun ekrandaki adı ("S4 #12"): kasa reddederse uyarı hangi masa olduğunu yazar. Önceki sürümün kaydında yok */
+  ad?: string;
   lines: PendingLine[];
   hold: boolean;
   at: number;

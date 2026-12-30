@@ -104,7 +104,7 @@ displayPublicRoutes.get('/display-config', (c) => {
 displayPublicRoutes.get('/display-image/:id', (c) => {
   const id = c.req.param('id');
   const g = musteriGorseli(id) ?? isletmeLogosuGorseli(id);
-  if (!g) throw notFound('Görsel bulunamadı');
+  if (!g) throw notFound('Görsel');
   return c.body(g.bytes as Uint8Array<ArrayBuffer>, 200, {
     'Content-Type': g.tur,
     'Cache-Control': 'public, max-age=31536000, immutable',

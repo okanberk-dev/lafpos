@@ -8,6 +8,13 @@ import { toast } from './toast';
  * alanı seçilip eski kopyalama komutu denenir (dokunuşun içinde çalışır; iOS dahil)
  */
 export async function copyText(text: string, failMessage: string): Promise<boolean> {
+  if (await panoyaYaz(text)) return true;
+  toast.err(failMessage);
+  return false;
+}
+
+/** Bildirim göstermeden kopyalar (uyarının Kopyala'sı alınamazsa metni seçili bir kutuda gösterir: components/ui/Kopyala.tsx) */
+export async function panoyaYaz(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -16,9 +23,7 @@ export async function copyText(text: string, failMessage: string): Promise<boole
   } catch {
     // İzin verilmedi ya da sayfa odakta değil: eski yol denenir
   }
-  if (legacyCopy(text)) return true;
-  toast.err(failMessage);
-  return false;
+  return legacyCopy(text);
 }
 
 /** Eski yol: ekran dışında salt okunur metin alanı seçilir, `document.execCommand('copy')` (odak sonra geri verilir) */

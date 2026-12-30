@@ -313,6 +313,7 @@ export default function FloorAdmin() {
   };
   const printCards = (list: Table[]) => {
     const withCode = list.filter((t) => t.qrCode);
+    // uyari-kodsuz: form
     if (!withCode.length) return toast.warn(t('masaPlani.qr.onceUretin'));
     printNow(<TableCardsSheet tables={withCode} businessName={boot.settings.businessName} dil={fisDili(boot.profil)} />, { sheet: true });
   };

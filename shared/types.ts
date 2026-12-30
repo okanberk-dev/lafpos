@@ -10,6 +10,8 @@ import type { SubeProfili } from './profil';
 import type { ParaProfili } from './money';
 import type { Dil } from './dil';
 import type { UrunNiteligi } from './urun-alanlari';
+import type { UyariKod } from './uyari-kodlari';
+import type { ElleBekleyen } from './elle-islem';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -463,6 +465,11 @@ export interface BootstrapDTO {
       autoEod?: boolean;
       /** `autoEod` false iken kısa neden (ayar kapalı, kurulum modu, cihaz eşleşmemiş, önceki gün sonu belirsiz, gün sonu zaten alınmış) */
       autoEodReason?: string;
+      /**
+       * Yalnız yazarkasanın ekranı kapalı kasada (şube profili) ve kapatılmamış para uyarısı varken `true`: para uyarısının
+       * şeridi yine sorar, ekran kapanmadan önceki uyarı sessizce kaybolmaz. Yoksa o kasa uca hiç istek atmaz
+       */
+      paraUyarisi?: true;
     };
     /** Kasa bilgisayarında fiş yazıcısı bulundu (Windows kasa kısayolu bildirdi): ödeme sonrası fişler sessiz basılır */
     receiptPrinter: boolean;
@@ -776,6 +783,33 @@ export interface RoomSessionDTO {
   booking: RoomBookingSnapshot | null;
 }
 
+/** Kapatılmamış para uyarısının kodu: cihazda alınan ödeme adisyona yazılamadı (K-301), cihaz fişi eksik ödemeyle kapattı (K-302) */
+export type ParaUyariKodu = Extract<UyariKod, 'K-301' | 'K-302'>;
+
+/** Bütün ekranlarda duran para uyarısı (`GET /okc/para-uyarilari`; server/okc/para-uyarisi.ts) */
+export interface ParaUyarisiDTO {
+  /** Fişin kimliği */
+  id: string;
+  orderId: string;
+  /** Adisyon no (veritabanı okunamadıysa null) */
+  no: number | null;
+  kod: ParaUyariKodu;
+  at: number;
+  /** K-301: cihazda alınıp adisyona işlenmemiş tutar; K-302: ödemesi olmayan tutar */
+  tutar: number | null;
+  /**
+   * K-301: tutarın adisyona işlenecek kısmı. Açık adisyonda 0: kalemler başka yoldan ödenmiş, para geri verilir. `null`:
+   * K-302 ya da hesaplanamadı
+   */
+  islenecek: number | null;
+  /** Adisyon artık açık değil (kapandı ya da iptal edildi): müşteri iki kez ödemiş olabilir */
+  kapali: boolean;
+  /** K-301: bu para için "geri verildi" denmişti, adisyonda yeri yeniden açıldı: para bizde mi sorulur */
+  geri?: boolean;
+  /** Hata kaydının satırı */
+  kayit: number | null;
+}
+
 export interface OrderDTO {
   id: string;
   dayId: string;
@@ -835,6 +869,8 @@ export interface OrderDTO {
   updatedAt: number;
   /** Mağazada bekletilen açık satış (KP-15b); beklemeyen satışta ve kafede alan yok */
   bekletme?: { parkedAt: number; parkedBy: string | null; label: string | null };
+  /** Cihazda alınmış (K-301, uyarısı kapatıldı), adisyona elle işlenmeyi bekleyen tutar (kuruş), kalemleri ve adetleri; yoksa alan yok */
+  elle?: ElleBekleyen;
   /**
    * Satış fişinin iade kodu (KS21; shared/fis-kodu.ts): yalnız mağaza kasasında (iade açık, fiş dili Türkçe değil) ve kasada
    * satılmış satışta. Kafede ve Türkiye'nin fişinde alan yok
@@ -1374,10 +1410,10 @@ export interface OpenCheckDTO {
 
 /**
  * Toplu kapatmaya girmeyenler: sitede ödenmiş online sipariş (`online`), paket platformu siparişi (`platform`),
- * yazarkasada bekleyen ya da mali fişi kesilmiş sepet (`okc`), ödemesi kısmen alınmış (`paid`), oda sayacı çalışan
+ * yazarkasada bekleyen ya da mali fişi kesilmiş sepet (`okc`), parası cihazda alınıp adisyona yazılamamış (`okc_alindi`), ödemesi kısmen alınmış (`paid`), oda sayacı çalışan
  * (`room`), başka kişinin az önce dokunduğu (`editing`: başka bir cihazda açık olabilir)
  */
-export type OpenCheckManualCode = 'online' | 'platform' | 'okc' | 'paid' | 'room' | 'editing';
+export type OpenCheckManualCode = 'online' | 'platform' | 'okc' | 'okc_alindi' | 'paid' | 'room' | 'editing';
 
 export interface OpenChecksDTO {
   /** Kör kasa: tutarlar gelmez */

@@ -15,6 +15,7 @@ import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { hazirAd } from '@/lib/kafe-dil';
 import { toast } from '@/lib/toast';
+import { KullaniciHatasi } from '@/lib/uyari-sinifi';
 
 /**
  * Günün işlem kodları (KP-18; docs/09-KENYA-PERAKENDE.md "Kart cihazı belirsiz"): M-Pesa ve kart ödemelerinin kodu, türü,
@@ -53,7 +54,7 @@ export function IslemKodlari({ dayId, date, siliniyor = false, className }: { da
     setIndiriliyor(true);
     try {
       const res = await fetch(`/api/cash/days/${dayId}/islem-kodlari.csv?dil=${dil}`, { headers: { authorization: `Bearer ${getToken()}` } });
-      if (!res.ok) throw new Error(t('islemKodu.alinamadi'));
+      if (!res.ok) throw new KullaniciHatasi(t('islemKodu.alinamadi'));
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

@@ -531,7 +531,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     sonraki beklemeler kendi göstergesini çizer, girişten sonra açılış verisi beklenirken aynı ekran (geç belirir).
   - **Yavaş ve hata:** 8 sn'de sarı noktalı "Bağlantı yavaş, bekleniyor", 20 sn'de kenarlı "Yeniden dene" (sayfayı
     yeniler). Betik ya da biçem yüklenemezse "AsilPOS açılamadı" ve "Program dosyaları yüklenemedi; …" ile mürekkep
-    "Yeniden dene" (44 px). Açılış verisi gelmezse aynı ekranda "Sunucuya bağlanılamadı", Yeniden dene ve (Uzaktan'da
+    "Yeniden dene" (44 px). Açılış verisi gelmezse aynı ekranda hatanın adı ("Bu cihaz kasaya ulaşamıyor"), kodu, Kopyala, Yeniden dene ve (Uzaktan'da
     parola soran girişte) Çıkış; demo açılamazsa "Demo açılamadı". Uzaktan'da kafe bağlanmadıysa İndir açılır (değişmedi).
   - **Erişilebilirlik:** ekran okuyucuya tek durum bölgesi ("AsilPOS açılıyor", yavaşta "Bağlantı yavaş, bekleniyor"),
     görünen satırlar gizli; hata uyarı bölgesinde. Yazılar rem (büyütülünce taşmaz, ekran kayar, ortalama kırpmaz),
@@ -766,7 +766,7 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
 - **Boş, yükleniyor, hata:** `EmptyState` (kart içinde `compact`, sayfada varsayılan, bar ve çağrı ekranında
   `large`; başlık ekranın sözüyle, "Liste boş" değil), `Skeleton` / `ListSkeleton` (ilk yüklemede), `ErrorState`
   (boş durumla aynı ölçek ve üç boy: kart içinde `compact`, sayfada varsayılan, tam ekranda ve bar ekranında `large`;
-  yeniden dene ile). Yüklenirken ya da hata varken "yok" yazılmaz. Uygulamanın açılışı (oturum, açılış verisi, ilk
+  yeniden dene ile; kodlu hatada altta küçük "K-900 · kayıt 12" ve Kopyala, `KodSatiri`). Yüklenirken ya da hata varken "yok" yazılmaz. Uygulamanın açılışı (oturum, açılış verisi, ilk
   ekran) çarkla değil açılış ekranıyla beklenir (§3 "Açılış ekranı"); `PageLoading` ilk açılışta onu tutar.
 - **Onay ve metin isteme:** tarayıcının `confirm()` / `prompt()` pencereleri yok; `confirmDialog` /
   `promptDialog` (`src/components/ui/Confirm.tsx`) eylemi adlandıran düğmeyle, yıkıcı eylemde kırmızı. Para ya da
@@ -798,6 +798,20 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   ekranda (`data-action-bar`: adisyonun Gönder / Ödeme şeridi) şeridin de üstünde. Tablet ve bilgisayarda üst ortada;
   `data-toast-ust` işaretli ekranda (Etiket bas) telefonda da, alttaki soru ve liste örtülmesin.
   "Geri al" gibi tek eylem taşıyabilir, eylem bir kez çalışır; hata ve uyarı hemen okunur ve daha uzun kalır.
+  Kodlu hata 20 sn durur, dokununca sayaç durur; kod cümlenin sonunda soluk ve bölünmez, Kopyala metnin altında (telefonda
+  cümle daralmasın). Aynı uyarı (kodsuz olsa da) üst üste dizilmez: yinelenince yerinde kalır, açık kopya kutusu kapanmaz. Ekranda en
+  çok iki bildirim durur (telefonda ve kısa ekranda bir); fazlası altta "2 uyarı daha" hapıyla söylenir, sırası gelince
+  görünür: süresi görünene dek işlemez. Aynı nedenle geri gelen birkaç masanın siparişi tek bildirimdir, masaları adıyla
+  sayar. Müşteri ekranında ve çağrı ekranında bildirim çizilmez.
+- **Para uyarısı** (`ParaUyarisiKutusu`, K-301 ve K-302): bildirim değil, kabuğun akışında duran açık kırmızı kutu (`role="alert"`,
+  köşe 16, tehlike kenarı, beyaz dairede ikon); kendiliğinden gitmez. Eylemler sessiz (`secondary`): Adisyona git, Kopyala,
+  Anladım. Kısa ekranda en çok 45dvh, kendi içinde kayar. Aynı kutu ödeme penceresinin başında.
+  Sonucu belli olmayan ödeme (K-303, K-306) aynı renkte küçük kutuyla ödeme penceresinin altında, Öde'nin yanında yazar;
+  Anladım'ı yoktur, sonuç belli olunca kalkar.
+- **Yardım** (`/yardim`): arama en üstte; uyarının kodu ("K-301", "301") ya da kopyalanan metnin tamamı yazılınca kodun
+  açıklaması çıkar. Altında bu cihazın Son uyarılar'ı: üç satır, gerisi "Tümünü göster" ile. Arama yazılırken liste gizlenir.
+- **Hata sınırı** (`HataSiniri`): çizimi bozulan ekran boş kalmaz; kabuğun içinde `ErrorState`, kökte açılış ekranı. Müşterinin
+  gördüğü ekranda neden ve kod yoktur, ekran bir dakikada bir kendiliğinden yenilenir.
 - **Kapanış hatırlatması** (`src/components/ClosingReminder.tsx`, 25 Kasım 2026, sahibin isteği): geçici bildirim değil,
   duran kart ve **kabuğun akışında**: ekran sütununun dibinde, ana alanın altında; ekranın üstüne binmez, kart varken ana
   alan onun kadar kısalır (listenin son satırı, Kasa'nın "Gün sonu (Z)"si, adisyonun Toplam'ı ve Gönder / Öde'si hiç

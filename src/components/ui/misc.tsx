@@ -2,12 +2,16 @@ import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Info, Loader2, RotateC
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { dilEtiketi } from '@shared/dil';
 import { useAcilisTut } from '@/lib/acilis';
-import { ApiError, errorMessage } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { ekranHatasi } from '@/lib/ekran-hatasi';
+import { sonUyariEkle } from '@/lib/son-uyarilar';
+import type { EkranUyarisi } from '@/lib/uyari-baglami';
 import { Illustration, type IllustrationName } from '../Illustration';
 import { Button } from './Button';
 import { initialsInk } from './initials';
+import { KodSatiri } from './Kopyala';
 import { useStageHeader } from './Stage';
 
 export { initialsInk };
@@ -241,7 +245,8 @@ export function EmptyState({
  * Veri alınamadı: boş durumla aynı iskelet ve aynı yazı ölçeği (üç boy: kart içinde `compact`, sayfada varsayılan,
  * tam ekranda ya da uzaktan okunan ekranda `large`), renk yalnız ikonda. "Sipariş yok" yerine bunu göster: bağlantı
  * koptuğunda sahte boşluk yanlış karar verdirir. Ağ hatasında WifiOff, sunucu hatasında üçgen; ileti
- * `errorMessage(error)`. Sayfa kalıbı:
+ * `errorMessage(error)`. Kodlu hatada (kasaya ulaşılamadı, kasa programında sorun; src/lib/uyari-sinifi.ts) kod ve Kopyala
+ * altta küçük satırda; "Son uyarılar"a da düşer. Sayfa kalıbı:
  *   if (q.isPending) return <iskelet />;
  *   if (q.isError && !q.data) return <ErrorState title="Siparişler alınamadı" error={q.error} onRetry={() => q.refetch()} />;
  */
@@ -254,6 +259,7 @@ export function ErrorState({
   action,
   compact,
   large,
+  uyari: verilen,
   className,
 }: {
   title: ReactNode;
@@ -266,12 +272,20 @@ export function ErrorState({
   action?: ReactNode;
   compact?: boolean;
   large?: boolean;
+  /** Kodu sayfa veriyorsa (hata sınırı: kayıt numarasıyla); yoksa `error`un sınıfından */
+  uyari?: EkranUyarisi;
   className?: string;
 }) {
   const t = useT();
   const dil = useDilDegeri();
   const network = error instanceof ApiError && error.status === 0;
   const Icon = network ? WifiOff : AlertTriangle;
+  const hata = error != null ? ekranHatasi(error, dil) : null;
+  const uyari = verilen ?? hata?.uyari ?? null;
+  useEffect(() => {
+    if (uyari) sonUyariEkle({ kod: uyari.kod, kayit: uyari.kayit });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nesne her çizimde yeni; uyarı kodu ve kaydıyla aynıdır
+  }, [uyari?.kod, uyari?.kayit]);
   return (
     <div role="alert" className={cn('flex flex-col items-center justify-center text-center', compact ? 'px-4 py-8' : large ? 'px-6 py-16' : 'px-6 py-12', className)}>
       <span
@@ -285,7 +299,7 @@ export function ErrorState({
       </span>
       <p className={cn('text-balance font-headline text-ink', compact ? 'text-[15px] font-semibold' : large ? 'text-xl font-bold' : 'text-base font-bold')}>{title}</p>
       {(children || error != null) && (
-        <div className={cn('max-w-[36ch] text-pretty text-muted', compact ? 'mt-0.5 text-[13px]' : large ? 'mt-1.5 text-[15px]' : 'mt-1 text-[13px] leading-relaxed')}>{children ?? errorMessage(error, dil)}</div>
+        <div className={cn('max-w-[36ch] text-pretty text-muted', compact ? 'mt-0.5 text-[13px]' : large ? 'mt-1.5 text-[15px]' : 'mt-1 text-[13px] leading-relaxed')}>{children ?? hata?.metin}</div>
       )}
       {(onRetry || action) && (
         <div className={cn('flex flex-wrap items-center justify-center gap-2', compact ? 'mt-3' : 'mt-4')}>
@@ -298,6 +312,7 @@ export function ErrorState({
           {action}
         </div>
       )}
+      {uyari && <KodSatiri uyari={uyari} ortali className={compact ? 'mt-1.5' : 'mt-2'} />}
     </div>
   );
 }

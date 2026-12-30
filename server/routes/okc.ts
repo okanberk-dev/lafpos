@@ -33,11 +33,25 @@ import {
 import { kabloWanted, rereadSections, runPavoSetup, startTokenKabloSetup, syncTokenKablo } from '../okc/token-kablo-servis';
 import { kablo } from '../okc/token-kablo';
 import { claimStoreCopy, pendingStoreCopies, storeCopyPrinted } from '../okc/store-copy';
+import { paraUyarilari, uyariyiKapat } from '../okc/para-uyarisi';
 import { getOrderDTO } from '../services/orders';
 
 export const okcRoutes = new Hono<AppEnv>();
 
 okcRoutes.get('/status', (c) => c.json(okcStatus(c.get('user'))));
+
+/**
+ * Kapatılmamış para uyarıları (K-301, K-302): bütün ekranlar gösterir (src/components/ParaUyarisi.tsx). Sorguyla
+ * yoklanmaz: ekran açılınca, yazarkasa olayı gelince ve canlı bağlantı yeniden kurulunca okunur
+ */
+okcRoutes.get('/para-uyarilari', (c) => c.json(paraUyarilari()));
+
+okcRoutes.post('/para-uyarilari/:id/onay', async (c) => {
+  const gorulen = z.object({ tutar: z.number().int().nullable(), islenecek: z.number().int().nullable(), kapali: z.boolean() });
+  const input = await body(c, z.object({ approverPin: z.string().nullish(), gorulen: gorulen.nullish(), geri: z.boolean().nullish() }));
+  uyariyiKapat(actorFrom(c, input.approverPin), c.req.param('id'), input);
+  return c.json(paraUyarilari());
+});
 
 okcRoutes.put('/settings', async (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
@@ -250,10 +264,12 @@ okcRoutes.post('/orders/:id/send', async (c) => {
       odeme: z.enum(['nakit', 'kart', 'yemek']).optional(),
       /** Seçilen ödeme türü (yemek kartında hangi kart: Token operatörü, Pavo ödeme aracı ondan) */
       methodId: z.string().max(64).optional(),
+      /** Gönderimin kimliği: yanıtı kaybolan istek aynı kimlikle yinelenir, ikinci sepet yazılmaz (eski ekran göndermez) */
+      requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish(),
     }),
   );
   const actor = actorFrom(c);
-  const receipt = await sendOrderToDevice(actor, c.req.param('id'), input.items?.length ? input.items : null, { storeCopy: input.storeCopy, odeme: input.odeme, methodId: input.methodId });
+  const receipt = await sendOrderToDevice(actor, c.req.param('id'), input.items?.length ? input.items : null, { storeCopy: input.storeCopy, odeme: input.odeme, methodId: input.methodId, requestId: input.requestId ?? undefined });
   return c.json({ receipt, order: blindOrder(c.get('user'), getOrderDTO(db, c.req.param('id'))) });
 });
 

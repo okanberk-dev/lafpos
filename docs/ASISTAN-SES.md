@@ -293,6 +293,10 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
   kasiyerin listesine girmez. O görüşmeden sırada bekleyen
   araç (ör. tükendi sitenin yanıtını beklerken istenen satış) hiç çalışmaz: görüşme bittikten sonra satış ya da ödeme
   kendiliğinden, kartsız yapılmaz.
+- **Yanıtı gelmeyen ödeme "alınmadı" sayılmaz** (K-303, K-306): kart "ödemenin sonucu belli değil" yazar, ajan yeniden
+  denemez. İstek kimliğiyle ödeme penceresinin deposunda kalır (`src/lib/cihaz-gonderimi.ts`); o adisyonda asistan hangi tür
+  söylenirse söylensin ödeme almaz, onay sormaz. Kişi ödeme penceresinde "Yeniden dene" ile aynı kimlikle sonucu öğrenir:
+  ikinci sepet ya da ikinci ödeme yazılmaz (`tests/uyari-cihaz-tekrar.test.ts`).
 - Ödeme ödeme penceresinin yolundan geçer: yazarkasa otomatik gönderimdeyse ödeme cihaza gider ve müşteri cihazda ödeyince
   kapanır. Yazarkasada bu adisyonun bekleyen sepeti varsa (ör. ödeme ekranından kalem seçilerek gönderilmiş) asistan,
   ödeme penceresi gibi, buna onaydan önce bakar: onay sormaz, ödeme almaz, cihaza bir şey göndermez ve "gönderildi"

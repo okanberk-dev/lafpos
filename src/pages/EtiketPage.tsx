@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, ErrorState, Notice, PageHeader, PageLoading } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
+import { yazmaHatasi } from '@/lib/ekran-hatasi';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import {
@@ -155,6 +156,7 @@ export default function EtiketPage() {
     if (sonuc !== 'listeDolu') setAranan({ id, eklendi: true });
     if (sonuc === 'eklendi') return;
     uyar();
+    // uyari-kodsuz: form
     toast.warn(sonuc === 'urunDolu' ? t('etiket.liste.enCok', { n: KOPYA_EN_COK }) : t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
   };
   // Okutulan ya da dokunulan satır ve önizlemesi görünür yere gelir: uzun listede ekranın dışında kalırdı. Yeni ürünün
@@ -346,7 +348,7 @@ export default function EtiketPage() {
     } catch (e) {
       if (gitti && e instanceof ApiError && e.status >= 400 && e.status < 500) etiketIstegiBirak();
       if (e instanceof ApiError && ['fiyat_degisti', 'rulo_degisti', 'etiket_sayilmali'].includes(e.code ?? '')) toast.warn(errorMessage(e));
-      else toast.err(`${t('etiket.basilamadi')}. ${errorMessage(e)}`);
+      else toast.err(yazmaHatasi(e, t('etiket.basilamadi'), t('etiket.basilamadi.belirsiz')));
       void qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });
       await qc.invalidateQueries({ queryKey: ['etiket', 'liste'] });
     } finally {

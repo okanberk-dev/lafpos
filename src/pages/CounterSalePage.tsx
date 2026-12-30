@@ -7,6 +7,7 @@ import { useBoot } from '@/lib/boot';
 import { openCounterSale, surenSatis } from '@/lib/counter';
 import { useT } from '@/lib/dil';
 import { useEk } from '@/lib/profilKapisi';
+import { KullaniciHatasi } from '@/lib/uyari-sinifi';
 
 /**
  * Yeni satış (self ve yarı self servisin açılış ekranı, menüde "Satış"): bu cihazın boş tezgâh adisyonunu açar
@@ -30,7 +31,7 @@ export default function CounterSalePage() {
     const gunId = boot.day.id;
     (magaza ? surenSatis(gunId).then((o) => o ?? openCounterSale()) : openCounterSale())
       .then((o) => navigate(`/adisyon/${o.id}`, { replace: true }))
-      .catch((e: unknown) => setError(e ?? new Error(t('yeniSatis.acilamadi'))));
+      .catch((e: unknown) => setError(e ?? new KullaniciHatasi(t('yeniSatis.acilamadi'))));
   }, [boot.day, attempt, magaza, navigate]);
 
   if (!boot.day) {
