@@ -27,6 +27,8 @@ Son güncelleme: 30 Aralık 2026 (0.143.0'a kadar her şey ana dalda).
   yaz, fişi cihazda iptal et: adisyonda ödeme geri alınır, adisyon yeniden açılır. Kabul edilmiş açık: iptal edilmiş sepetin geç
   ödemesi yalnız bellekteyken kasa yeniden başlarsa ödeme, ancak Token yeniden gönderirse görülür (Token'a sorulacak). Kodsuz kalan
   bildirimler `tests/uyari-kalan.ts`'te, liste yalnız kısalır.
+- **SIRADAKİ İLK İŞ, 1 Ocak 2027'de belge adları değişiyor (kod yazılmadı; ayrıntı ve hazır sorular §3 "Bilgi fişi kalkıyor").** Satış ve
+  para yolu etkilenmiyor görünüyor; Pavo'nun yeni belge adını kasa bugün tanımaz ve fişe, adisyona "e-Arşiv" yazar.
 - **Pavo %10 KDV'yi reddetti, sonra yeniden geçti (Marina, 29 Aralık 2026):** %10'luk satış aynı gün saat 13.44'te, kasa
   0.136.0'dayken yeniden geçti; neyin değiştiği bilinmiyor. Öncesinde eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor,
   AsilPOS'tan gelen %10 kod 224 ile dönüyordu; yeniden eşleştirmek çözmedi. Kasanın isteği 0.80.0'dan beri aynı. Yinelerse: reddedilen
@@ -622,6 +624,40 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 ## 3. Dış bilgi gelince yapılacaklar
 
+- **Bilgi fişi kalkıyor (30 Aralık 2026'da yazıldı).** VUK 598 (Resmî Gazete 24 Kasım 2026, 33440), 1 Ocak 2027'de yürürlükte: VUK 509'daki
+  "bilgi fişi" tanımı kalkar. Token'ın Beko duyurusu (sahipten; açık kaynakta bulunamadı): e-belge başka sistemden kesilip ödeme
+  cihazdan alınınca çıkan bilgi fişinin yerine **Tahsilat Belgesi** gelir; X30TR, 300TR ve 220TR kendiliğinden güncellenir; fişle
+  belgelenen satış, kart ve nakit tahsilat değişmez; X30TR ve 300TR'ye sonra cihazdan e-Fatura/e-Arşiv gelecek (220TR yok).
+  - **Yemek kartı:** duyuru söz etmiyor, ama GİB'in "YN ÖKC'lerden Düzenlenecek Fiş, e-Belge ve Diğer Belgeler" kılavuzunun **taslağı** (16
+    Aralık 2025, ynokc.gib.gov.tr, §4.1) yemek kartıyla ödemede ayrı bir belge ister: **"Yemek Kartı Ödeme Belgesi"**. Karma ödemede yalnız
+    yemek kartı payı için bu belge, kalanı için fiş ya da e-belge (AsilPOS'un bugünkü bölmesiyle aynı). Taslağın §7'si bilgi fişi kılavuzunu
+    yürürlükten kaldırır. Taslakta yürürlük 1 Temmuz 2026 yazıyor; kesinleşmiş kılavuz 1 Ocak 2027 diye duyuruldu, metni okunamadı.
+    Yani yemek kartında da belge adı büyük olasılıkla değişiyor; cihazların API'sinde ne döneceği belirsiz.
+  - **Kodda bakılan (30 Aralık 2026):** satış sepeti `documentType: 0`, `createInvoice: false` ile gider (`server/okc/basket.ts`; kabloda da 0):
+    mali fiş, etkilenmiyor görünüyor. Belge türü (`docKind`) yalnız yazı seçer (nüsha, adisyon ekranı, denetim kaydı); paraya, KDV'ye ve
+    ödeme türüne girmez. Pavo'da türü `docKindOf` (`server/okc/providers/pavo.ts`) belgenin adından çıkarır: "Tahsilat Belgesi" de "Yemek
+    Kartı Ödeme Belgesi" de tanınmaz, sessizce `e_arsiv` olur. Token'da ad gelmez: yemek kartı kalemi (type 7) varsa kasa kendisi
+    `bilgi_fisi` yazar (`server/okc/providers/tokenx.ts`), yani yalnız ad eskir.
+  - **İlk iş (Cuma, 1 Ocak 2027; yanıt beklenmez):** `docKindOf` iki adı da tanısın (önce düşen test), `DocKind`'a tahsilat belgesi ve yemek kartı ödeme
+    belgesi eklensin, iki dilde etiketleri yazılsın (`fis.belge.*`, `yazarkasa.belge.*`, `DOC_LABEL`'lar), tanınmayan ad e-Arşiv sayılmasın.
+    Cihaza giden istek değişmez (docs/04-YAZARKASA.md §8.7).
+  - **Yanıt gelince:** "bilgi fişi" yazan öbür ekran metinleri (`odemeTurleri.yol.bilgiFisi`, `yazarkasa.yemek.*`, `yazarkasa.bilgiFisi`,
+    `odeme.onay.fisCihazda`) ve docs/04-YAZARKASA.md yanıta göre değişir. İsteği değiştiren bir şey çıkarsa ayrı iş olur.
+  - **Kafede denenecek:** cihaz güncellendikten sonra ilk nakit, ilk kart ve ilk yemek kartı satışı: ödeme ekranında "Ödeme alındı" yazmalı, adisyon
+    kapanmalı, tutar ve ödeme türü doğru, cihazın kâğıdındaki belge adı not edilmeli.
+  - **Cihazdan e-Arşiv/e-Fatura:** Token entegrasyon belgesini paylaşınca ayrı iş.
+  - **Token'a sorulacak (hazır metin):** "VUK 598 ile 1 Ocak 2027'de bilgi fişi kalkıyor. Kasa yazılımımız TokenX Connect (Cloud ve Wire) ile
+    X30TR ve 300TR'ye sepet gönderiyor (documentType 0, createInvoice false). 1) Yemek kartı ödemesinde (paymentItems type 7, operatorId ile;
+    cihaz dışında alınan yemek kartı dahil) cihaz güncellemeden sonra hangi belgeyi basacak: Yemek Kartı Ödeme Belgesi mi, Tahsilat Belgesi mi?
+    2) Sepet isteğinde değişen alan ya da documentType değeri var mı, bugünkü istek aynen çalışacak mı? 3) Satış sonucunda (webhook, sepet
+    detayı, kablolu yanıt) status, zNo, receiptNo, paymentItems ya da başka alan değişiyor mu, belge türü sonuçta dönecek mi? 4) Güncelleme
+    hangi sürümle, hangi tarihte gelecek; güncellenmemiş cihazda yemek kartı satışı 1 Ocak'tan sonra çalışır mı? 5) Cihazdan e-Fatura/e-Arşiv
+    entegrasyon belgesi ne zaman paylaşılacak?"
+  - **Pavo'ya sorulacak (hazır metin):** "VUK 598 ile 1 Ocak 2027'de bilgi fişi kalkıyor. Kasa yazılımımız yerel ağdan CompleteSale ile satış
+    gönderiyor. 1) Yemek kartı aracıyla (PaymentInformations Mediator) alınan ödemede cihaz hangi belgeyi basacak? 2) Yanıttaki
+    FinancialDocuments[].Type alanının yeni Id ve Name değerleri neler; Tahsilat Belgesi ve Yemek Kartı Ödeme Belgesi için tam liste paylaşır
+    mısınız? 3) İstekte değişen ya da zorunlu olan alan var mı, bugünkü istek aynen çalışacak mı? 4) Güncelleme hangi sürümle, hangi tarihte
+    gelecek?"
 - **Pavo bulut kanalı (UniCloud) ve masada ödeme listesi:** Pavo App Token ve belgeleri gelmeden tahmin yürütülmez
   (`docs/04-YAZARKASA.md` §8.4).
 - **Token webhook'u yeniden gönderiyor mu (0.137.0):** kayıt dosyasına yazılamazken AsilPOS'ta iptal edilmiş sepetin geç
