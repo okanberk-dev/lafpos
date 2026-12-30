@@ -24,6 +24,9 @@
 # (app\). Yalniz ASCII (Windows PowerShell 5.1 BOM'suz dosyayi ANSI okur).
 param([Parameter(Mandatory = $true)][string]$Liste, [string]$EskiMenu = '', [string]$YeniMenu = '', [string]$Kurulum = '', [string]$Kayit = '', [string]$Kaldirici = '', [switch]$Kur, [string]$Gruplar = '', [string]$Surum = '')
 $ErrorActionPreference = 'Stop'
+# Iletiler UTF-8 yazilir (kurulum-yenile.mjs oyle okur): konsolun kod sayfasinda (Turkce Windows'ta 857) Turkce harfler ve
+# kisayol adlari gunlukte bozuluyordu. Betik kendi gizli konsolunda calisir, cagiranin konsolu degismez
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 $hata = 0
 $secili = @($Gruplar.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
