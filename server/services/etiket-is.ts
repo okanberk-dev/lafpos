@@ -461,7 +461,7 @@ function gonderildi(t: Tx, is: IsKaydi, i: Ilerleme, adet: number): void {
   const s = is.satirlar[i.satir]!;
   i.kopya += adet;
   i.gonderilen += adet;
-  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, bitti: i.kopya >= s.kopya, userId: is.userId, ...stoktanEki(s) });
+  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, kalan: Math.max(0, s.kopya - i.kopya), is: is.id, userId: is.userId, ...stoktanEki(s) });
   const neden = degisti(s, urunOku(s));
   if (neden) atla(is, i, neden);
   else if (i.kopya >= s.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });

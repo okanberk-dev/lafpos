@@ -428,6 +428,88 @@ describe('mağaza', () => {
       ]);
     });
 
+    describe('yarıda durdurulan işin yenilemediği etiketler rafta', () => {
+      /** İşin ilk `obek` öbeği gider (öbekte en çok 5 etiket), sonra yazıcı çıkarılır ve iş durdurulur */
+      const yarida = async (obek: number, ...istek: Parameters<typeof basla>) => {
+        const yaz = sanal!.yaz.bind(sanal);
+        let giden = 0;
+        sanal!.yaz = (yol, veri, bekliyor) => (giden++ < obek ? yaz(yol, veri, bekliyor) : Promise.reject(new kopru.EtiketKopruError('yazilamadi', 'çıkarıldı', false)));
+        const { id } = await basla(...istek);
+        await olsun({ asama: 'yarida', gonderilen: obek * 5 });
+        await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+        await olsun({ asama: 'iptal' });
+        sanal!.yaz = yaz;
+      };
+      const degisen = async () => (await liste('degisen')).map((s) => [s.productId, s.raftaki.fiyat, s.fiyat, s.kopya]);
+
+      it('fiyatı değişen ürün kalan sayısıyla listede durur; kalanı basılınca düşer, sayı ikisinin toplamıdır', async () => {
+        degistir('a', { price: 90_000 });
+        await bas(['a', 12]);
+        degistir('a', { price: 80_000 });
+        await yarida(1, ['a', 12]);
+        expect(await degisen()).toEqual([['a', 90_000, 80_000, 7]]);
+        expect(await sayilar()).toMatchObject({ degisen: 1 });
+        // Kalanı da yarıda kalırsa
+        await yarida(1, ['a', 7]);
+        expect(await degisen()).toEqual([['a', 90_000, 80_000, 2]]);
+        await bas(['a', 2]);
+        expect(await degisen()).toEqual([]);
+        expect(kayit('a')).toMatchObject({ fiyat: 80_000, kopya: 12 });
+      });
+
+      it('fiyat yeniden değişirse yeni ve eski etiketler birlikte sayılır; eskisine dönerse yalnız yeni basılanlar yanlıştır', async () => {
+        degistir('a', { price: 80_000 });
+        await yarida(1, ['a', 12]);
+        degistir('a', { price: 70_000 });
+        expect(await degisen()).toEqual([['a', 80_000, 70_000, 12]]);
+        degistir('a', { price: 100_000 });
+        expect(await degisen()).toEqual([['a', 80_000, 100_000, 5]]);
+        await yarida(0, ['a', 5]);
+        expect(await degisen()).toEqual([['a', 80_000, 100_000, 5]]);
+        await bas(['a', 5]);
+        expect(await degisen()).toEqual([]);
+      });
+
+      it('indirim etiketi yarıda kaldı: altında yalnız eski ürün etiketi olanlar listede, indirim etiketi rafta; ikisi de kapanır', async () => {
+        degistir('a', { price: 80_000, listPrice: 100_000 });
+        await yarida(1, ['a', 12, 'indirim']);
+        expect(await degisen()).toEqual([['a', 100_000, 80_000, 7]]);
+        expect(await liste('rafta')).toMatchObject([{ productId: 'a', raftaki: { fiyat: 80_000, eski: 100_000 }, kopya: 5 }]);
+        // İndirim bitti: 7 yerde ürün etiketi zaten doğru, yalnız 5 indirim etiketi kalkacak
+        degistir('a', { price: 100_000, listPrice: null });
+        expect(await sayilar()).toEqual({ degisen: 0, rafta: 1, biten: 1 });
+        expect(await liste('biten')).toMatchObject([{ productId: 'a', kopya: 5 }]);
+        await bas(['a', 5]);
+        degistir('a', { price: 110_000 });
+        expect(await degisen()).toMatchObject([['a', 100_000, 110_000, 5]]);
+      });
+
+      it('"Alttaki etiket duruyor" kalanı da kapatır; etiketi doğru olan ürünün yeniden basımı yarıda kalınca listeye girmez', async () => {
+        await bas(['a', 1]);
+        degistir('a', { price: 80_000, listPrice: 100_000 });
+        await yarida(1, ['a', 12, 'indirim']);
+        degistir('a', { price: 100_000, listPrice: null });
+        expect(await kapat('a')).toMatchObject({ status: 200 });
+        expect(vt.db.select().from(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.raf.kalan')).get()?.value ?? {}).toEqual({});
+        await yarida(1, ['b', 12]);
+        expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
+      });
+
+      it('"çıkmadı" denen etiket kalana geri eklenir', async () => {
+        degistir('a', { price: 90_000 });
+        const yaz = sanal!.yaz.bind(sanal);
+        let giden = 0;
+        sanal!.yaz = (yol, veri, bekliyor) => (giden++ < 2 ? yaz(yol, veri, bekliyor) : Promise.reject(new kopru.EtiketKopruError('yazilamadi', 'çıkarıldı', false)));
+        const { id } = await basla(['a', 12]);
+        await olsun({ asama: 'yarida', gonderilen: 10 });
+        expect(await degisen()).toEqual([['a', 100_000, 90_000, 2]]);
+        await h.call('kasa', 'POST', `/etiket/is/${id}/devam`, { sonEtiketCikti: false });
+        await olsun({ asama: 'yarida', gonderilen: 5 });
+        expect(await degisen()).toEqual([['a', 100_000, 90_000, 7]]);
+        await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+      });
+    });
+
     it('indirimi biten ürünün etiketleri yarıda kaldıysa ürün listede kalır', async () => {
       degistir('a', { price: 80_000, listPrice: 100_000 });
       await bas(['a', 12, 'indirim']);

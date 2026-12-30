@@ -421,7 +421,7 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
   it('çıkmayan etiketin kaydı önceki haline dönünce gizliliği de döner', async () => {
     const m = await import('../server/services/etiket-raf');
     urun('donen');
-    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, bitti: true, userId: 'x', stoktan }));
+    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, kalan: 0, is: 'x', userId: 'x', stoktan }));
     yaz(SAYI, 100_000, true);
     const an = m.rafAni('donen');
     degistir('donen', { price: 80_000 });

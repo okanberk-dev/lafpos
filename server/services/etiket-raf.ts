@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { EtiketTuru } from '@shared/etiket';
-import { alttakiDuruyor, indirimiKapatir, type RafKaydi, type RafUrunu } from '@shared/etiket-raf';
+import { alttakiDuruyor, indirimiKapatir, kalaniEskidi, type RafKalani, type RafKaydi, type RafUrunu, sonEtiketinListesi } from '@shared/etiket-raf';
 import { db, schema, tx, type Tx } from '../db/client';
 import { TOHUM_KEY, type TohumKaydi } from '../db/seed';
 import type { AuthUser } from '../lib/auth';
@@ -44,6 +44,25 @@ function stoktanYaz(productId: string, turler: Partial<Record<EtiketTuru, boolea
     else s.delete(k);
   }
   if (degisti) setSyncState(RAF_STOKTAN_KEY, [...s]);
+}
+
+/**
+ * Yarıda kalan işin yenilemediği etiketler, ürün başına bir kayıt: ürünün satırı yeni etikettir, bunlar eski tutarlarıyla rafta
+ * durur ve ürün listede kalır. Satırla aynı işlemde yazılır; önceki sürüm bu kaydı okumaz
+ */
+export const RAF_KALAN_KEY = 'etiket.raf.kalan';
+export interface KalanKaydi extends RafKalani {
+  /** Yarıda kalan iş */
+  is: string;
+  /** Yeni etiketten daha önceki işlerde gidenler */
+  giden: number;
+  /** `kopya` stoktan geldi */
+  stoktan?: true;
+}
+export const kalanlar = () => getSyncState<Record<string, KalanKaydi>>(RAF_KALAN_KEY) ?? {};
+function kalanYaz(productId: string, k: KalanKaydi | null): void {
+  const { [productId]: onceki, ...oburleri } = kalanlar();
+  if (k || onceki) setSyncState(RAF_KALAN_KEY, k ? { ...oburleri, [productId]: k } : oburleri);
 }
 
 /** Temelin yazıldığı an ve satır sayısı; varsa bir daha yazılmaz */
@@ -90,23 +109,26 @@ bus.on('event', (e: { topic: string }) => {
 });
 
 type Satir = typeof L.$inferSelect;
-export type RafKayitlari = Pick<RafUrunu, EtiketTuru>;
+export type RafKayitlari = Pick<RafUrunu, EtiketTuru> & { kalan?: KalanKaydi | null };
 export const rafKaydi = (s: Satir | null | undefined): RafKaydi | null => (s ? { fiyat: s.price, eski: s.oldPrice, kaynak: s.oldSource, kopya: s.copies, at: s.at } : null);
-export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined, simdi = Date.now()): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null, simdi });
+export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined, simdi = Date.now()): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null, kalan: k?.kalan ?? null, simdi });
 
 /** Ürünlerin satırları; hiç satırı olmayan ürün yok */
 export function rafKayitlari(ids: readonly string[]): Map<string, RafKayitlari> {
   const out = new Map<string, RafKayitlari>();
+  const kalan = kalanlar();
   // SQLite'ın değişken sınırı
   for (let i = 0; i < ids.length; i += 500)
-    for (const s of db.select().from(L).where(inArray(L.productId, ids.slice(i, i + 500))).all()) out.set(s.productId, { urun: null, indirim: null, ...out.get(s.productId), [s.tur]: rafKaydi(s) });
+    for (const s of db.select().from(L).where(inArray(L.productId, ids.slice(i, i + 500))).all()) out.set(s.productId, { urun: null, indirim: null, kalan: kalan[s.productId] ?? null, ...out.get(s.productId), [s.tur]: rafKaydi(s) });
   return out;
 }
 
 /** Ürünün satırlarının bir andaki hali: yazıcıdan çıkmadığı anlaşılan etiketin satırı buna döner (`rafaDondur`) */
-export type RafAni = (Omit<Satir, 'productId'> & { stoktan?: true })[];
-export const rafAni = (productId: string): RafAni =>
-  db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => ({ ...s, ...(sayisiStoktan(productId, s.tur) ? { stoktan: true as const } : {}) }));
+export type RafAni = (Omit<Satir, 'productId'> & { stoktan?: true; kalan?: KalanKaydi })[];
+export function rafAni(productId: string): RafAni {
+  const kalan = kalanlar()[productId];
+  return db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => ({ ...s, ...(sayisiStoktan(productId, s.tur) ? { stoktan: true as const } : {}), ...(kalan ? { kalan } : {}) }));
+}
 
 export interface GidenEtiket {
   productId: string;
@@ -115,8 +137,9 @@ export interface GidenEtiket {
   kaynak: RafKaydi['kaynak'];
   /** Bu işte üründen giden sayı */
   kopya: number;
-  /** Satırın bütün etiketleri gitti */
-  bitti: boolean;
+  /** İşin satırından daha gitmeyen sayı; 0: satırın bütün etiketleri gitti */
+  kalan: number;
+  is: string;
   userId: string;
   /** Sayı stoktan geldi */
   stoktan?: true;
@@ -125,7 +148,8 @@ export interface GidenEtiket {
 /**
  * Etiket yazıcıya gitti: ürünün o türden satırı artık odur. Aynı etiket yeniden basıldıysa sayı azalmaz (yırtılanın yerine
  * basılan bir etiket, raftaki öbürlerini unutturmaz) ve ilk basıldığı an değişmez. İndirimi panelde sürmeyen ürünün ürün
- * etiketleri bütünüyle gidince indirim etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur
+ * etiketleri bütünüyle gidince indirim etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur. Eskiyen
+ * etiketlerin yenisi yarıda kaldıysa kalanı ayrıca saklanır (`KalanKaydi`): bütün etiketler gidince silinir
  */
 export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const tur: EtiketTuru = g.eski === null ? 'urun' : 'indirim';
@@ -133,17 +157,33 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   // Etiket yazıcıya giderken ürün silindi
   if (!p) return;
   const satirlar = t.select().from(L).where(eq(L.productId, g.productId)).all();
-  const onceki = satirlar.find((s) => s.tur === tur);
+  const satir = (x: EtiketTuru) => satirlar.find((s) => s.tur === x);
+  const onceki = satir(tur);
   const ayni = onceki?.price === g.fiyat && onceki.oldPrice === g.eski;
   // Temel satırının anı sayılmaz: etiket rafa şimdi asılıyor
   const at = ayni && onceki.copies > 0 ? onceki.at : now;
-  const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: ayni ? Math.max(onceki.copies, g.kopya) : g.kopya, userId: g.userId, at };
+  const kalan = kalanlar()[g.productId] ?? null;
+  const surer = kalan?.is === g.is;
+  // Önceki işin yarıda bıraktığını tamamlayan etiketler onun gidenlerine eklenir
+  const giden = !kalan || !ayni ? 0 : surer ? kalan.giden : onceki.copies;
+  const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: !ayni ? g.kopya : kalan ? giden + g.kopya : Math.max(onceki.copies, g.kopya), userId: g.userId, at };
   t.insert(L).values({ productId: g.productId, tur, ...yeni }).onConflictDoUpdate({ target: [L.productId, L.tur], set: yeni }).run();
   // Aynı etiketten elle basılan birkaçı büyük olan sayıyı bırakır: o sayı yine stoktan gelmedir
   stoktanYaz(g.productId, { [tur]: !!g.stoktan || (ayni && sayisiStoktan(g.productId, tur)) });
+  if (!g.kalan) kalanYaz(g.productId, null);
+  else {
+    const u = rafUrunu(p, { urun: rafKaydi(satir('urun')), indirim: rafKaydi(satir('indirim')), kalan }, now);
+    const taban = surer ? null : sonEtiketinListesi(u);
+    const eskiyen = satir('indirim') ?? satir('urun');
+    if (surer || (!taban && kalan && kalaniEskidi(u))) kalanYaz(g.productId, { ...kalan!, kopya: g.kalan, is: g.is, giden });
+    else if (taban === 'degisen') {
+      const stoktan = g.stoktan || sayisiStoktan(g.productId, eskiyen!.tur);
+      kalanYaz(g.productId, { tur: eskiyen!.tur, fiyat: eskiyen!.price, eski: eskiyen!.oldPrice, kaynak: eskiyen!.oldSource, kopya: g.kalan, is: g.is, giden, ...(stoktan ? { stoktan: true as const } : {}) });
+    }
+  }
   // Fiyatı etiket giderken değiştiyse etiket geçersizdir: indirim etiketi yerinde sayılır
-  if (tur !== 'urun' || !g.bitti || p.price !== g.fiyat) return;
-  if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satirlar.find((s) => s.tur === 'indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
+  if (tur !== 'urun' || g.kalan || p.price !== g.fiyat) return;
+  if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satir('indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
 }
 
 /**
@@ -156,8 +196,9 @@ export function rafaDondur(t: Tx, anlar: readonly { productId: string; raf?: Raf
   for (const [productId, raf] of ilk) {
     if (!t.select({ id: P.id }).from(P).where(eq(P.id, productId)).get()) continue;
     t.delete(L).where(eq(L.productId, productId)).run();
-    if (raf.length) t.insert(L).values(raf.map(({ stoktan: _stoktan, ...s }) => ({ ...s, productId }))).run();
+    if (raf.length) t.insert(L).values(raf.map(({ stoktan: _stoktan, kalan: _kalan, ...s }) => ({ ...s, productId }))).run();
     stoktanYaz(productId, { urun: raf.some((s) => s.tur === 'urun' && s.stoktan), indirim: raf.some((s) => s.tur === 'indirim' && s.stoktan) });
+    kalanYaz(productId, raf[0]?.kalan ?? null);
   }
 }
 
@@ -181,6 +222,7 @@ export function rafKapat(user: AuthUser, ids: readonly string[]): { kapanan: str
     if (!biten.length) throw conflict(ileti('hata.raf_kapanmaz'), 'raf_kapanmaz');
     const kimlikler = biten.map((p) => p.id);
     t.delete(L).where(and(inArray(L.productId, kimlikler), eq(L.tur, 'indirim'))).run();
+    for (const id of kimlikler) kalanYaz(id, null);
     fx.audit(t, {
       userId: user.id,
       action: 'etiket.raf',
