@@ -12,7 +12,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Kasa bilgisayarının ağ adresi değişince çıkan sarı satırın da kısa kodu var (K-206); Yardım'da kodu yazınca ne yapılacağı
   çıkar.
 
-## 0.142.0 (29 Aralık 2026)
+## 0.142.0 (30 Aralık 2026)
 
 - Uyarılar artık ne olduğunu, neyin güvende olduğunu ve ne yapmanız gerektiğini söyler; sonunda kısa bir kod yazar (ör.
   K-301). "Kopyala" ile geliştiriciye gönderebilirsiniz; kopyalanan metinde isim, tutar ve adres yoktur.
@@ -31,6 +31,16 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Yardım sayfasında o cihazın son uyarıları durur. Uyarının kodunu, yalnız rakamını ya da kopyaladığınız metni yazınca
   anlamı ve yapılacak iş çıkar.
 - Bir ekran bozulursa sayfa boş kalmaz, menü çalışmaya devam eder. Kasa kısa süre yanıt vermezse oturumunuz kapanmaz.
+
+## 0.141.2 (30 Aralık 2026)
+
+- Mağaza: kasadaki tek ürün, Asil yönetim panelindeki iki ürünün kodunu taşıyorsa ve sayımın o satırları bu yüzden
+  yazılamadıysa panel artık gerçek nedeni gösterir: "kasada başka bir ürünle aynı". Eskiden "kasada karşılığı yok" yazıyordu.
+
+## 0.141.1 (29 Aralık 2026)
+
+- Bilgisayara kısayol yazılamazsa kasanın günlüğünde kısayolun adı ve nedeni artık Türkçe harfleriyle okunur; harfler bozuk
+  çıkıyordu.
 
 ## 0.141.0 (29 Aralık 2026)
 

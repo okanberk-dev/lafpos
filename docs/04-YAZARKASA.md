@@ -319,9 +319,11 @@ Elle işlenecek tutar fişin adisyonda hâlâ ödenmemiş kalemlerinin bugünkü
 kapanmış adisyondaki gibi "müşteri iki kez ödemiş olabilir, fişi iptal edin ya da parayı geri verin" der (`islenecek` 0).
 "Anladım"dan sonra da para kaybolmaz (`uyarilariTazele`): o para işlenmeden adisyon kapanır, iptal edilir ya da kalemleri
 başka yoldan ödenirse uyarı "geri verin" diye döner. "Geri verdim" denen tutar not edilir (`uyariElle`'de `soz`), bir daha
-istenmez. Yalnız adisyonun ödemesi (ya da öbür fiş cihazda) iptal edilip o tutarın yeri açılırsa kutu bir kez sorar (`geri`):
+istenmez. Yalnız adisyonun ödemesi (ya da öbür fiş cihazda) iptal edilip ya da ikram geri alınıp o tutarın yeri açılırsa kutu bir kez sorar (`geri`):
 "Geri verildi" sözü kesinleştirir, adisyon olağan ödenir; "Para bizde" tutarı elle işlemeye bırakır. O fişin işlenecek başka
-parası da varsa uyarı onun için açık kalır. Soru dururken adisyon başka parayla kapanırsa kutu "geri verin" der. Yalnız bir kısmı sığıyorsa kutu iki tutarı da yazar. Uyarı açıkken adisyonun ödemesi iptal edilir ya da
+parası da varsa uyarı onun için açık kalır. Soru dururken adisyon başka parayla kapanırsa kutu "geri verin" der.
+Bilinen küçük kusur, güvenli yönde: aynı ürünler için birden çok fiş gittiyse ve biri kalem seçilmeden işlendiyse öbüründe gerekenden
+fazlası için "geri verin" denebilir; o tutar kasada yeniden alınır, para kaybolmaz. Yalnız bir kısmı sığıyorsa kutu iki tutarı da yazar. Uyarı açıkken adisyonun ödemesi iptal edilir ya da
 adisyon yeniden açılırsa ekranlar kutuyu yeniden okur (`okc.uyari_degisti`); "Anladım" ekranda yazan durumla gider
 (`gorulen`), adisyon o arada değiştiyse 409 `okc_uyari_degisti`. Cihazın "ödendi"si yazılmadan önce fişin kalemlerine bakılır:
 biri başka yoldan ödenmiş, taşınmış, iptal ya da ikram edilmişse (gönderimi hata görünen sepet adisyonu kilitlemez) o da K-301

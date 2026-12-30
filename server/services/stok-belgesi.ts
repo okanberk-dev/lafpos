@@ -5,6 +5,7 @@ import {
   STOK_BELGE_TURLERI,
   STOK_CIKIS_NEDENLERI,
   STOK_DEPO_SEVIYESI,
+  STOK_ORTAK_KOD_SEVIYESI,
   type StokBeklemeNedeni,
   type StokBelgeOkutmalariDTO,
   type StokBelgeTuru,
@@ -494,12 +495,12 @@ function grupYazilir(b: { kapsam: 'tam' | 'bolum'; kapsamUrunler: readonly numbe
  * hareketleriyle hesaplanır ve hareketleri o yere yazılır. Defter sonuçtakiyle tutuyor ama grubun farkı yazılamıyorsa
  * (`grupYazilir`: panel satırın rakamını değiştirdi) yalnız o ürünün satırları uygulanmaz. "Sıfırla" kararı, sonuçtan sonra
  * geri getirilen malı bilmez: öyle bir ürün varsa sayım yine yeniden hesaplanır (`karardanSonraGelenler`). `fark`: panel ile
- * kasanın saat farkı; `saat`: hareketlerin anını kasanın bugünkü saatine çevirir (kasanın saati değiştiyse)
+ * kasanın saat farkı; `seviye`: panelle konuşulan sözleşme seviyesi (uygulanmayan satırın nedeni ona göre); `saat`: hareketlerin anını kasanın bugünkü saatine çevirir (kasanın saati değiştiyse)
  */
 export function uygulamaKarari(
   t: Tx,
   b: Exclude<StokBelgesi, { durum: 'kasada' }>,
-  o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi; gruplar?: readonly SayimGrubuKaydi[]; saat?: HareketSaati },
+  o: { fark: number; simdi: number; egitim: boolean; seviye: number; harita?: UrunHaritasi; gruplar?: readonly SayimGrubuKaydi[]; saat?: HareketSaati },
 ): UygulamaKarari {
   const depoYok = bilinmeyenDepolar(t, b);
   if (depoYok) return { tur: 'bekle', neden: 'depo_yok', sayi: depoYok };
@@ -575,7 +576,7 @@ export function uygulamaKarari(
     if (eksik.length || (grup.length > 1 && !grupYazilir(b, hareket.get(uid)!, g))) {
       yazilmayan.add(uid);
       for (const s of grup) {
-        uygulanmayan.push([s.perakendeId, 'urun_yok']);
+        uygulanmayan.push([s.perakendeId, o.seviye >= STOK_ORTAK_KOD_SEVIYESI ? 'ortak_kod' : 'urun_yok']);
         uygulanmayanUrunler.push([s.perakendeId, uid]);
       }
       continue;

@@ -916,6 +916,7 @@ export function compItem(
       message: `${actor.user.name} #${o.no} adisyonda ${it.name} ${what} geri aldı${whose}`,
       data: { kind: was, ...(it.compPersonId ? { person: { kind: it.compPersonKind, id: it.compPersonId, name: it.compPersonName } } : {}) },
     });
+    uyarilariTazele(t, fx, orderId, true);
     orderEvents(fx, updated, actor.user.id, 'item.uncomped');
     return updated;
   }
@@ -1815,7 +1816,7 @@ export function addPayment(
   if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
   if (amount > remaining) throw bad(ileti('hata.overpay', { tutar: tl(remaining) }), 'overpay');
   // Cihazda alınmış parayı (K-301) işleyen kısım; "Başka yoldan aldım" ondan fazlasını yazmaz (409)
-  const cihazParasi = elleDagit(t, orderId, { amount, items: selection }, !!input.elle, (id) => {
+  const cihazParasi = elleDagit(t, orderId, { amount, items: selection }, !!input.elle, method.kind === 'cari', (id) => {
     const it = items.find((i) => i.id === id);
     return it ? it.qty - it.paidQty : 0;
   });

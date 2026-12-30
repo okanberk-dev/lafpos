@@ -180,6 +180,109 @@ describe('Müşteriye geri verilen para ikinci kez sorulmaz', () => {
     }
   });
 
+  it('kalem seçilmeden işlenen tutar da fişin kaleminden düşer: kalanı öbür müşterinin hesabına yazılmaz, geri verilir', async () => {
+    const o = await adisyon(1, 1, 1);
+    const pay = o.total / 3;
+    const f = await gecOdendi(o, [kalemi(o, 0), kalemi(o, 1)]);
+    await ode(o.id, pay, 'nakit', { items: [kalemi(o, 0)] });
+    odendi(f);
+    expect(await uyarisi(f.id)).toMatchObject({ tutar: pay * 2, islenecek: pay });
+    await anladim(f);
+    // Bir kısmı, sonra kalanı: ikisi de kalemsiz
+    expect((await elle(o.id, 3000)).status).toBe(200);
+    expect((await oku(o.id)).elle).toMatchObject({ tutar: pay - 3000 });
+    expect((await elle(o.id, pay - 3000)).status).toBe(200);
+    expect(await uyarisi(f.id)).toMatchObject({ tutar: pay, islenecek: 0 });
+    expect((await elle(o.id, pay)).status).toBe(409);
+    await anladim(f);
+    expect(await oku(o.id)).toMatchObject({ status: 'acik', paid: pay * 2 });
+    expect((await ode(o.id, pay, 'nakit', { items: [kalemi(o, 2)] })).status).toBe(200);
+    expect(await uyarisi(f.id)).toBeUndefined();
+  });
+
+  it('aynı kaleme iki fiş düşerse kalemin değerinden fazlası işlenmez: fazlası öbür müşteriye yazılmaz, sıra önemli değildir', async () => {
+    for (const ilkOnce of [true, false]) {
+      const o = await adisyon(1, 1);
+      const pay = o.total / 2;
+      const [a, b] = [await gecOdendi(o, [kalemi(o, 0)]), await gecOdendi(o, [kalemi(o, 0)])];
+      const [once, sonra] = ilkOnce ? [a, b] : [b, a];
+      odendi(once);
+      await anladim(once);
+      expect((await elle(o.id, pay)).status).toBe(200);
+      odendi(sonra);
+      expect(await uyarisi(sonra.id), String(ilkOnce)).toMatchObject({ tutar: pay, islenecek: 0 });
+      expect((await elle(o.id, pay)).status).toBe(409);
+    }
+    // Aynı satırda iki müşterinin malı: iki fişin de yeri vardır
+    const iki = await adisyon(2);
+    const [x, y] = [await gecOdendi(iki, [kalemi(iki, 0)]), await gecOdendi(iki, [kalemi(iki, 0)])];
+    odendi(y);
+    await anladim(y);
+    expect((await elle(iki.id, iki.total / 2)).status).toBe(200);
+    odendi(x);
+    expect(await uyarisi(x.id)).toMatchObject({ tutar: iki.total / 2, islenecek: iki.total / 2 });
+    await anladim(x);
+    expect((await elle(iki.id, iki.total / 2)).status).toBe(200);
+    expect((await oku(iki.id)).status).toBe('kapali');
+    // İlkinden yalnız bir kısmı işlendiyse öbüründen kalemin kalanı işlenir
+    const o = await adisyon(3, 1);
+    const pay = (o.total / 4) * 3;
+    const [a, b] = [await gecOdendi(o, [kalemi(o, 0, 3)]), await gecOdendi(o, [kalemi(o, 0, 3)])];
+    odendi(b);
+    await anladim(b);
+    expect((await elle(o.id, 5000)).status).toBe(200);
+    odendi(a);
+    expect(await uyarisi(a.id)).toMatchObject({ tutar: pay, islenecek: pay - 5000 });
+    await anladim(a);
+    expect((await oku(o.id)).elle).toMatchObject({ tutar: pay - 5000 });
+    expect((await elle(o.id, pay - 5000)).status).toBe(200);
+    expect(await uyarisi(a.id)).toMatchObject({ tutar: 5000, islenecek: 0 });
+    expect(await uyarisi(b.id)).toMatchObject({ tutar: pay - 5000, islenecek: 0 });
+    await anladim(a);
+    await anladim(b);
+    expect((await ode(o.id, o.total - pay, 'nakit', { items: [kalemi(o, 1)] })).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('iki fişten biri sorulurken öbürünün iptal edilen parası unutulmaz: sırası gelince o da işlenir', async () => {
+    const o = await adisyon(2);
+    const eski = await gecOdendi(o);
+    const yeni = await gecOdendi(o);
+    await ode(o.id, 4000, 'nakit');
+    odendi(yeni);
+    await anladim(yeni);
+    expect((await elle(o.id, o.total - 4000)).status).toBe(200);
+    await anladim(yeni);
+    odendi(eski);
+    await anladim(eski);
+    const cihazin = (await oku(o.id)).payments.find((p) => p.amount === o.total - 4000)!;
+    await odemeIptal(o.id, cihazin.id);
+    for (const f of [eski, yeni]) {
+      const u = await uyarisi(f.id);
+      if (u?.geri) await anladim(f, { geri: true });
+    }
+    expect(await uyarisi(yeni.id)).toMatchObject({ tutar: o.total - 4000, islenecek: o.total - 4000 });
+    expect(await ode(o.id, o.total - 4000, 'nakit')).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
+    await anladim(yeni);
+    expect((await elle(o.id, o.total - 4000)).status).toBe(200);
+    expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('yer ikram geri alınınca açıldıysa da sorulur', async () => {
+    const o = await adisyon(1, 1);
+    const pay = o.total / 2;
+    const f = await gecOdendi(o, [kalemi(o, 0)]);
+    const ikram = (undo: boolean) => h.ok('patron', 'POST', `/orders/${o.id}/items/${o.items[0]!.id}/comp`, { reason: 'Deneme', undo });
+    await ikram(false);
+    odendi(f);
+    await anladim(f);
+    expect(await uyarisi(f.id)).toBeUndefined();
+    await ikram(true);
+    expect(await uyarisi(f.id)).toMatchObject({ geri: true, tutar: pay, islenecek: pay });
+    await anladim(f, { geri: false });
+    expect((await elle(o.id, pay, { items: [kalemi(o, 0)] })).status).toBe(200);
+  });
+
   it('soru açıkken adisyon başka fişle kapanırsa "Para bizde" uyarıyı kapatmaz: para geri verilecektir', async () => {
     const o = await adisyon(2);
     const f = await gecOdendi(o);
@@ -312,6 +415,25 @@ describe('Açık hesabın sınırı', () => {
     expect(await cari(1000)).toMatchObject({ status: 409 });
     expect((await elle(o.id, o.total - 6000)).status).toBe(200);
     expect((await oku(o.id)).status).toBe('kapali');
+  });
+
+  it('biri kart biri açık hesap iki fiş varsa sıra önemli değildir: borç yalnız açık hesap fişine düşer', async () => {
+    const customerId = (await h.ok<{ id: string }>('patron', 'POST', '/customers', { name: 'Deneme Üç', phone: `0502${String(Date.now()).slice(-7)}` })).id;
+    for (const cariIlk of [true, false])
+      for (const kartOnce of [true, false]) {
+        const o = await adisyon(1, 1);
+        const pay = o.total / 2;
+        const a = await gecOdendi(o, [kalemi(o, 0)]);
+        const b = await gecOdendi(o, [kalemi(o, 1)]);
+        odendi(a, [[cariIlk ? ACIK_HESAP : 3, pay]]);
+        odendi(b, [[cariIlk ? 3 : ACIK_HESAP, pay]]);
+        await anladim(a);
+        await anladim(b);
+        const kart = () => elle(o.id, pay);
+        const borc = () => h.call<Yanit>('patron', 'POST', `/orders/${o.id}/payments`, { methodId: tur('cari'), amount: pay, customerId, elle: true });
+        for (const isle of kartOnce ? [kart, borc] : [borc, kart]) expect(await isle(), `${cariIlk} ${kartOnce}`).toMatchObject({ status: 200 });
+        expect((await oku(o.id)).status).toBe('kapali');
+      }
   });
 });
 

@@ -12,64 +12,41 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
+Son güncelleme: 30 Aralık 2026 (0.142.0'a kadar her şey ana dalda).
 
-## 0. Şu anki durum (29 Aralık 2026)
+## 0. Şu anki durum (30 Aralık 2026)
 
-- **Yarım işler:** 27–28 Aralık oturumundan kalan kasa işleri (uyarıların açık anlatılması, adres değişikliği) panel deposunda
-  `docs/planlar/kalan/devir/BENIOKU.md`'de: dalları, bulguları ve sırası.
+- **Yarım iş:** ağa bağlı fiş yazıcısına ulaşılamayınca uyarı (dal `fis-yazicisi-ulasilamadi`; panel deposunda
+  `docs/planlar/kalan/devir/kasa-adres.md`).
+- **Uyarılar ne olduğunu söyler ve kod yazar (0.142.0, göç yok; docs/04-YAZARKASA.md §6 ve §8.7, docs/UYARILAR.md).** Gerçek Pavo'yla
+  mağazada denenecek, henüz denenmedi: (1) sepeti gönder, kablosuz ağı kes, cihazda öde, ağı aç, bir kez dokun: ödeme ekranında
+  "Ödeme alındı" yazar, cihaza ikinci sepet düşmez; (2) gönderilen sepeti kasada iptal et, cihaz izin verirse yine öde: ödeme
+  adisyona yazılamazsa kasa ekranlarında K-301 kutusu cihazın aldığı tutarla çıkar; (3) K-301'den sonra "Başka yoldan aldım" ile
+  yaz, fişi cihazda iptal et: adisyonda ödeme geri alınır, adisyon yeniden açılır. Kabul edilmiş açık: iptal edilmiş sepetin geç
+  ödemesi yalnız bellekteyken kasa yeniden başlarsa ödeme, ancak Token yeniden gönderirse görülür (Token'a sorulacak). Kodsuz kalan
+  bildirimler `tests/uyari-kalan.ts`'te, liste yalnız kısalır.
 - **Pavo %10 KDV'yi reddetti, sonra yeniden geçti (Marina, 29 Aralık 2026):** %10'luk satış aynı gün saat 13.44'te, kasa
   0.136.0'dayken yeniden geçti; neyin değiştiği bilinmiyor. Öncesinde eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor,
   AsilPOS'tan gelen %10 kod 224 ile dönüyordu; yeniden eşleştirmek çözmedi. Kasanın isteği 0.80.0'dan beri aynı. Yinelerse: reddedilen
   satışın tam yanıtı (0.137.0, Yönetim › Yazarkasa POS › Cihazın son yanıtları), "KDV gruplarını cihazdan oku" yanıtı (0.138.0) ve
   karttaki hazır metin (0.139.0) Pavo'ya gider. Denetim Pavo'nundur, satış isteği değiştirilmez (docs/04-YAZARKASA.md §8.7). Uzaktan'ın ürün
   formunda ret uyarısı yok.
-- **Main ve kanal:** main 0.139.3 (29 Aralık 2026; ürünü kasada olmayan stok belgesi beklerken ve öyle bir sayımın sonucundan önce ürünler gün kapalıyken de iner); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.142.0 (30 Aralık 2026; uyarılar ne olduğunu ve ne yapılacağını kısa kodla söyler; öncesi 0.141.2, kodu iki üründe olan sayım satırı panele kendi nedeniyle gider; 0.141.1, kısayol hatası günlükte Türkçe harfleriyle; 0.141.0, kasanın ağ adresi değişince haber; 0.140.0, "Panelden belgeleri al" eksik ürünleri de getirir; 0.139.2 ve 0.139.3, ürünü kasada olmayan stok belgesi beklerken ve öyle bir sayımın sonucundan önce ürünler gün kapalıyken de iner); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Sahibin işi (0.93.0 canlıda):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
   sonra sürer), kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki sırayla (önce rol
   ve şubeleri yazılır, sonra ortam değişkeni değişir).
-- **Kişiye bağlı dilin 1. dilimi (K1) bitti** (0.94.0, göç 0040; kurallar ve hangi ekranın İngilizce olduğu
-  `docs/10-DIL.md`). `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural
-  `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
+- **Kişiye bağlı dil ana dalda** (K1 … K4; kurallar ve hangi ekranın İngilizce olduğu `docs/10-DIL.md`).
+  `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
   Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
-- **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelin özellik kataloğunda da "var".
-- **Çeşitler kasanın listelerinde ayrı satır, bitti** (0.96.0, göç yok; mağazada Raporlar, gün sonu, CSV, patron paneli,
-  kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
-- **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.98.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
-  `docs/10-DIL.md` §6).
-- **Kişiye bağlı dilin 4. dilimi (K4) ve `s08-disa-aktarim-dili` bitti** (0.99.0, göç yok; docs/10-DIL.md §6): Uzaktan'ın
-  "Tümü", Merkez, İndir, ikizler, asistan ekranları, Yardım, kasa asistanı (yanıtının dili de) ve indirilen CSV'nin sütun
-  başlıkları. Gerekçesini kasanın kurduğu hata (`donus_engeli`) ve uygulamalar arası uçların kodları Türkçe
-  (`tests/hata-kodlari-dil.test.ts` `KALAN`).
-  **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili");
+- **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili");
   kurulum betiği kasa asistanından bu yana çalıştırılmadıysa bir kez çalıştırılmalı. Türkçe görüşme izne bakmaz.
-- **Kişiye bağlı dilin 3. dilimi (K3) bitti** (0.100.0, göç yok; `docs/10-DIL.md` §4 ve §6): Kurulum kartı (mağazada
-  mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
-  seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
-  ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
-- **Mağazanın açılış düzeltmeleri bitti** (0.101.0, göç yok; #438): yarım
-  satışa dönüş, boş satışın el değiştirmesi, aynı gün iadesinin kodu ve fişi, değişim için yeni satış, Ürünleri yenile,
-  barkoddan bağlama, gün sonu özetinde mobil para, denemeyi bitirirken stok uyarısı; docs/02 "Gün sonunda açık adisyonlar",
-  docs/03 §4l ve docs/kenya/iade-tasarim.md.
-  Mağaza fişinde ara toplam ve altındaki indirim satırı yalnız satışın bütününe yapılan indirimi anlatır (ürünün indirimi kendi
-  satırının altında); `tests/fixtures/fis-kenya.golden.json` bunun için sahibin onayıyla yenilendi (23 Aralık 2026).
-- **Mağazada tek akışta değişim bitti** (0.102.0, göç 0041; docs/kenya/iade-tasarim.md §9): satış ekranından fişi bul, geri
-  gelen satırı seç, yeni ürünü okut; yalnız fark alınır ya da verilir. Eski ödemenin mağazada kalan kısmı yeni satışa aynı türle
-  geçer, iade ve satış tek işlemde yazılır, tek fiş çıkar. Panelde iş yok; kafede yok. Mağaza kredisi başlamadı.
-- **Mağaza kasası panelin az kalan eşiğini kullanır, bitti** (KP-22; 0.103.0, göç 0042 yalnız ekleme; dal `magaza-az-esigi`,
-  #440; docs/03 §4e "Mağaza kalemi" `azEsigi`): eşiği gelen ürün Yönetim › Stok'ta onunla, gelmeyen ekranın sınırıyla süzülür.
-  Kafede yok. Panel eşiği 0.145.0'dan (#616, 24 Aralık) beri gönderiyor.
-- **Mağaza kasası, açılış provasının bulguları, bitti** (0.104.0, göç yok; dal `magaza-prova-duzeltme`, #441): gün
-  sonu kart ve M-Pesa'da cihazın net toplamını bekler, önceki günlerin fişlerine yapılan değişim ve iade düşülür
-  (docs/kenya/iade-tasarim.md §9 "Gün sonu"); yeni personelin rolü kasada ve Uzaktan'da kasiyer başlar; rol adında, Personel'de
-  ve Ayarlar'da kafe sözü yok. Kafede ve panelin gövdesinde fark yok.
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
-- **Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı, yazıldı** (0.107.0, göç yok; dal `etiket-ekrani`,
+- **Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı, ana dalda** (0.107.0, göç yok; dal `etiket-ekrani`,
   #447; çizim #445, köprü #446 ve fiş yazıcısı koruması #444 (0.104.1) içinde; docs/05 §3 "Etiket yazıcısı"). Yalnız
   `etiket` özelliği açık mağazada; kafede ekran, uç, yetki ve köprü yok. Etikette kasanın o an aldığı fiyat yazar, eski
   fiyat ürünün liste fiyatıdır. **Gerçek yazıcıya hiç basılmadı;** mağazada, gerçek yazıcıyla sırayla bakılacak:
@@ -86,7 +63,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   7. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
   8. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
   9. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
-- **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
+- **Zebra etiket yazıcıları modelinden tanınır, ana dalda** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
   "Zebra"): bağlı yazıcıya modeli ve çözünürlüğü sorulur, dar kafalı modelde etiket kafanın genişliğinde çizilir, her etiket
   başka programdan kalan ayarı sıfırlar. **Gerçek Zebra'da hiç denenmedi;** yalnız
   mağazada görülebilecekler:
@@ -98,7 +75,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   5. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 48 mm (203 dpi).
   6. Kullanılmış yazıcıda kapatıp açtıktan sonra eski kayma ya da resim kalıyor mu.
   7. On fişin hiçbiri Zebra'dan çıkmaz; okuyucu çıkan etiketleri okur.
-- **Ürün etiketi ve indirim etiketi, yazıldı** (0.113.0, göç yok; dal `urun-ve-indirim-etiketi`, #454; docs/05 §3 "Ürün
+- **Ürün etiketi ve indirim etiketi, ana dalda** (0.113.0, göç yok; dal `urun-ve-indirim-etiketi`, #454; docs/05 §3 "Ürün
   etiketi ve indirim etiketi"): hangisinin basılacağı ekranda adıyla seçilir, satır satır da değişir; yüzde panelin A4
   etiketiyle aynı kuraldan. **Kâğıtta denenmedi;** yalnız mağazada görülebilecekler:
   1. Okuyucu indirim etiketinin 5 mm'lik barkodunu ve 40 x 30 etiketi rafta, eğik ve parlak ışıkta okur. Okumazsa bu
@@ -107,7 +84,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   3. Panelde indirim ver, Ürünleri yenile: etiketteki fiyat kasada okutunca çıkan fiyat, yüzde panelin A4 etiketindeki.
   4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Zebra dışındaki
      yazıcıda gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
-- **300 dpi Zebra yazıcılar, yazıldı** (0.115.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
+- **300 dpi Zebra yazıcılar, ana dalda** (0.115.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
   yazıcı"): etiket ve önizleme yazıcının çözünürlüğünde çizilir; yazıcı söylemezse deneme etiketinden sonra sorulur.
   **300 dpi kâğıtta hiç denenmedi;** yalnız gerçek yazıcıda görülebilecekler:
   1. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 47,4 mm geniş. 46,7 mm çıkarsa kafa milimetrede 12 noktadır:
@@ -122,20 +99,20 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   3. Kapak açıkken, şerit bitince ve etiketi ayıran modelde yazıcının sayıları ve hata listesi (`~HS`, `~HQES`) beklenen gibi.
   4. Etiketler arasında durma var mı: varsa `YAZICIDA_EN_COK` (`server/services/etiket-is.ts`) büyütülür, durdurunca çıkan artar.
   5. Hizalamadan sonra kaymış çıkan yazıcıda "Yazıcının kendi kaydırmasını yok say" düzeltiyor mu.
-- **Fiyatı değişen etiketler, yazıldı** (0.128.0, göç 0045 yalnız ekleme; dal `fiyati-degisen-etiketler`; docs/05 §3 "Raftaki
+- **Fiyatı değişen etiketler, ana dalda** (0.128.0, göç 0045 yalnız ekleme; dal `fiyati-degisen-etiketler`; docs/05 §3 "Raftaki
   etiketler"): Etiket bas'ta Fiyatı değişenler, İndirim etiketi rafta ve İndirimi bitenler. **Kâğıtta denenmedi;** yalnız mağazada
   görülebilecekler:
   1. Güncellemeden sonraki ilk açılışta liste boştur; panelde fiyat değişip Ürünleri yenile'ye basınca yalnız o ürünler gelir.
   2. Bir günün bütün değişiklikleri tek işte basılır, raftaki etiketler değiştirilince liste boşalır.
 
   Bilinen sınır: yarıda durdurulan iş ürünü Fiyatı değişenler'den çıkarır, eski etiketlerin bir kısmı rafta olsa da; kalanı iş kartında yazar.
-- **Etiket sayısı stoktan ve belgeden etiket, yazıldı** (0.129.0, göç yok; dal `etiket-adet-ve-belge`; docs/05 §3 "Etiket sayısı
+- **Etiket sayısı stoktan ve belgeden etiket, ana dalda** (0.129.0, göç yok; dal `etiket-adet-ve-belge`; docs/05 §3 "Etiket sayısı
   stoktan"): satış alanındaki adet kadar etiket, uygulanan mal kabul ve transferden "Etiketleri bas". **Kâğıtta denenmedi;**
   yalnız mağazada görülebilecekler:
   1. Yeni gelen malın mal kabulünden basılan etiketler ürünlerin sayısına yetiyor, sırası rafa dizmeye uygun.
   2. Kasiyer hesabıyla: seçim, işin toplamı ve raftaki etiket sayısı görünmez, baskı yine sürdürülür. Etiketi stoktan sayıyla
      basılmış ürünün fiyatı değişince kasiyer raftakileri sayıp sayısını yazar, yazmadan basılmaz.
-- **Panel erişiminin geçmişi, yazıldı** (0.131.0, göç yok, kasada değişiklik yok; dal `uzaktan-kucukler`; docs/07 §4 "Panel
+- **Panel erişiminin geçmişi, ana dalda** (0.131.0, göç yok, kasada değişiklik yok; dal `uzaktan-kucukler`; docs/07 §4 "Panel
   erişiminin geçmişi"): Uzaktan yönetim › Geçmiş'te yalnız sahibin gördüğü "Panel erişimi" kartı. Aynı dalda
   `scripts/vercel/baglanti-kur.sh --yenile` başta uyarır ve onay sözcüğü ister. Canlıda bakılacak:
   1. Sahip birini davet edince ya da rolünü değiştirince satır Geçmiş'te hemen görünür; önceki işlemler listede olmaz.
@@ -147,26 +124,13 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   o anda üyeliğini açarsa Erişim listesinde görünmeyebilir (600 denemede çıkmadı); kaldırma tek betikte yapılınca kapanır.
 - **Etiket, sonraki dilimler:** hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
-- **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
+- **Etiket yazıcısı fiş yazıcısı seçilmez, ana dalda** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
   yalnız `etiket` özelliği açık mağazada; kafede yok. Gerçek yazıcıyla denenecek: ikisi
   takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
 - **Okutma kimliği ve küçük ekran düzeltmeleri bitti** (0.105.0, göç yok; dal `okutma-kimligi`, #443; docs/03 §4l "Okutmanın
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
   mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor
   (KP-15'in kalanı).
-- **Kasa her stok belgesinin sırasını ve sayımın ayrıntısını saklar, yazıldı** (0.106.0, göç 0043 yalnız ekleme; dal
-  `stok-belge-sirasi`, #449; docs/03 §4k): sayımları satışlar silindikten sonra yeniden hesaplayan saf modül ve bağımsız
-  yeniden oynatmayla özellik testi hazır; deneme bitişi ve gün silme kullanır (0.111.0); bakiye ve hareketler aynı kalır.
-- **Deneme bitirme ve gün silme mağazanın sayımını ve stoğunu korur: bitti** (0.105.1, göç yok, profil seviyesi 14; dal
-  `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
-  stok hareketi olan günün silinmesi 409. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
-  kasada kapalı kalır (0.112.0'dan beri `sayfa_eski`); gün silmenin reddi seviye 4 ile kalktı (0.112.0).
-- **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
-  "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
-  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme penceresiyle açıldı (0.112.0).
-- **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
-  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; penceresi
-  0.112.0'da.
 - **"Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir, ana dalda** (0.112.0, göç yok,
   profil seviyesi 14; #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa ve panel (0.158.0'dan beri, #628) stok
   belgelerinde seviye 4 konuşur. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
@@ -181,7 +145,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   Kalan: ekran açıldıktan sonra takılan sayfanın ya da okuturken değişen odağın ikiye böldüğü okutma bugünkü gibi işlenir.
 - **Denemeyi uzaktan bitirme (0.118.0, #460):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları
   silinir, sayımlar ve stok kalır. Uzaktan yedek geri yükleme, kafenin denemesi ve tek deneme gününü silme kapsamda değil.
-- **Mağaza kasası İngilizcede eksiksiz, yazıldı** (0.121.0, göç yok; dal `magaza-ingilizce-kasa`, #461): İngilizce gören kişi kasa
+- **Mağaza kasası İngilizcede eksiksiz, ana dalda** (0.121.0, göç yok; dal `magaza-ingilizce-kasa`, #461): İngilizce gören kişi kasa
   ekranlarında, bildirimlerde, Denetim kaydında, raporlarda, panoya kopyalanan metinde ve indirilen dosyalarda Türkçe söz görmez;
   mağazada menü, hesap ve garson yerine ürün, satış ve kasiyer yazar. Kayıt, fiş, panele giden gövde ve kafelerin Türkçe ekranı
   değişmedi. İndirilen dosyanın sabit değerleri de kişinin dilinde (kural değişikliği, `docs/10-DIL.md` §6). İngilizcesi olmayan
@@ -193,7 +157,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   asistan görüşmesinin özeti, sahibi yazılı olmayan aboneliğe giden haber. Türkçe ekranda mağaza seçiliyken gün sonu kartındaki
   "kafe" ve alt başlıktaki "servis modu" bugünkü gibi durur. Canlıda bakılacak: dili İngilizce olan üyenin
   telefonuna gelen gerçek bir bildirim (kapanış saati ya da kasa farkı).
-- **Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz, yazıldı** (0.122.0, göç yok, profil seviyesi 15; dal `fiyatsiz-urun`, #463;
+- **Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz, ana dalda** (0.122.0, göç yok, profil seviyesi 15; dal `fiyatsiz-urun`, #463;
   docs/09 "Fiyatı girilmemiş ürün"): sunucu fiyat ister, satış ekranı sorar, o sırada okutulanlar sırasını bekler. Kafede, online
   ve paket siparişinde fark yok. Mağazada denenecek:
   1. Gerçek okuyucuyla, ara vermeden on ürün, üçüncüsü fiyatsız: hiçbir okutma kaybolmaz, fiyat kutusuna kod düşmez, okuyucunun
@@ -214,7 +178,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
      bugün de böyle). Fiyatlar doğru kalır.
   3. Yüzde artık etikette yazan iki fiyattan hesaplanır: kuruşlu şilin fiyatında eskisinden bir puan farklı çıkabilir. Panel ve
      ürün formu öyle fiyat kabul etmez.
-- **Açılış ekranı ve Windows kurulumu şubenin dilinde, yazıldı** (0.125.0, göç yok, profil seviyesi değişmedi; dal
+- **Açılış ekranı ve Windows kurulumu şubenin dilinde, ana dalda** (0.125.0, göç yok, profil seviyesi değişmedi; dal
   `acilis-kurulum-ingilizce`, #466; `docs/10-DIL.md` §3 "Kişiden önce çizilenler", docs/05 "Kurulumun ve kısayolların dili").
   Kafede ve Türkçe kasada adlar, iletiler ve dosyalar aynı. Mağazanın gerçek kasasında bakılacak (Windows denemesi yalnız
   GitHub'ın sanal makinesinde yapıldı):
@@ -223,7 +187,7 @@ Son güncelleme: 29 Aralık 2026 (0.139.3'e kadar her şey ana dalda).
   3. "Till preparation"ın dört sorusu, yönetici izninden sonra da İngilizce.
   4. Müşteri ekranı bilgisayar açılırken Türkçe yazı göstermiyor.
   Bilerek kalan: kaldırma kısayolunun adı ("AsilPOS'u kaldır") iki dilde de Türkçe.
-- **Satışta ürünün son bilinen yeri, birleşti** (0.126.0, göç 0044 yalnız ekleme, profil seviyesi değişmedi; dal `kasa-raf-yeri`,
+- **Satışta ürünün son bilinen yeri, ana dalda** (0.126.0, göç 0044 yalnız ekleme, profil seviyesi değişmedi; dal `kasa-raf-yeri`,
   #467; docs/03 §4e `raf`): panelin raf notundan gelen yer ürün aramasında, satır penceresinde, etiket aramasında ve Yönetim ›
   Stok'un ürün penceresinde yazar. Adet göstermez; kafede ve yeri bilinmeyen üründe ekranlar aynı. Mağazada denenecek:
   1. Panelde bir sayımı raf notuyla uygula, kasada Ürünleri yenile: aranan ürünün altında o raf yazar.
@@ -390,12 +354,6 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 - Tahsilat iptali (KS33, 0.77.0) yalnız aynı gün: kapanmış günün tahsilatı için yol yok; yeniden açılan (Z'si panele
   gitmiş) gün yeniden açık sayılır, tahsilatı iptal edilir ve gövde düzeltmeyle yeniden gider. Kafede kapalı (sahibin
   kararı, aşağıda).
-- Sayım, iki panel ürününün kodunu taşıyan tek kasa ürünü (0.139.1; docs/03 §4l "Aynı kasa ürününe düşen satırlar"): sayım artık
-  onaylanır, farkı yazılamayan ürünün satırları uygulanmaz. Kalan: panel o satıra "Uygulanmadı: kasada karşılığı yok" yazar; asıl
-  neden kodun iki üründe olmasıdır. Kendi adıyla yazmak panelin sözleşmesini değiştirir (panel `uygulanmayan`'da yalnız `urun_yok`
-  ve `hizmet` kabul eder, başkasını 400 ile reddeder), bu yüzden yapılmadı. Tarif: panel
-  `ortak_kod` nedenini kabul edip metnini yazar ve bunu yeni belge seviyesiyle duyurur; kasa nedeni yalnız konuşulan seviye
-  yetince gönderir (server/services/stok-belgesi.ts `uygulamaKarari`).
 - Sayım ve kasanın saati (0.139.1; docs/03 §4l "Saat ve sıra"). Kalan:
   - Kasa farkı on dakikada bir ölçer. Saat iki ölçümün arasında, aradan daha kısa bir süre değiştiyse ya da değiştirilip geri
     getirildiyse yalnız o arada yapılmış satışın yeri kesin değildir. İnternet yokken ölçüm de yoktur:
