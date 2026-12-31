@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { BELGE_ADI, type DocKind } from '@shared/belge-turu';
+import { cevir } from '@shared/dil';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { allocate, tl } from '@shared/money';
 import { type OrderTotals, SERVICE_KDV_RATE } from '@shared/order-calc';
@@ -697,7 +699,7 @@ function methodFor(kind: MethodKind, operatorId: number | null, provider?: strin
 }
 
 type ResultSource = 'webhook' | 'sorgu' | 'simulator' | 'cihaz';
-const DOC_LABEL: Record<string, string> = { okc_fis: 'fiş', bilgi_fisi: 'bilgi fişi', e_arsiv: 'e-Arşiv', e_fatura: 'e-Fatura' };
+const belgeAdi = (tur: DocKind) => cevir('tr', BELGE_ADI[tur]);
 
 /** Token sonucunu işler (webhook, sorgu, eğitim cihazı); ortak sonuca çevirip `applyResult`'a verir */
 export function applySale(receiptId: string, sale: TokenxSale, source: ResultSource, by?: { userId: string; approverId: string | null }) {
@@ -732,7 +734,7 @@ function sonucuIsle(receiptId: string, result: FiscalResult, source: ResultSourc
   if (!r) return;
   const now = Date.now();
   const fx = new Effects();
-  const doc = [result.zNo != null ? `Z${result.zNo}` : '', result.receiptNo != null ? `${DOC_LABEL[result.docKind ?? 'okc_fis']} ${result.receiptNo}` : '', result.docId ? `${DOC_LABEL[result.docKind ?? 'e_arsiv']} ${result.docId}` : '']
+  const doc = [result.zNo != null ? `Z${result.zNo}` : '', result.receiptNo != null ? `${belgeAdi(result.docKind ?? 'okc_fis')} ${result.receiptNo}` : '', result.docId ? `${belgeAdi(result.docKind ?? 'e_arsiv')} ${result.docId}` : '']
     .filter(Boolean)
     .join(' ');
 

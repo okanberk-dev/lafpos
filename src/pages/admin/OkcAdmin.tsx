@@ -233,7 +233,7 @@ const MODE_HINT: Record<Mode, { what: string; token: string }> = {
   anlik: { get what() { return t('yazarkasa.mod.kasadaNe'); }, get token() { return t('yazarkasa.mod.kasadaToken'); } },
   liste: { get what() { return t('yazarkasa.mod.masadaNe'); }, get token() { return t('yazarkasa.mod.masadaToken'); } },
 };
-const DOC_LABEL: Record<string, string> = { get okc_fis() { return t('yazarkasa.belge.mali'); }, get bilgi_fisi() { return t('yazarkasa.belge.bilgi'); }, get e_arsiv() { return t('yazarkasa.belge.eArsiv'); }, e_fatura: 'e-Fatura' };
+const DOC_LABEL: Record<string, string> = { get okc_fis() { return t('yazarkasa.belge.mali'); }, get bilgi_fisi() { return t('yazarkasa.belge.bilgi'); }, get tahsilat_belgesi() { return t('yazarkasa.belge.tahsilat'); }, get yemek_karti_belgesi() { return t('yazarkasa.belge.yemekKarti'); }, get e_arsiv() { return t('yazarkasa.belge.eArsiv'); }, e_fatura: 'e-Fatura' };
 
 /**
  * Bağlantı değişince sorulur: mali fiş buna bağlı. Kapatmak yıkıcı (kırmızı): adisyon cihaza gitmez, fişi kasiyer

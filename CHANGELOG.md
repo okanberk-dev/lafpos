@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.143.2 (31 Aralık 2026)
+
+- 1 Ocak 2027'de bilgi fişinin yerine gelen "tahsilat belgesi" ve "yemek kartı ödeme belgesi" Pavo'da kendi adıyla görünür:
+  fişte, işyeri nüshasında, adisyonda ve işlem geçmişinde. Eskiden ikisine de "e-Arşiv" yazılacaktı. Satış ve ödeme aynı işler.
+
 ## 0.143.1 (31 Aralık 2026)
 
 - Mağazada etiket basımı yarıda durdurulursa ürün "Fiyatı değişenler" listesinde kalır: listede, rafta hâlâ eski fiyatı yazan

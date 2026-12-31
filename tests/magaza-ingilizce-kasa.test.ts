@@ -59,7 +59,6 @@ const SABITLER: Record<string, string[]> = {
   'src/pages/admin/PlatformsAdmin.tsx': ['PLATFORM ÜRÜNÜ'],
   'src/pages/kontrol/FiyatPenceresi.tsx': ['bugünkü fiyatında'],
   'src/pages/kontrol/yardimci.ts': ['Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez ({gecmis}’ten edilir); dokunursanız bu satır için yeni istek gider'],
-  'src/pages/order/OkcPanel.tsx': ['e-Arşiv'],
   'src/pages/order/OrderPage.tsx': ['Ödeme türü yanlış girildi', 'Ürün eklenecek', 'Hesap yanlış kapandı'],
   'src/pages/order/PaymentModal.tsx': ['kapandı'],
   'src/pages/patron/TodayStats.tsx': ['Yemek kartı', 'Diğer'],

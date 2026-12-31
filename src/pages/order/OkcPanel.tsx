@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, Loader2, MonitorSmartphone, RefreshCw, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { belgeNoMetni, type DocKind } from '@shared/belge-turu';
 import { tl, tlShort } from '@shared/money';
 import type { OrderDTO, ParaUyariKodu } from '@shared/types';
 import { kodEki, uyariAnahtari } from '@shared/uyari-kodlari';
@@ -29,7 +30,7 @@ export interface ReceiptDTO {
   amount: number;
   zNo: number | null;
   receiptNo: number | null;
-  docKind: 'okc_fis' | 'bilgi_fisi' | 'e_arsiv' | 'e_fatura' | null;
+  docKind: DocKind | null;
   docId: string | null;
   error: string | null;
   lockedBy: string | null;
@@ -53,8 +54,8 @@ function sonSepetMetni(t: Ceviri, dil: Dil, r: ReceiptDTO): string {
   if (r.status !== 'tamamlandi') return t(r.status === 'fis_iptal' ? 'yazarkasa.fisIptal' : 'yazarkasa.iptal');
   const parcalar = [t('yazarkasa.odendi')];
   if (r.zNo != null) parcalar.push(`Z ${r.zNo}`);
-  if (r.receiptNo != null) parcalar.push(t(r.docKind === 'bilgi_fisi' ? 'yazarkasa.bilgiFisi' : 'yazarkasa.fis', { no: r.receiptNo }));
-  if (r.docId) parcalar.push(`${r.docKind === 'e_fatura' ? 'e-Fatura' : 'e-Arşiv'} ${r.docId}`);
+  if (r.receiptNo != null) parcalar.push(belgeNoMetni(t, r.docKind ?? 'okc_fis', r.receiptNo));
+  if (r.docId) parcalar.push(belgeNoMetni(t, r.docKind ?? 'e_arsiv', r.docId));
   return parcalar.join(' · ');
 }
 

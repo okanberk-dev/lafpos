@@ -1,3 +1,4 @@
+import type { DocKind } from '@shared/belge-turu';
 import type { MethodKind } from '../basket';
 import type { TokenxBasket } from '../tokenx';
 
@@ -23,8 +24,7 @@ export type ProviderId = 'tokenx' | 'tokenkablo' | 'pavo' | 'hugin' | 'simulator
  */
 export type FiscalBasket = TokenxBasket & { odemeTuru?: 'nakit' | 'kart' | 'yemek'; odemeAraci?: number; harici?: { methodId: string; operatorId: number | null }; istek?: string };
 
-/** Cihazın kestiği belge: ÖKC mali fişi, bilgi fişi (yemek kartı, fatura), e-Arşiv ya da e-Fatura (VUK 507 cihazları) */
-export type DocKind = 'okc_fis' | 'bilgi_fisi' | 'e_arsiv' | 'e_fatura';
+export type { DocKind };
 
 export interface FiscalPayment {
   kind: MethodKind;
