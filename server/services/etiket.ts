@@ -4,7 +4,7 @@ import { cevir } from '@shared/dil';
 import { type Etiket, etiketBirimi, etiketTasarrufu, KOPYA_EN_COK } from '@shared/etiket';
 import { DENEME_KODU } from '@shared/etiket-cizim';
 import type { EskiFiyat, EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO, RafListesiAdi, RafListesiDTO, RafSayilariDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
-import { alttakiDuruyor, eskiFiyatBul, kalaniEskidi, rafListesi, type RafUrunu, sonEtiketinListesi } from '@shared/etiket-raf';
+import { alttakiDuruyor, eskiFiyatBul, type KalanGrubu, rafListesi, type RafUrunu, satirListesi, yenilenecekler } from '@shared/etiket-raf';
 import { type Kurus, paraAyari, paraBicimi } from '@shared/money';
 import { fisDili } from '@shared/profil';
 import { listeFiyatiIndirimli, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
@@ -127,9 +127,11 @@ export function etiketListesi(o: { kaynak: 'kategori' | 'indirimli'; kategori?: 
  */
 function sayisiGizli(p: Urun, k: RafKayitlari | undefined, stoktan: ReturnType<typeof stoktanlar>): boolean {
   if (!k) return false;
-  const u = rafUrunu(p, k);
-  return (!!k.indirim || rafListesi(u) !== null) && (stoktan(p.id, k.indirim ? 'indirim' : 'urun') || (!!k.kalan?.stoktan && kalaniEskidi(u)));
+  const l = yenilenecekler(rafUrunu(p, k));
+  return l.length ? l.some((x) => stoktanSayili(p, k, x, stoktan)) : !!k.indirim && stoktan(p.id, 'indirim');
 }
+/** Son basılanların sayısı satırlarında, yarıda kalanlarınki kendi kaydında yazar */
+const stoktanSayili = (p: Urun, k: RafKayitlari, x: KalanGrubu, stoktan: ReturnType<typeof stoktanlar>) => (k.kalan?.gruplar.includes(x) ? !!x.stoktan : stoktan(p.id, x.tur));
 /** Öyle ürünler, kimliğiyle */
 export function sayisiGizliler(urunler: Iterable<Urun>, raf: ReadonlyMap<string, RafKayitlari>): Set<string> {
   const stoktan = stoktanlar();
@@ -177,16 +179,15 @@ export function rafSayilari(): RafSayilariDTO {
 }
 
 /**
- * Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; yenisinden de o kadar basılması önerilir. Sayısı stoktan
- * gelmiş satırda (`stoktan`) stok yetkisi olmayan (`adetGorur` false) sayıyı görmez, ona sayı önerilmez (`sayiGizli`). Yarıda
- * kalan işin yenilemedikleri de sayılır; son etiketi doğru olan üründe satır yalnız onlardır. "İndirim etiketi rafta" onları göstermez
+ * Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; satırı doğru olup yarıda kalan işin etiketleri rafta duranda
+ * onlardır. Yenisinden, yanlış etiketlerin hepsi kadar basılması önerilir. Sayısı stoktan gelmiş satırda (`stoktan`) stok yetkisi
+ * olmayan (`adetGorur` false) sayıyı görmez, ona sayı önerilmez (`sayiGizli`). "İndirim etiketi rafta" yalnız indirim etiketini yazar
  */
 function rafDTO({ p, k, u }: RafSatiri, ad: RafListesiAdi, stoktan: ReturnType<typeof stoktanlar>, adetGorur: boolean): RafUrunuDTO {
-  const kalan = ad !== 'rafta' && k.kalan && kalaniEskidi(u) ? k.kalan : null;
-  const son = kalan && !sonEtiketinListesi(u) ? null : (k.indirim ?? k.urun)!;
-  const { fiyat, eski } = (son ?? kalan)!;
-  const kopya = Math.min(KOPYA_EN_COK, Math.max(1, (son?.kopya ?? 0) + (kalan?.kopya ?? 0)));
-  const gizli = (son && stoktan(p.id, k.indirim ? 'indirim' : 'urun')) || kalan?.stoktan;
+  const l = ad === 'rafta' ? [k.indirim!] : yenilenecekler(u);
+  const { fiyat, eski } = satirListesi(u) ? (k.indirim ?? k.urun)! : l[0]!;
+  const kopya = Math.min(KOPYA_EN_COK, Math.max(1, l.reduce((n, x) => n + x.kopya, 0)));
+  const gizli = sayisiGizli(p, k, stoktan) || (ad === 'rafta' && stoktan(p.id, 'indirim'));
   const sayi = !gizli ? { kopya } : adetGorur ? { kopya, stoktan: true as const } : { kopya: 0, sayiGizli: true as const };
   return { ...urunDTO(p, k), raftaki: { fiyat, eski }, ...sayi, alttaki: alttakiDuruyor(u) };
 }

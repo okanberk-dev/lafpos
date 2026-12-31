@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { EtiketTuru } from '@shared/etiket';
-import { alttakiDuruyor, indirimiKapatir, kalaniEskidi, type RafKalani, type RafKaydi, type RafUrunu, sonEtiketinListesi } from '@shared/etiket-raf';
+import { alttakiDuruyor, rafaAsilan, type RafKalani, type RafKaydi, type RafUrunu } from '@shared/etiket-raf';
 import { db, schema, tx, type Tx } from '../db/client';
 import { TOHUM_KEY, type TohumKaydi } from '../db/seed';
 import type { AuthUser } from '../lib/auth';
@@ -51,14 +51,8 @@ function stoktanYaz(productId: string, turler: Partial<Record<EtiketTuru, boolea
  * durur ve ürün listede kalır. Satırla aynı işlemde yazılır; önceki sürüm bu kaydı okumaz
  */
 export const RAF_KALAN_KEY = 'etiket.raf.kalan';
-export interface KalanKaydi extends RafKalani {
-  /** Yarıda kalan iş */
-  is: string;
-  /** `kopya` stoktan geldi */
-  stoktan?: true;
-}
-export const kalanlar = () => getSyncState<Record<string, KalanKaydi>>(RAF_KALAN_KEY) ?? {};
-function kalanYaz(productId: string, k: KalanKaydi | null): void {
+export const kalanlar = () => getSyncState<Record<string, RafKalani>>(RAF_KALAN_KEY) ?? {};
+function kalanYaz(productId: string, k: RafKalani | null): void {
   const { [productId]: onceki, ...oburleri } = kalanlar();
   if (k || onceki) setSyncState(RAF_KALAN_KEY, k ? { ...oburleri, [productId]: k } : oburleri);
 }
@@ -107,7 +101,7 @@ bus.on('event', (e: { topic: string }) => {
 });
 
 type Satir = typeof L.$inferSelect;
-export type RafKayitlari = Pick<RafUrunu, EtiketTuru> & { kalan?: KalanKaydi | null };
+export type RafKayitlari = Pick<RafUrunu, EtiketTuru | 'kalan'>;
 export const rafKaydi = (s: Satir | null | undefined): RafKaydi | null => (s ? { fiyat: s.price, eski: s.oldPrice, kaynak: s.oldSource, kopya: s.copies, at: s.at } : null);
 export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined, simdi = Date.now()): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null, kalan: k?.kalan ?? null, simdi });
 
@@ -122,7 +116,7 @@ export function rafKayitlari(ids: readonly string[]): Map<string, RafKayitlari> 
 }
 
 /** Ürünün satırlarının bir andaki hali: yazıcıdan çıkmadığı anlaşılan etiketin satırı buna döner (`rafaDondur`) */
-export type RafAni = (Omit<Satir, 'productId'> & { stoktan?: true; kalan?: KalanKaydi })[];
+export type RafAni = (Omit<Satir, 'productId'> & { stoktan?: true; kalan?: RafKalani })[];
 export function rafAni(productId: string): RafAni {
   const kalan = kalanlar()[productId];
   return db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => ({ ...s, ...(sayisiStoktan(productId, s.tur) ? { stoktan: true as const } : {}), ...(kalan ? { kalan } : {}) }));
@@ -139,7 +133,6 @@ export interface GidenEtiket {
   adet: number;
   /** İşin satırından daha gitmeyen sayı; 0: satırın bütün etiketleri gitti */
   kalan: number;
-  is: string;
   userId: string;
   /** Sayı stoktan geldi */
   stoktan?: true;
@@ -149,7 +142,7 @@ export interface GidenEtiket {
  * Etiket yazıcıya gitti: ürünün o türden satırı artık odur. Aynı etiket yeniden basıldıysa sayı azalmaz (yırtılanın yerine
  * basılan bir etiket, raftaki öbürlerini unutturmaz) ve ilk basıldığı an değişmez. İndirimi panelde sürmeyen ürünün ürün
  * etiketleri bütünüyle gidince indirim etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur. Eskiyen
- * etiketlerin yenisi yarıda kaldıysa kalanı ayrıca saklanır (`KalanKaydi`): bütün etiketler gidince silinir
+ * etiketlerin yenisi yarıda kaldıysa kalanı ayrıca saklanır (`rafaAsilan`): bütün etiketler gidince silinir
  */
 export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const tur: EtiketTuru = g.eski === null ? 'urun' : 'indirim';
@@ -162,31 +155,15 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const ayni = onceki?.price === g.fiyat && onceki.oldPrice === g.eski;
   // Temel satırının anı sayılmaz: etiket rafa şimdi asılıyor
   const at = ayni && onceki.copies > 0 ? onceki.at : now;
-  const kalan = kalanlar()[g.productId] ?? null;
-  const u = rafUrunu(p, { urun: rafKaydi(satir('urun')), indirim: rafKaydi(satir('indirim')), kalan }, now);
-  // Ürünün bu işteki ilk etiketleri: kalanın kimin olduğu o an, etiketler gitmeden önceki satırlardan bilinir
-  const ilk = g.kopya === g.adet;
-  const taban = ilk ? sonEtiketinListesi(u) : null;
-  const tamamlar = ilk && !taban && kalaniEskidi(u);
-  const bizim = !ilk && kalan?.is === g.is;
-  // Önceki işin yarıda bıraktığını tamamlayan etiketler onun gidenlerine, eskisine dönen fiyatınkiler yenilenmemişlere eklenir
-  const esi = ilk && !!kalan && !kalan.karisik && kalan.tur === tur && kalan.fiyat === g.fiyat && kalan.eski === g.eski;
-  const onceden = ayni && (bizim || tamamlar) ? onceki.copies : esi ? kalan.kopya : null;
-  const copies = Math.max(ayni ? onceki.copies : 0, onceden === null ? g.kopya : onceden + g.adet);
+  const u = rafUrunu(p, { urun: rafKaydi(satir('urun')), indirim: rafKaydi(satir('indirim')), kalan: kalanlar()[g.productId] }, now);
+  const { kopya: copies, kalan, indirimKapanir } = rafaAsilan(u, { ...g, tur });
   const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies, userId: g.userId, at };
   t.insert(L).values({ productId: g.productId, tur, ...yeni }).onConflictDoUpdate({ target: [L.productId, L.tur], set: yeni }).run();
   // Aynı etiketten elle basılan birkaçı büyük olan sayıyı bırakır: o sayı yine stoktan gelmedir
-  stoktanYaz(g.productId, { [tur]: !!g.stoktan || (ayni && sayisiStoktan(g.productId, tur)) || (esi && !!kalan.stoktan) });
-  const kalir = { kopya: g.kalan, is: g.is, stoktan: g.stoktan };
-  if (!g.kalan) kalanYaz(g.productId, null);
-  else if (kalan && (bizim || tamamlar)) kalanYaz(g.productId, { ...kalan, ...kalir });
-  else if (taban === 'degisen') {
-    const e = (satir('indirim') ?? satir('urun'))!;
-    kalanYaz(g.productId, { tur: e.tur, fiyat: e.price, eski: e.oldPrice, kaynak: e.oldSource, ...kalir, ...(kalaniEskidi(u) ? { karisik: true as const } : {}) });
-  }
-  // Fiyatı etiket giderken değiştiyse etiket geçersizdir: indirim etiketi yerinde sayılır
-  if (tur !== 'urun' || g.kalan || p.price !== g.fiyat) return;
-  if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satir('indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
+  const katilan = u.kalan?.gruplar.some((x) => x.stoktan && x.tur === tur && x.fiyat === g.fiyat && x.eski === g.eski);
+  stoktanYaz(g.productId, { [tur]: !!g.stoktan || !!katilan || (ayni && sayisiStoktan(g.productId, tur)) });
+  kalanYaz(g.productId, kalan);
+  if (indirimKapanir) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
 }
 
 /**

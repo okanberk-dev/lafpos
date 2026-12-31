@@ -540,6 +540,66 @@ describe('mağaza', () => {
         expect(await kapat('a')).toMatchObject({ status: 409, json: { code: 'raf_kapanmaz' } });
       });
 
+      it('fiyatı doğru ürün etiketlerinin üstüne indirim etiketi yarıda kaldı: fiyat değişince hepsi sayılır', async () => {
+        degistir('a', { price: 80_000 });
+        await bas(['a', 12]);
+        degistir('a', { listPrice: 100_000 });
+        await yarida(1, ['a', 12, 'indirim']);
+        expect(await sayilar()).toEqual({ degisen: 0, rafta: 1, biten: 0 });
+        degistir('a', { price: 70_000 });
+        expect(await degisen()).toEqual([['a', 80_000, 70_000, 12]]);
+      });
+
+      it('indirimi biten ürünün etiketleri yarıda kaldı: listede yalnız kalkmayan indirim etiketleri sayılır, kalanı basılınca sayı ikisinin toplamıdır', async () => {
+        degistir('a', { price: 80_000, listPrice: 100_000 });
+        await bas(['a', 12, 'indirim']);
+        degistir('a', { price: 110_000, listPrice: null });
+        await yarida(1, ['a', 12]);
+        expect(await liste('biten')).toMatchObject([{ productId: 'a', raftaki: { fiyat: 80_000, eski: 100_000 }, kopya: 7, alttaki: false }]);
+        // Fiyat yeniden değişirse yeni basılan 5 etiket de yanlıştır
+        degistir('a', { price: 120_000 });
+        expect(await liste('biten')).toMatchObject([{ productId: 'a', kopya: 12 }]);
+        degistir('a', { price: 110_000 });
+        await bas(['a', 7]);
+        expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
+        degistir('a', { price: 130_000 });
+        expect(await degisen()).toEqual([['a', 110_000, 130_000, 12]]);
+      });
+
+      it('indirim sürerken yarıda kalan ürün etiketleri indirim etiketlerini iki kez saydırmaz', async () => {
+        degistir('a', { price: 80_000, listPrice: 100_000 });
+        await bas(['a', 12, 'indirim']);
+        degistir('a', { price: 70_000 });
+        await yarida(1, ['a', 12]);
+        expect(await degisen()).toEqual([['a', 80_000, 70_000, 12]]);
+      });
+
+      it('fiyat eskisine dönünce öbek öbek basılan etiketler de yenilenmemişlere katılır', async () => {
+        degistir('a', { price: 80_000, listPrice: 100_000 });
+        await yarida(2, ['a', 24, 'indirim']);
+        degistir('a', { price: 100_000, listPrice: null });
+        expect(await liste('biten')).toMatchObject([{ productId: 'a', kopya: 10 }]);
+        await bas(['a', 10]);
+        expect(kayit('a')).toMatchObject({ fiyat: 100_000, kopya: 24 });
+      });
+
+      it('fiyat etiketler yazıcıya giderken değişirse raftakiler eksilmiş sayılmaz', async () => {
+        await bas(['a', 12]);
+        degistir('a', { price: 80_000 });
+        const yaz = sanal!.yaz.bind(sanal);
+        sanal!.yaz = async (yol, veri, bekliyor) => {
+          await yaz(yol, veri, bekliyor);
+          degistir('a', { price: 100_000 });
+        };
+        await basla(['a', 12]);
+        await olsun({ asama: 'bitti' });
+        sanal!.yaz = yaz;
+        // Asılmadılarsa 12 yerde 100.000 duruyor, asıldılarsa 5 yerde 80.000
+        expect(await degisen()).toEqual([['a', 80_000, 100_000, 5]]);
+        degistir('a', { price: 80_000 });
+        expect(await degisen()).toEqual([['a', 100_000, 80_000, 12]]);
+      });
+
       it('önerilen sayı bir işin alabileceğini geçmez', async () => {
         degistir('a', { price: 80_000 });
         await bas(['a', 100]);
@@ -576,7 +636,8 @@ describe('mağaza', () => {
       await olsun({ asama: 'yarida', gonderilen: 5 });
       await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
       expect(kayit('a')).toMatchObject({ kopya: 5 });
-      expect(await liste('biten')).toMatchObject([{ productId: 'a', kopya: 12 }]);
+      // 12 indirim etiketinin 5'i kalktı
+      expect(await liste('biten')).toMatchObject([{ productId: 'a', kopya: 7 }]);
     });
 
     it('fiyatı baskıdan önce değişen ürün atlanır, satırı değişmez; aynı etiket yeniden basılınca sayı azalmaz', async () => {
