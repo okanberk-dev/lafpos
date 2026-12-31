@@ -7,6 +7,7 @@ import type { Dil } from '@shared/dil';
 import type { BootstrapDTO } from '@shared/types';
 import { ApiError, get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
+import { KullaniciHatasi } from './uyari-sinifi';
 
 /**
  * AsilPOS Uzaktan › Uzaktan yönetim'in istemcisi (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts): panel uçları,
@@ -157,7 +158,7 @@ export const uyeGecmisiSorgusu = queryOptions({
  */
 export async function komutGonder(istek: KomutIstegi, dukkan?: string, vergi?: KontrolVergisi | null): Promise<KomutYaniti> {
   const v = komutDogrula(istek.tur, istek.veri, vergi);
-  if (!v.ok) throw new Error(v.hata);
+  if (!v.ok) throw new KullaniciHatasi(v.hata);
   // `dukkan`: istek seçili şube yerine bu kurulumla gider (Merkez'in dükkân penceresi; hedefle aynı olmalı)
   return post<KomutYaniti>(
     KONTROL_UCLARI.komut,

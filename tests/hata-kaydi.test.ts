@@ -48,7 +48,8 @@ describe('hata kaydı', () => {
     lib.sunucuHatasi('POST', '/api/customers', e);
     const [s] = satirlar();
     expect(s!.ileti).toContain('insert into "customers"');
-    expect(s!.ayrinti).toMatch(/^at /);
+    // İlk satır uyarının kodu ve sürüm, sonra yığın (iletisiz)
+    expect(s!.ayrinti).toMatch(/^K-900[^\n]*\nat /);
     // Kaydın kendi damgaları dışında her sütun: damganın haneleri arasında "0532" rastlantıyla geçebilir
     const { at: _at, sonAt: _sonAt, ...yazilan } = s!;
     expect(yazilan).toHaveProperty('ileti');
@@ -57,8 +58,9 @@ describe('hata kaydı', () => {
 
   it('aynı hata 10 dakika içinde birleşir; farklı yer ayrı satır; ileti kırpılır', () => {
     const t0 = 1_765_000_000_000;
-    expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 })).toBe(true);
-    lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 + 60_000 });
+    expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 })).toEqual(expect.any(Number));
+    // Birleşen hata var olan satırın numarasını döner
+    expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 + 60_000 })).toBe(satirlar()[0]!.id);
     lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/y', at: t0 + 60_000 });
     lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 + 30 * 60_000 });
     lib.hataKaydet({ kaynak: 'ekran', ileti: 'x'.repeat(2000), at: t0 });
@@ -110,7 +112,7 @@ describe('hata kaydı', () => {
     expect(r1.status).toBe(200);
     const s = satirlar();
     expect(s).toHaveLength(1);
-    expect(s[0]).toMatchObject({ kaynak: 'ekran', yer: '/masalar', ayrinti: 'at a (app.js:1:2)' });
+    expect(s[0]).toMatchObject({ kaynak: 'ekran', yer: '/masalar', ayrinti: 'K-901\nat a (app.js:1:2)' });
     for (const kotu of [{}, { ileti: '' }, { ileti: 42 }, 'metin']) expect((await h.call('', 'POST', '/hata', kotu)).status).toBe(400);
     expect((await h.call('', 'POST', '/hata', { ileti: 'b'.repeat(9000) })).status).toBe(413);
     for (let i = 0; i < 40; i++) await h.call('', 'POST', '/hata', { ileti: `döngü ${i}` });
@@ -126,7 +128,7 @@ describe('hata kaydı', () => {
   });
 
   it('kayıt yazılamazsa fırlatmaz', () => {
-    expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: { toString: () => { throw new Error('x'); } } })).toBe(true);
+    expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: { toString: () => { throw new Error('x'); } } })).toEqual(expect.any(Number));
   });
 
   it('ekran tarafı: zararsız ve başka kökenden hata gönderilmez; aynı ileti dakikada bir, açılışta en çok 10', async () => {

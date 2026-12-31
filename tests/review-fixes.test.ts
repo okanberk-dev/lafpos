@@ -218,6 +218,9 @@ describe('inceleme düzeltmeleri', () => {
     applySale(sent.receipt.id, { basketID: sent.receipt.id, status: 0, paymentItems: [{ type: 3, amount: sent.receipt.amount }] }, 'webhook');
     expect(await h.ok<OrderDTO>('kasa', 'GET', `/orders/${o.id}`)).toMatchObject({ status: 'acik', paid: 0 });
     expect((await audit('alarm')).some((a) => a.action === 'okc.late_paid')).toBe(true);
+    // Parası cihazda: uyarısı kapatılmadan iptal edilmez (K-301)
+    expect(await h.call('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Cihazda vazgeçildi' })).toMatchObject({ status: 409, json: { code: 'okc_alindi' } });
+    await h.ok('mudur', 'POST', `/okc/para-uyarilari/${sent.receipt.id}/onay`, {});
     await h.ok('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Cihazda vazgeçildi' });
   });
 

@@ -3,14 +3,16 @@ import { Ban, CheckCircle2, Loader2, MonitorSmartphone, RefreshCw, XCircle } fro
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl, tlShort } from '@shared/money';
-import type { OrderDTO } from '@shared/types';
+import type { OrderDTO, ParaUyariKodu } from '@shared/types';
+import { kodEki, uyariAnahtari } from '@shared/uyari-kodlari';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/misc';
 import { deviceCopyHere } from '@/lib/after-payment';
-import { errorMessage, get, post } from '@/lib/api';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { type Ceviri, useT } from '@/lib/dil';
+import { gonderilmedi } from '@/lib/cihaz-gonderimi';
+import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
 import { canliMetin } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
 import { useSepetIptal } from '@/lib/okc-sepet';
@@ -35,12 +37,18 @@ export interface ReceiptDTO {
   completedAt: number | null;
   /** Fişin AsilPOS'ta oluşturduğu ödemeler (tamamlanınca); eski sunucu göndermez */
   paymentIds?: string[];
+  /** Fişin para uyarısı (K-301, K-302): kapatılmış olsa da fişin yanında kodu yazar */
+  uyari?: { kod: ParaUyariKodu; acik: boolean; kayit: number | null; /** Kapatılmış K-301: adisyona elle işlenecek tutar */ elle?: number } | null;
+  /** Saklanan sepet; `istek`: gönderimin kimliği (`lib/cihaz-gonderimi.ts`) */
+  basket?: { istek?: string } | null;
 }
 
 const PENDING = ['gonderildi', 'kilitli'];
 
 /** Son sepetin özeti: "ödendi · Z 12 · fiş 34 · e-Arşiv …"; belge adları resmi adıyla kalır */
-function sonSepetMetni(t: Ceviri, r: ReceiptDTO): string {
+function sonSepetMetni(t: Ceviri, dil: Dil, r: ReceiptDTO): string {
+  // Para uyarısı fişin yanında da yazar, kapatıldıktan sonra da: kod hata kaydındaki satırı bulur
+  if (r.uyari) return `${r.uyari.kod === 'K-301' && r.error ? canliMetin(r.error) : t(uyariAnahtari(r.uyari.kod, 'baslik'))} ${kodEki(dil, r.uyari.kod, r.uyari.kayit)}`;
   if (r.status === 'hata') return r.error ? canliMetin(r.error) : t('yazarkasa.hata');
   if (r.status !== 'tamamlandi') return t(r.status === 'fis_iptal' ? 'yazarkasa.fisIptal' : 'yazarkasa.iptal');
   const parcalar = [t('yazarkasa.odendi')];
@@ -83,8 +91,24 @@ export function amountPaidHereOf(order: OrderDTO, receipts: ReceiptDTO[] | undef
  * gider; ödeme ve mali fiş cihazda alınır, sonuç gelince adisyon kendiliğinden kapanır. "Ödendi" sonucunu ödeme
  * penceresi karşılar (pencere Kapat'la kapatılmış olsa da); `onSend` sepetin bu cihazdan gittiğini ona bildirir.
  */
-export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderDTO; amount: number; items: { itemId: string; qty: number }[] | null; onSend?: () => void; auto?: boolean }) {
+export function OkcPanel({ order, items, onSend, gonderimKimligi, onReddedildi, onBelirsiz, onYinelendi, auto = false, elle = 0 }: {
+  order: OrderDTO;
+  amount: number;
+  items: { itemId: string; qty: number }[] | null;
+  onSend?: () => void;
+  /** Gönderimin kimliği ödeme penceresinindir: elle ve otomatik gönderim aynı sepeti iki kez yollamaz */
+  gonderimKimligi: () => { id: string; yineleme: boolean };
+  /** Sepet cihaza gitmedi (kesin ret) */
+  onReddedildi: () => void;
+  onBelirsiz: (id: string) => void;
+  /** Yinelenen gönderimin yanıtı: ilk sepetin bugünkü hâli */
+  onYinelendi: (r: ReceiptDTO, son: OrderDTO) => void;
+  auto?: boolean;
+  /** Cihazda alınmış, adisyona elle işlenecek tutar: önce o işlenir */
+  elle?: number;
+}) {
   const t = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -99,6 +123,8 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
       if (e.topic !== 'okc' || e.orderId !== order.id) return;
       qc.invalidateQueries({ queryKey: ['okc', order.id] });
       qc.invalidateQueries({ queryKey: ['order', order.id] });
+      // Kodlu para uyarısı (K-301, K-302) bildirim değil: kendi kutusunda, kapatılana kadar durur (components/ParaUyarisi.tsx)
+      if (e.kod) return;
       if (e.kind === 'okc.cancelled' || e.kind === 'okc.error' || e.kind === 'okc.void') toast.warn(e.message ? canliMetin(e.message) : t('yazarkasa.cihazIptal'));
     });
   }, [order.id, qc]);
@@ -107,15 +133,20 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
 
   const send = async () => {
     setBusy(true);
+    const { id: requestId, yineleme } = gonderimKimligi();
     // İstek gitmeden: yanıtı kaybolan sepet de cihaza ulaşmış olabilir (okc_unknown), ödenirse sonuç bu cihazda karşılanır
     onSend?.();
     try {
       // Nüsha basan kasa ekranıysa cihaz ödeyince nüsha sunucuda bekler (useDeviceCopies müşteri ve işyeri nüshasını kendi ayarıyla basar)
-      await post(`/okc/orders/${order.id}/send`, { items, storeCopy: deviceCopyHere(boot) });
+      const res = await post<{ receipt: ReceiptDTO; order: OrderDTO }>(`/okc/orders/${order.id}/send`, { items, storeCopy: deviceCopyHere(boot), requestId });
       await qc.invalidateQueries({ queryKey: ['okc', order.id] });
+      if (yineleme && !PENDING.includes(res.receipt.status)) return onYinelendi(res.receipt, res.order);
       toast.info(provider === 'simulator' ? t('yazarkasa.egitimeGitti') : boot.integrations.okc.mode === 'anlik' ? t('yazarkasa.gonderildi') : t('yazarkasa.listeyeEklendi'));
     } catch (e) {
-      toast.err(errorMessage(e));
+      // Yanıt gelmedi: sepet cihaza ulaşmış, ödeme alınmış olabilir (K-303); uyarı pencerenin altında, sonuç belli olana dek durur
+      if (e instanceof ApiError && gonderilmedi(e)) onReddedildi();
+      if (e instanceof ApiError && e.code === 'network') onBelirsiz(requestId);
+      else toast.err(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -135,15 +166,21 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
   // ödemesi de kalem taşımayabilir; hangisinin cihazdan geldiğini fişin paymentIds'i söyler)
   const splitOpen = !!order.split?.shares.length;
   const amountPaidHere = amountPaidHereOf(order, receipts.data);
-  const blocked = items?.length
-    ? splitOpen
-      ? t('yazarkasa.bolunmus')
-      : null
-    : amountPaidHere
+  // Parası cihazda alınmış, adisyona yazılamamış fiş: uyarısı kapatılmadan yeni sepet gitmez (sunucu okc_alindi)
+  const alinmis = !!receipts.data?.some((r) => r.uyari?.acik && r.uyari.kod === 'K-301');
+  const blocked = alinmis
+    ? t('odeme.adim.cihazdaAlindi')
+    : elle > 0
+      ? t('odeme.elleBildirim', { tutar: tl(elle) })
+    : items?.length
       ? splitOpen
-        ? t('yazarkasa.payAlindi')
-        : t('yazarkasa.tutarAlindi')
-      : null;
+        ? t('yazarkasa.bolunmus')
+        : null
+      : amountPaidHere
+        ? splitOpen
+          ? t('yazarkasa.payAlindi')
+          : t('yazarkasa.tutarAlindi')
+        : null;
 
   return (
     <div className="rounded-xl border border-line p-3">
@@ -187,7 +224,7 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
             )}
           </div>
         </div>
-      ) : auto ? (
+      ) : auto && elle <= 0 ? (
         <p className="text-[13px] text-ink-2">{t('yazarkasa.otomatik')}</p>
       ) : blocked ? (
         <p className="text-[13px] text-ink-2">{blocked}</p>
@@ -227,7 +264,7 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
             <Ban className="size-3.5 shrink-0 text-muted" />
           )}
           <span className="text-muted">
-            {t('yazarkasa.sonSepet', { durum: sonSepetMetni(t, last) })}
+            {t('yazarkasa.sonSepet', { durum: sonSepetMetni(t, dil, last) })}
           </span>
         </div>
       )}

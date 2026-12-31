@@ -1,4 +1,5 @@
 import { FOTO_KISA_KENAR_MIN, FOTO_KUCULT, FOTO_KUCULT_ADIMLARI, FOTO_MAX_BAYT, FOTO_METIN, fitWithin } from '@shared/gun-fotografi';
+import { KullaniciHatasi } from './uyari-sinifi';
 
 /**
  * Gün sonu fotoğrafının tarayıcıdaki hazırlığı (GF1; shared/gun-fotografi.ts): seçilen dosya çözülür, panelin kuralıyla
@@ -6,7 +7,7 @@ import { FOTO_KISA_KENAR_MIN, FOTO_KUCULT, FOTO_KUCULT_ADIMLARI, FOTO_MAX_BAYT, 
  * kodlama konum gibi EXIF bilgilerini de atar. Görsel kasa sunucusuna gider; panele imzayla sunucu iletir
  */
 
-export class FotoHazirlikHatasi extends Error {}
+export class FotoHazirlikHatasi extends KullaniciHatasi {}
 
 const TURLER = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

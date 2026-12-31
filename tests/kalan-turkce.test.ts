@@ -34,7 +34,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['ui.karekod.cizilemedi', '{ad} çizilemedi'],
   ['ui.karekod.uzun', 'Karekod çizilemedi: adres çok uzun'],
   ['ayarlar.yazici.denemeGitti', 'Deneme fişi yazıcıya doğrudan gönderildi'],
-  ['ayarlar.yazici.denemeTarayici', 'Yazıcıya doğrudan ulaşılamadı; fiş tarayıcıdan basıldı. Yazıcının ağ adresini ve açık olduğunu kontrol edin'],
+  ['ayarlar.yazici.denemeTarayici', 'Kasa yazıcıya ulaşamadı; fiş tarayıcıdan gönderildi. Kâğıt çıkmadıysa yazıcının açık olduğuna ve ağ adresine bakın'],
 ];
 
 describe('sözlük', () => {

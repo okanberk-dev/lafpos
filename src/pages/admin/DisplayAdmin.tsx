@@ -135,6 +135,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       toast.err(e instanceof GorselHatasi ? sunucuMetni(dil, e.message) : errorMessage(e));
       return;
     }
+    // uyari-kodsuz: form
     if (files.length > room) toast.err(t('musteriEkraniAyar.gorsel.fazla', { MUSTERI_GORSEL_MAX, room }));
     await write([...saved, ...prepared], t('musteriEkraniAyar.gorsel.eklendi'));
   };

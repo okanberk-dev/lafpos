@@ -1,6 +1,9 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { type UyariKod, uyariKoduMu } from '@shared/uyari-kodlari';
 import { db, schema } from '../db/client';
 import { maskele } from './maskele';
+import { installedVersion } from './surum';
+import { sunucuSinifi, type SunucuUyarisi } from './uyari-sinifi';
 
 export { maskele };
 
@@ -14,6 +17,9 @@ export { maskele };
  * adresteki anahtar türü sorgu değerleri, veritabanı hatasının parametreleri, e-posta, telefon ve kart numarasına
  * benzeyen diziler maskelenir (`maskele`). Aynı hata (kaynak + ileti + yer) 10 dakika içinde yeniden gelirse yeni
  * satır açılmaz, sayısı artar. En çok `HATA_KAYDI_EN_COK` satır tutulur.
+ *
+ * Ayrıntının ilk satırı uyarının kodu ve sürüm ("K-101 · 0.136.0"; shared/uyari-kodlari.ts), ayrı sütun değil: önceki
+ * sürüme dönüş açık kalır. Satırın numarası uyarıda "kayıt 12" diye yazar.
  */
 
 export type HataKaynagi = 'sunucu' | 'surec' | 'ekran';
@@ -54,14 +60,22 @@ export interface HataGirdisi {
   yer?: unknown;
   yigin?: unknown;
   at?: number;
+  /** Uyarının kodu ve hatanın çıktığı sürüm: ayrıntının ilk satırı */
+  kod?: UyariKod;
+  surum?: string | null;
 }
 
-/** Hatayı kaydeder; hiçbir zaman fırlatmaz. Döner: yazıldı mı (birleştirme de yazıldı sayılır) */
-export function hataKaydet(g: HataGirdisi): boolean {
+/** Sürüm adı biçimi (sekmenin bildirdiği de buradan geçer) */
+const SURUM = /^\d{1,4}(?:\.\d{1,4}){2}(?:-[\w.]{1,16})?$/;
+const surumOf = (v: unknown): string | null => (typeof v === 'string' && SURUM.test(v) ? v : null);
+
+/** Hatayı kaydeder; hiçbir zaman fırlatmaz. Döner: satırın numarası (birleştirildiyse var olan satırınki), yazılamadıysa null */
+export function hataKaydet(g: HataGirdisi): number | null {
   try {
     const ileti = kirp(g.ileti, ILETI_EN_UZUN) ?? 'Bilinmeyen hata';
     const yer = kirp(g.yer, YER_EN_UZUN);
-    const ayrinti = yiginOf(g.yigin);
+    const surum = surumOf(g.surum);
+    const ayrinti = [g.kod ? [g.kod, surum].filter(Boolean).join(' · ') : null, yiginOf(g.yigin)].filter(Boolean).join('\n') || null;
     const at = g.at ?? Date.now();
     const t = schema.errorLog;
     const ayni = db
@@ -73,33 +87,47 @@ export function hataKaydet(g: HataGirdisi): boolean {
       .get();
     if (ayni) {
       db.update(t).set({ sayi: sql`${t.sayi} + 1`, sonAt: at }).where(eq(t.id, ayni.id)).run();
-      return true;
+      return ayni.id;
     }
     const r = db.insert(t).values({ at, kaynak: g.kaynak, ileti, yer, ayrinti, sonAt: at }).returning({ id: t.id }).get();
     if (r && r.id > HATA_KAYDI_EN_COK) db.delete(t).where(sql`${t.id} <= ${r.id - HATA_KAYDI_EN_COK}`).run();
-    return true;
+    return r?.id ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** Sunucunun beklenmeyen hatası (app.onError'un 500 kolu): yer "YÖNTEM /yol" (sorgu yazılmaz) */
-export function sunucuHatasi(method: string, path: string, err: unknown): void {
-  const e = err instanceof Error ? err : null;
-  hataKaydet({ kaynak: 'sunucu', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: `${method} ${path}`, yigin: e?.stack });
+/** Uyarının ekrana giden parçaları: neden kodu ve hata kaydının satırı (yazılamadıysa yok) */
+export interface KayitliUyari extends SunucuUyarisi {
+  kayit?: number;
 }
 
-/** Ekrandan gelen bildirim (`POST /api/hata`): gövde zaten ayrıştırılmış; alan dışı her şey atılır, süzgeçten geçer */
-export function ekranHatasi(raw: unknown, now = Date.now()): 'yazildi' | 'reddedildi' | 'sinir' {
-  if (!raw || typeof raw !== 'object') return 'reddedildi';
-  const b = raw as { ileti?: unknown; yer?: unknown; yigin?: unknown };
-  if (typeof b.ileti !== 'string' || !b.ileti.trim()) return 'reddedildi';
+/**
+ * Sunucunun tanınmayan hatası (app.onError'un 500 kolu): yer "YÖNTEM /yol" (sorgu yazılmaz). Döner: yanıta eklenecek kod
+ * (server/lib/uyari-sinifi.ts) ve kayıt numarası. `kod` verilirse kayda o yazılır (yazarkasanın K-301'i)
+ */
+export function sunucuHatasi(method: string, path: string, err: unknown, kod?: UyariKod): KayitliUyari {
+  const e = err instanceof Error ? err : null;
+  const sinif: SunucuUyarisi = kod ? { kod } : sunucuSinifi(err);
+  const kayit = hataKaydet({ kaynak: 'sunucu', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: `${method} ${path}`, yigin: e?.stack, kod: sinif.kod, surum: installedVersion().version });
+  return { ...sinif, ...(kayit == null ? {} : { kayit }) };
+}
+
+/**
+ * Ekrandan gelen bildirim (`POST /api/hata`): gövde zaten ayrıştırılmış; alan dışı her şey atılır, süzgeçten geçer. Kod
+ * yalnız listedeyse, sürüm yalnız sürüm biçimindeyse yazılır. Döner: durum ve satırın numarası
+ */
+export function ekranHatasi(raw: unknown, now = Date.now()): { durum: 'yazildi' | 'reddedildi' | 'sinir'; kayit?: number } {
+  if (!raw || typeof raw !== 'object') return { durum: 'reddedildi' };
+  const b = raw as { ileti?: unknown; yer?: unknown; yigin?: unknown; kod?: unknown; surum?: unknown };
+  if (typeof b.ileti !== 'string' || !b.ileti.trim()) return { durum: 'reddedildi' };
   if (now - ekranPencere.bas > EKRAN_PENCERE_MS) ekranPencere = { bas: now, sayi: 0 };
-  if (ekranPencere.sayi >= EKRAN_EN_COK) return 'sinir';
+  if (ekranPencere.sayi >= EKRAN_EN_COK) return { durum: 'sinir' };
   ekranPencere.sayi++;
   // Yer yalnız sayfa yolu: sorgu ve parça atılır (adreste kimlik ya da arama metni olabilir)
   const yer = typeof b.yer === 'string' ? b.yer.split(/[?#]/)[0] : null;
-  return hataKaydet({ kaynak: 'ekran', ileti: b.ileti, yer, yigin: b.yigin, at: now }) ? 'yazildi' : 'reddedildi';
+  const kayit = hataKaydet({ kaynak: 'ekran', ileti: b.ileti, yer, yigin: b.yigin, at: now, kod: uyariKoduMu(b.kod) ? b.kod : 'K-901', surum: surumOf(b.surum) });
+  return kayit == null ? { durum: 'reddedildi' } : { durum: 'yazildi', kayit };
 }
 
 /** Testler için: ekran süzgecini sıfırlar */

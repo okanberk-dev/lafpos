@@ -390,6 +390,7 @@ export default function CashPage() {
     if (!fillFor || busy) return;
     // Föy nakit sayımıyla kaydedilir: "Sayılmadı" görünen sayaç ₺0 sayılmış gibi yazılmaz
     if (!countStarted(fillCount)) {
+      // uyari-kodsuz: form
       toast.warn(t('kasa.foy.onceSay'));
       return;
     }

@@ -4,14 +4,18 @@ import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-qu
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
+import type { BootstrapDTO } from '@shared/types';
 import { App } from './App';
 import { AcilisGozcu } from './components/Acilis';
+import { HataSiniri } from './components/HataSiniri';
 import { ConfirmHost } from './components/ui/Confirm';
 import { DemoFailed, DemoFrame } from './demo/DemoBar';
 import { ApprovalHost } from './lib/approval';
 import { acilisAsama } from './lib/acilis';
+import { useAuth } from './lib/auth';
 import { DEMO, startDemo } from './lib/demo';
 import { hataKaydiniKur } from './lib/hata-kaydi';
+import { useLive } from './lib/live';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
 import { chooseShop, listeBayat, REMOTE, remoteShopsQuery, SHOP_PARAM, storedShop, subeKapandi } from './lib/remote';
@@ -21,6 +25,8 @@ import { sorguAyarlari } from './lib/sorguAyarlari';
 import { initDil } from './lib/dil';
 import { initTheme } from './lib/theme';
 import { Toaster } from './lib/toast';
+import { uyariBaglaminiKur } from './lib/uyari-baglami';
+import { kopuklukKur } from './lib/uyari-sinifi';
 import './index.css';
 
 // Demo /demo altında yayınlanır (vite.config.ts); kasada kök
@@ -84,6 +90,9 @@ const queryClient: QueryClient = new QueryClient({
 // Oturum kapanınca (Kilitle, otomatik kilit, çıkış, oturum düştü) önbellek boşalır: kasada sonra giren kişi öncekinin
 // verisini bir an bile görmez (kör kasiyer patronun ara raporunu, cirosunu ve beklenen nakdini; AGENTS.md kural 3)
 onSessionEnd(() => queryClient.clear());
+// "Kopyala"nın ekrandan bildiği şube ve rol; bağlantı kopukken inmeyen parça "sürüm farklı" sayılmaz (src/lib/uyari-sinifi.ts)
+uyariBaglaminiKur(() => ({ rol: useAuth.getState().me?.role ?? null, sube: queryClient.getQueryData<BootstrapDTO>(['bootstrap'])?.branchName ?? null }));
+kopuklukKur(() => useLive.getState().status === 'kopuk' || navigator.onLine === false);
 
 // Dokunmatik ekranlı bilgisayar (kasa): fare de bağlı olsa dokunmatik ölçüler açılır (index.css `pointer-coarse`)
 try {
@@ -99,18 +108,21 @@ function render() {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter basename={basename}>
-          {DEMO ? (
-            <DemoFrame>
+          {/* Çizilemeyen ekran boş sayfa bırakmaz: ne olduğu ve ne yapılacağı yazar */}
+          <HataSiniri kok>
+            {DEMO ? (
+              <DemoFrame>
+                <App />
+              </DemoFrame>
+            ) : (
               <App />
-            </DemoFrame>
-          ) : (
-            <App />
-          )}
-          <AcilisGozcu />
-          <ApprovalHost />
-          <ConfirmHost />
-          <Toaster />
-          <PrintHost />
+            )}
+            <AcilisGozcu />
+            <ApprovalHost />
+            <ConfirmHost />
+            <Toaster />
+            <PrintHost />
+          </HataSiniri>
         </BrowserRouter>
       </QueryClientProvider>
     </StrictMode>,
@@ -121,7 +133,11 @@ function render() {
 if (DEMO) {
   // Tarayıcı demosu: önce sayfanın içindeki AsilPOS sunucusu açılır (ilk açılışta örnek gün kurulur)
   acilisAsama('demo');
-  startDemo().then(render, (e: unknown) => root.render(<DemoFailed error={e} />));
+  startDemo().then(render, (e: unknown) => {
+    // Ekran kodu yazar (K-901); asıl neden konsolda, demonun hata kaydı yok
+    console.error('[demo]', e);
+    root.render(<DemoFailed error={e} />);
+  });
 } else if (REMOTE && !new URLSearchParams(window.location.search).has('uzaktan')) {
   // AsilPOS Uzaktan: kafe henüz bağlanmadıysa (yalnız örnek özet var) site tam etkileşimli demoyu açar. Kafe
   // bağlanınca uzaktan görünüm açılır; ?uzaktan=1 örnek özetle uzaktan görünümde kalır. Üyelik açıksa demoya

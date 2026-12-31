@@ -37,6 +37,7 @@ const BUTUN_DOSYA = [
   'src/lib/download.ts', // Adları `navMetni` çevirir
   'src/lib/print.tsx', // Kâğıt: şubenin dilinde
   'src/pages/cash/DayCloseGuide.tsx', // Asılan kâğıt (Türkiye kafesi)
+  'src/lib/hata-kaydi-metin.ts', // Desteğe giden metin: ekranın dilinden bağımsız Türkçe
   'src/pages/admin/AuditAdmin.tsx', // Eylem adları `denetim.eylem.` ile eşleşir
 ];
 /** Öteki dosyalarda kalan sabitler: sunucuya giden ya da sunucudan gelen değer, sözlükte karşılığı olan ad */
@@ -54,6 +55,7 @@ const SABITLER: Record<string, string[]> = {
   'src/lib/reportLabels.ts': ['önceki ay', 'geçen hafta', 'önceki ay', 'geçen hafta'],
   'src/lib/siteAlerts.ts': ['Kısık', 'Yüksek'],
   'src/lib/text.ts': ['Sürüm bilinmiyor', 'Sürüm', 'Sürüm'],
+  'src/lib/uyari-sinifi.ts': ['Böyle bir uç yok'],
   'src/pages/admin/PlatformsAdmin.tsx': ['PLATFORM ÜRÜNÜ'],
   'src/pages/kontrol/FiyatPenceresi.tsx': ['bugünkü fiyatında'],
   'src/pages/kontrol/yardimci.ts': ['Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez ({gecmis}’ten edilir); dokunursanız bu satır için yeni istek gider'],
@@ -189,7 +191,7 @@ describe('sunucunun metinleri', () => {
 });
 
 /** `fmtDateTime` (Türkçe biçim) yalnız burada kullanılır: ortak biçim, Türkçe destek metni, Türkçe kasa kâğıtları; açılış ekranı Uzaktan'ın diliminde */
-const TURKCE_TARIH = ['src/lib/rapor-bicim.ts', 'src/lib/print.tsx', 'src/pages/admin/HataKaydiAdmin.tsx', 'src/pages/cash/ZView.tsx'];
+const TURKCE_TARIH = ['src/lib/rapor-bicim.ts', 'src/lib/print.tsx', 'src/lib/hata-kaydi-metin.ts', 'src/pages/cash/ZView.tsx'];
 
 describe('tarih ve büyük harf', () => {
   it('ekranlar tarihi seçili dilin biçimiyle yazar (tarihSaat); Türkçe biçim yalnız izinli dosyalarda', () => {

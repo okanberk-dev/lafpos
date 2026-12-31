@@ -2,6 +2,7 @@
 import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, gecerliDil, hataDegerleriniCoz, magazaAnahtari, t } from '@shared/dil';
 import { paraAdi, tl } from '@shared/money';
 import { etkinMagaza, iletiCevirisi, sunucuMetni } from './sunucu-metni';
+import { KullaniciHatasi, panelKodu, sinifMetni, uyariSinifi } from './uyari-sinifi';
 
 export class ApiError extends Error {
   constructor(
@@ -82,6 +83,9 @@ function sureSinyali(ms: number): AbortSignal {
   return c.signal;
 }
 
+/** Gövdeli ama yalnız okuyan istekler (arama, önizleme) ve giriş: yanıtı gelmezse "yapılmış olabilir" denmez */
+const SORGU = /\/(login|ara|preview|onizle|onizleme|sayilar)(\?|$)/;
+
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, secenek?: ApiSecenek): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   const shop = secenek?.dukkan || shopHeader;
@@ -93,11 +97,18 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   const held = cacheKey ? tagged.get(cacheKey) : undefined;
   if (held) headers['if-none-match'] = held.tag;
   let res: Response;
+  // Süre dolduysa istek kasaya ulaşmış olabilir (K-202); davranış ağ hatasıyla aynı. Yanıtı gelmeyen yazma da işlenmiş
+  // olabilir: cümle önce kayda baktırır (src/lib/uyari-sinifi.ts)
+  const yanitYok = (e: unknown) =>
+    new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', {
+      ...(secenek?.sureMs && (e as { name?: string } | null)?.name === 'AbortError' ? { zamanAsimi: true } : {}),
+      ...(method !== 'GET' && !SORGU.test(path) ? { yazma: true } : {}),
+    });
   try {
     const sinir = secenek?.sureMs ? { signal: sureSinyali(secenek.sureMs) } : {};
     res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...sinir });
-  } catch {
-    throw new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', {});
+  } catch (e) {
+    throw yanitYok(e);
   }
   if (res.status === 304 && held && cacheKey) {
     // Değişmedi: aynı nesne döner (sorgu yeniden çizilmez), adres en yeniler arasına geçer
@@ -106,12 +117,16 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     return held.data as T;
   }
   let data: unknown = null;
-  const text = await res.text();
+  // Yanıtın başı gelip gövdesi gelmediyse de sonuç bilinmiyor: ağ hatası sayılır
+  const text = await res.text().catch((e: unknown) => {
+    throw yanitYok(e);
+  });
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
-      data = { error: text };
+      // JSON olmayan hata gövdesi (ara sunucunun sayfası) ekrana yazılmaz: durumun anlamı yazılır
+      data = res.ok ? { error: text } : null;
     }
   }
   if (!res.ok) {
@@ -146,17 +161,33 @@ export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body
 export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /**
- * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce yanıtın sözlük anahtarı
- * (`anahtar`, kişinin ya da şubenin dili Türkçe değilse gelir), sonra iletinin kendisi (`sunucu.` anahtarları) ve hata
- * kodunun karşılığı aranır (`hataCevirisi`), en son ileti başka bir işin bilinen metni mi diye bakılır (`sunucuMetni`); o da
- * yoksa sunucunun Türkçe iletisi gösterilir
+ * Ekrana kodla yansıyan tanınmayan hata (K-901) hata kaydına da gider (src/lib/hata-kaydi.ts kurar; o dosya bunu içe
+ * aktarır): asıl metni ekranda yazmaz, geliştirici kayıtta bulur
+ */
+let taninmayaniBildir: (e: unknown) => void = () => undefined;
+export function taninmayanBildirimiKur(fn: (e: unknown) => void) {
+  taninmayaniBildir = fn;
+}
+
+/**
+ * Kullanıcıya gösterilecek hata metni. Kişinin düzeltemediği ya da sonucu belirsiz hata (ağ, 500, bozuk ekran) kodun
+ * cümlesiyle ve sonunda koduyla döner (src/lib/uyari-sinifi.ts); tanınmayan hatanın ham iletisi hiç gösterilmez. Sunucu
+ * metni Türkçe yazar; dil Türkçe değilken önce yanıtın sözlük anahtarı (`anahtar`, kişinin ya da şubenin dili Türkçe
+ * değilse gelir), sonra iletinin kendisi (`sunucu.` anahtarları) ve hata kodunun karşılığı aranır (`hataCevirisi`), en son
+ * ileti başka bir işin bilinen metni mi diye bakılır (`sunucuMetni`); o da yoksa sunucunun Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
   // `.map(errorMessage)` sırayı ikinci değer olarak verir: geçerli dil değilse etkin dil
   const d = gecerliDil(dil) ? dil : etkinDil();
-  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, d, e.message) ?? sunucuMetni(d, e.message);
-  if (e instanceof Error) return e.message;
-  return cevir(d, 'hata.beklenmeyen');
+  if (e instanceof KullaniciHatasi) return e.message;
+  const s = uyariSinifi(e);
+  if (s?.kod === 'K-901') taninmayaniBildir(e);
+  // Yetki reddinin nedenini sunucu söyler ("Bu işlemi yalnız patron yapar"): cümle onunki, kod yalnız sayfada (ErrorState)
+  if (s && s.kod !== 'K-204') return sinifMetni(s, d);
+  if (!(e instanceof ApiError)) return cevir(d, 'hata.beklenmeyen');
+  const metin = hataCevirisi(e.code, e.status, e.data, d, e.message) ?? sunucuMetni(d, e.message);
+  const p = panelKodu(e);
+  return p && !metin.includes(p) ? `${metin} (${p})` : metin;
 }
 
 /**

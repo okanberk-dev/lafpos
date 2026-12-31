@@ -1048,8 +1048,9 @@ Kasa yerel sunucudur: satış, masa, ödeme ve Pavo internetsiz çalışır; aç
   sürüyor". Bekleyen kayıt olmasa da görünür, düğmesi ve sesi yok, internet gelince kendiliğinden kalkar (en geç bir
   dakika). Bağlantı kurulmamış kasada çıkmaz (`GET /api/sync/internet` yanıtındaki `online`; eski arayüz alanı yok sayar).
 - **Anlaşılır hata:** dışarıya giden bir istek yanıt alamazsa (ad çözülemedi, bağlantı kurulamadı, zaman aşımı) ekran
-  "Beklenmeyen bir hata oluştu" yerine 503 ve "İnternet yok: siteye ulaşılamadı, satış sürüyor" der (`server/app.ts`).
-  Kasanın kendi hataları 500 kalır.
+  503 yanıtının cümlesini ve kodunu yazar (K-501, `server/app.ts`). Kasanın kendi hataları 500 kalır: ekranda nedenin kodu
+  (disk dolu K-101, kayıt dosyası kilitli K-102 ya da bozuk K-103, tanınmayan K-900) ve hata kaydının numarası yazar
+  (`docs/UYARILAR.md`).
 - **Online siparişin aşaması:** internet yokken "Hazırlanıyor", "Hazır" (masaya götürüldü, kuryeye verildi) ve "Teslim
   edildi" 8 sn beklemeden kasada uygulanır, kasiyer "İnternet yok: kasada uygulandı, site internet gelince
   güncellenecek" bildirimini görür; yazım sitenin giden kutusunda bekler (sipariş başına tek kayıt, son basılan
@@ -1430,5 +1431,8 @@ tutulur. İleti, yer ve yığın kırpılır; adresteki anahtar türü sorgu de�
 belirteci, 32 karakterden uzun belirteç dizileri, e-posta, telefon ve kart numarasına benzeyen rakam dizileri ve veritabanı
 hatasının parametreleri (`params: …`; müşteri adı, telefon, adres taşıyabilir) maskelenir, yığında yalnız `at …` satırları
 kalır; istek gövdesi hiç yazılmaz. Kayıt yazılamazsa sessizce geçer. Görmek: Yönetim › Hata kaydı
-(ayar yetkisi; `GET /api/admin/hata-kaydi`, son 100), "Kopyala" düz metin verir. Bekçinin `logs\sunucu.log`'u aynen sürer.
+(ayar yetkisi; `GET /api/admin/hata-kaydi`, son 100), "Kopyala" düz metin verir: başında kasa programının ve ekranın
+sürümü ile bağlantıların durumu, kayıt yokken de. Satırın kodu ve sürümü ayrıntının ilk satırındadır ("K-900 · 0.136.0");
+ekrandaki uyarı aynı satırın numarasını yazar ("(K-900, kayıt 12)"), Uzaktan ve demo dışında kodlu uyarılar cihazda da
+durur (Yardım › Son uyarılar, 24 saat). Bekçinin `logs\sunucu.log`'u aynen sürer.
 

@@ -141,11 +141,11 @@ describe('2. dış ağ hatası', () => {
       for (const path of ['/__dene/ag', '/__dene/zaman']) {
         const r = await app.request(path);
         expect(r.status).toBe(503);
-        expect(await r.json()).toEqual({ error: 'İnternet yok: siteye ulaşılamadı, satış sürüyor', code: 'internet' });
+        expect(await r.json()).toEqual({ error: 'İnternet yok: siteye ulaşılamadı, satış sürüyor', code: 'internet', kod: 'K-501' });
       }
       const r = await app.request('/__dene/ic');
       expect(r.status).toBe(500);
-      expect(await r.json()).toEqual({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' });
+      expect(await r.json()).toEqual({ error: 'Beklenmeyen bir hata oluştu', code: 'internal', kod: 'K-900', kayit: expect.any(Number) });
     } finally {
       err.mockRestore();
       warn.mockRestore();

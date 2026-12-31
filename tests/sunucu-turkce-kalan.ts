@@ -138,6 +138,10 @@ export const KALAN: Record<string, readonly string[]> = {
     'Çok fazla hatalı PIN',
     'parolalı giriş',
   ],
+  // Müşteri ekranının görsel adresi: `<img>` açar, hata gövdesi hiçbir ekranda yazmaz
+  'server/routes/display.ts': [
+    'Görsel',
+  ],
   // Ayar dosyasının açıklama satırı
   'server/lib/ayar-dosyasi.ts': [
     '# Yönetim › Bağlantı bilgileri',
@@ -266,6 +270,7 @@ export const KALAN: Record<string, readonly string[]> = {
     '${name} siparişi, ödemesi platformda (online); iptali platformdan gelir',
     '${name} siparişi; teslim edip ödemesini alın ya da platformdaki iptali bekleyin',
     'Sepeti yazarkasada bekliyor; cihazda ödeyin ya da sepeti iptal edin',
+    'Ödemesi yazarkasada alındı, adisyona yazılmadı; tutarı “Başka yoldan aldım” ile işleyin ya da fişi cihazdan iptal edin',
     'Yazarkasadan mali fişi kesildi; kalanını kasadan alın ya da fişi cihazdan iptal edin',
     'Oda sayacı çalışıyor; önce sayacı durdurun',
     'açtı',

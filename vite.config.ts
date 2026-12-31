@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,29 @@ export function uzaktanDerlemesi(env: Record<string, string | undefined>, mode: 
 export function uzaktanSabiti(env: Record<string, string | undefined>, mode: string): Record<string, string> {
   return { 'import.meta.env.VITE_ASILPOS_UZAKTAN': JSON.stringify(uzaktanDerlemesi(env, mode) ? '1' : '0') };
 }
+
+/**
+ * Sekmenin kendi sürümü ve commit'i: uyarının "Kopyala" metnine yazılır (src/lib/uyari-baglami.ts). Sunucunun sürümü
+ * değildir: güncellemeden sonra açık kalan eski sekme eski sürümünü söyler. Commit bilinmiyorsa (git yok) boş kalır, ekranda
+ * yalnız sürüm yazar
+ */
+export function surumSabiti(env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const surum = (JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')) as { version?: string }).version ?? '';
+  let commit = env.VERCEL_GIT_COMMIT_SHA || env.GITHUB_SHA || '';
+  if (!commit) {
+    try {
+      commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+    } catch {
+      // Kurulum paketinden derlemede git yok
+    }
+  }
+  return {
+    'import.meta.env.VITE_ASILPOS_SURUM': JSON.stringify(surum),
+    'import.meta.env.VITE_ASILPOS_COMMIT': JSON.stringify(/^[0-9a-f]{7,40}$/.test(commit) ? commit.slice(0, 7) : ''),
+  };
+}
+
+const surumYaz = (): Plugin => ({ name: 'asilpos-sekme-surumu', config: () => ({ define: surumSabiti() }) });
 
 /** Açılış ekranında AsilPOS işaretinin bir katmanı: gövde noktaları harflerin, turuncu çizgi çekirdeğin yerinde */
 function isaretKatmani(sinif: string): string {
@@ -252,7 +276,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     define: uzaktanSabiti(loadEnv(mode, process.cwd(), 'VITE_'), mode),
-    plugins: [react(), tailwindcss(), yaziLisansi(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],
+    plugins: [react(), tailwindcss(), surumYaz(), yaziLisansi(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

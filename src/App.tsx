@@ -1,17 +1,20 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, type NavigateProps, Route, Routes, useLocation } from 'react-router';
 import type { Permission } from '@shared/permissions';
 import { AcilisBekle, AcilisEkrani, AcilisYonlendirme } from './components/Acilis';
+import { HataSiniri } from './components/HataSiniri';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/ui/Button';
 import { ADMIN_ROUTE_PERMS } from './components/admin/sections';
 import { DemoSerit } from './components/DemoSerit';
 import { PageLoading } from './components/ui/misc';
-import { ApiError, errorMessage, get } from './lib/api';
+import { KodSatiri } from './components/ui/Kopyala';
+import { ApiError, get } from './lib/api';
 import { useAuth, useCan } from './lib/auth';
 import { useBootQuery } from './lib/boot';
-import { useT } from './lib/dil';
+import { useDilDegeri, useT } from './lib/dil';
+import { ekranHatasi } from './lib/ekran-hatasi';
 import { useStalePageWatch } from './lib/buildWatch';
 import { bostaCalistir, yuklenebilir } from './lib/onYukleme';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from './lib/download';
@@ -103,6 +106,7 @@ function Authed() {
   const profil = useProfil();
   const can = useCan();
   const t = useT();
+  const dil = useDilDegeri();
   const satisYapar = can('siparis.al') || can('odeme.al');
   const bootHazir = !!boot.data;
 
@@ -141,13 +145,16 @@ function Authed() {
   // Üyeye henüz şube açılmamış (Erişim'de seçilmedi ya da hepsi kaldırıldı): sunucu sorunu değil, ne yapılacağı yazılır
   const subesiz = REMOTE && boot.error instanceof ApiError && boot.error.code === 'uye_subesiz';
   if (boot.isError || !boot.data) {
-    // Açılış ekranının hata hâli: marka yerinde, ne olduğu, Yeniden dene ve Çıkış. Uzaktan giriş parola sormadan
-    // giriyorsa Çıkış yok: aynı oturum hemen yeniden açılıp bu ekrana dönerdi, Yeniden dene yeter
+    // Açılış ekranının hata hâli: marka yerinde, ne olduğu (hatanın sınıfından: kasaya ulaşılamıyor, kasa programında sorun,
+    // ekran eski sürümde), Yeniden dene ve Çıkış. Uzaktan giriş parola sormadan giriyorsa Çıkış yok: aynı oturum hemen
+    // yeniden açılıp bu ekrana dönerdi, Yeniden dene yeter
+    const h = ekranHatasi(boot.error, dil);
     return (
       <AcilisEkrani
         hata={{
-          baslik: subesiz ? t('uzaktan.subesiz') : t('acilis.sunucuYok'),
-          metin: subesiz ? t('uzaktan.subesizMetin') : REMOTE ? errorMessage(boot.error) : t('acilis.sunucuYokMetin'),
+          baslik: subesiz ? t('uzaktan.subesiz') : (h.baslik ?? t('acilis.sunucuYok')),
+          metin: subesiz ? t('uzaktan.subesizMetin') : h.uzun,
+          kod: !subesiz && h.uyari && <KodSatiri uyari={h.uyari} ortali />,
           eylem: (
             <>
               <Button variant="primary" size="lg" loading={boot.isFetching} onClick={() => void boot.refetch()}>
@@ -186,39 +193,100 @@ function Authed() {
         demo && <DemoSerit />
       }
     >
-      <Suspense fallback={<PageLoading />}>
-        <Routes>
-          <Route path="/" element={<Yonlendir to={home} replace />} />
-          <Route path="/masalar" element={<Guard perm="siparis.al"><FloorPage /></Guard>} />
-          <Route path="/satis" element={<Guard perm="siparis.al"><CounterSalePage /></Guard>} />
-          <Route path="/adisyon/:id" element={<Guard perm={['siparis.al', 'odeme.al']}><OrderPage /></Guard>} />
-          <Route path="/siparisler" element={<Guard perm={['siparis.al', 'paket.yonet']}><OrdersPage /></Guard>} />
-          <Route path="/mutfak" element={<Guard perm={['mutfak.ekran', 'siparis.al']}><KitchenPage /></Guard>} />
-          <Route path="/kasa" element={<Guard perm={['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor']}><CashPage /></Guard>} />
-          <Route path="/cihaz" element={<Guard perm={['odeme.al', 'ayar.yonet']}><DevicePage /></Guard>} />
-          <Route path="/iade" element={<Guard perm="iade.yap"><IadePage /></Guard>} />
-          <Route path="/etiket" element={<Guard perm="etiket.bas"><EtiketPage /></Guard>} />
-          <Route path="/musteriler" element={<Guard perm="cari.yonet"><CustomersPage /></Guard>} />
-          <Route path="/rezervasyon" element={<Guard perm="rezervasyon.yonet"><ReservationsPage /></Guard>} />
-          <Route path="/raporlar/*" element={<Guard perm="rapor.gor"><ReportsPage /></Guard>} />
-          <Route path="/patron" element={<Guard perm="patron.panel"><PatronPage /></Guard>} />
-          {/* Sık sorulan sorular: oturum açan herkese; sorular kişinin yetkisine göre süzülür (src/lib/faq.ts). Uzaktan görünümde yok */}
-          {!REMOTE && <Route path="/yardim" element={<HelpPage />} />}
-          {/* Siteden kurulum: yalnız AsilPOS Uzaktan'da ve girişten sonra (kasada program zaten kurulu) */}
-          {REMOTE && <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />}
-          {REMOTE && <Route path={MERKEZ_PATH} element={<MerkezPage />} />}
-          {REMOTE && <Route path={KONTROL_PATH} element={<KontrolPage />} />}
-          {/* Bölümlerden birini açabilen girer (patron paneli Denetim kaydına, raporcu Genel bakışa); bölümün izni AdminPage'de */}
-          <Route path="/yonetim/*" element={<Guard perm={ADMIN_ROUTE_PERMS}><AdminPage /></Guard>} />
-          <Route path="*" element={<Yonlendir to="/" replace />} />
-        </Routes>
-      </Suspense>
+      <HataSiniri resetKey={location.pathname}>
+        <Suspense fallback={<PageLoading />}>
+          <Routes>
+            <Route path="/" element={<Yonlendir to={home} replace />} />
+            <Route path="/masalar" element={<Guard perm="siparis.al"><FloorPage /></Guard>} />
+            <Route path="/satis" element={<Guard perm="siparis.al"><CounterSalePage /></Guard>} />
+            <Route path="/adisyon/:id" element={<Guard perm={['siparis.al', 'odeme.al']}><OrderPage /></Guard>} />
+            <Route path="/siparisler" element={<Guard perm={['siparis.al', 'paket.yonet']}><OrdersPage /></Guard>} />
+            <Route path="/mutfak" element={<Guard perm={['mutfak.ekran', 'siparis.al']}><KitchenPage /></Guard>} />
+            <Route path="/kasa" element={<Guard perm={['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor']}><CashPage /></Guard>} />
+            <Route path="/cihaz" element={<Guard perm={['odeme.al', 'ayar.yonet']}><DevicePage /></Guard>} />
+            <Route path="/iade" element={<Guard perm="iade.yap"><IadePage /></Guard>} />
+            <Route path="/etiket" element={<Guard perm="etiket.bas"><EtiketPage /></Guard>} />
+            <Route path="/musteriler" element={<Guard perm="cari.yonet"><CustomersPage /></Guard>} />
+            <Route path="/rezervasyon" element={<Guard perm="rezervasyon.yonet"><ReservationsPage /></Guard>} />
+            <Route path="/raporlar/*" element={<Guard perm="rapor.gor"><ReportsPage /></Guard>} />
+            <Route path="/patron" element={<Guard perm="patron.panel"><PatronPage /></Guard>} />
+            {/* Sık sorulan sorular: oturum açan herkese; sorular kişinin yetkisine göre süzülür (src/lib/faq.ts). Uzaktan görünümde yok */}
+            {!REMOTE && <Route path="/yardim" element={<HelpPage />} />}
+            {/* Siteden kurulum: yalnız AsilPOS Uzaktan'da ve girişten sonra (kasada program zaten kurulu) */}
+            {REMOTE && <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />}
+            {REMOTE && <Route path={MERKEZ_PATH} element={<MerkezPage />} />}
+            {REMOTE && <Route path={KONTROL_PATH} element={<KontrolPage />} />}
+            {/* Bölümlerden birini açabilen girer (patron paneli Denetim kaydına, raporcu Genel bakışa); bölümün izni AdminPage'de */}
+            <Route path="/yonetim/*" element={<Guard perm={ADMIN_ROUTE_PERMS}><AdminPage /></Guard>} />
+            <Route path="*" element={<Yonlendir to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </HataSiniri>
     </AppShell>
   );
 }
 
+/**
+ * Açılışta oturum okunamadı (kasa yeniden açılıyor, ağ kopuk): oturum düşmez, ne olduğu yazılır ve yeniden denenir. Giriş
+ * ekranına dönmek kişinin seçimidir (o zaman oturum bu cihazda kapanır)
+ */
+function OturumOkunamadi({ hata }: { hata: unknown }) {
+  const t = useT();
+  const h = ekranHatasi(hata, useDilDegeri());
+  const [bekle, setBekle] = useState(false);
+  // Kasa geri gelince ekran kendiliğinden açılır: önceden bu durumda giriş ekranına düşülür, o da hata sürerken 5 sn'de bir
+  // sorardı (LoginPage `refetchInterval`); aynı aralık, kasanın kendi sunucusuna. Uzaktan'da yalnız ekrana dönünce ve ağ gelince
+  useEffect(() => {
+    let suruyor = false;
+    const sor = () => {
+      if (suruyor || document.visibilityState !== 'visible') return;
+      suruyor = true;
+      void useAuth
+        .getState()
+        .init()
+        .finally(() => {
+          suruyor = false;
+        });
+    };
+    document.addEventListener('visibilitychange', sor);
+    window.addEventListener('online', sor);
+    const sayac = REMOTE ? null : setInterval(sor, 5000);
+    return () => {
+      if (sayac) clearInterval(sayac);
+      document.removeEventListener('visibilitychange', sor);
+      window.removeEventListener('online', sor);
+    };
+  }, []);
+  const dene = () => {
+    setBekle(true);
+    void useAuth
+      .getState()
+      .init()
+      .finally(() => setBekle(false));
+  };
+  return (
+    <AcilisEkrani
+      hata={{
+        baslik: h.baslik ?? t('acilis.sunucuYok'),
+        metin: h.uzun,
+        kod: h.uyari && <KodSatiri uyari={h.uyari} ortali />,
+        eylem: (
+          <>
+            <Button variant="primary" size="lg" loading={bekle} onClick={dene}>
+              {t('acilis.yenidenDene')}
+            </Button>
+            <Button size="lg" variant="ghost" onClick={() => useAuth.getState().clear()}>
+              {t('acilis.giriseDon')}
+            </Button>
+          </>
+        ),
+      }}
+    />
+  );
+}
+
 export function App() {
-  const { me, ready, init } = useAuth();
+  const { me, ready, init, acilisHatasi } = useAuth();
   const location = useLocation();
 
   useEffect(() => {
@@ -241,6 +309,7 @@ export function App() {
     return <Suspense fallback={<PageLoading />}>{location.pathname === '/cagri' ? <PickupBoardPage /> : <CustomerDisplayPage />}</Suspense>;
   }
   if (!ready) return <AcilisBekle asama="oturum" />;
+  if (!me && acilisHatasi) return <OturumOkunamadi hata={acilisHatasi} />;
   if (!me) {
     if (location.pathname !== '/giris') return <Yonlendir to="/giris" replace state={{ from: location.pathname }} />;
     return REMOTE ? <RemoteLoginPage /> : DEMO ? <DemoRolePicker /> : <LoginPage />;

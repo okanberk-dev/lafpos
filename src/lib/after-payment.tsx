@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { DegisimDTO } from '@shared/degisim';
-import { cevir, type DilAnahtari } from '@shared/dil';
+import { cevir, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
 import { afterPaymentParts, afterPaymentPrints, bankEodSlipHere, isKasaHost, printOnce } from '@shared/odeme-fisi';
 import { fisDili } from '@shared/profil';
 import type { BootstrapDTO, CompKind, OrderDTO } from '@shared/types';
+import { kodluMetin } from '@shared/uyari-kodlari';
 // Yan modüller göreli yoldan (src/lib'deki öbürleri gibi): test ekranın kararını bu modülü yükleyip dener
 // (tests/isyeri-nushasi.test.ts; vitest'te yalnız @shared takma adı var)
 import { ApiError, get, post } from './api';
@@ -12,9 +13,20 @@ import { DegisimKagidi } from './degisim-kagidi';
 import { onLive, useLive } from './live';
 import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
+import { etkinMagaza } from './sunucu-metni';
+import { useToasts } from './toastStore';
+import { yarimKalmisOlabilir, yaziciyaUlasilamadi } from './yazici-uyarisi';
 
 /** Bu sekmede basılmış AsilPOS ödemeleri (ödeme kimliği): aynı ödeme ikinci kez basılmaz */
 const once = printOnce();
+
+/**
+ * Kendiliğinden basılan kâğıt çıkmadı (K-402): iş kayıtlı, yalnız kâğıt yok. Sessiz kalırsa müşteri fişsiz gider, bar
+ * siparişi görmez; söylenir ve nereden yeniden basılacağı yazılır
+ */
+function kagitCikmadi(anahtar: 'uyariKod.K402.metin' | 'uyariKod.K402.nusha' | 'uyariKod.K402.kapanis' | 'uyariKod.K402.degisim') {
+  useToasts.getState().push({ tone: 'warn', text: kodluMetin(etkinDil(), 'K-402', { anahtar: magazaAnahtari(anahtar, etkinMagaza()) }) });
+}
 
 /** Cihazın belgesinin fişteki adı (sözlük anahtarı; fişin dilinde, `fisDili`) */
 const DOC_LABEL: Record<string, DilAnahtari> = { okc_fis: 'fis.belge.okcFis', bilgi_fisi: 'fis.belge.bilgiFisi', e_arsiv: 'fis.belge.eArsiv', e_fatura: 'fis.belge.eFatura' };
@@ -57,7 +69,7 @@ export function printAfterPayment(opts: { key: string; boot: BootstrapDTO; order
         <StoreCopyReceipt key="i" order={order} boot={boot} payments={payments} cashier={cashier} />
       ),
     ),
-  ).catch(() => undefined);
+  ).catch(() => kagitCikmadi('uyariKod.K402.metin'));
 }
 
 /**
@@ -79,45 +91,58 @@ export function printAfterComp(opts: { boot: BootstrapDTO; order: OrderDTO; kind
         <StoreCopyReceipt key="i" order={order} boot={boot} payments={[]} cashier={cashier} comp={cevir(fisDili(boot.profil), `fis.ciroDisi.${opts.kind}`)} />
       ),
     ),
-  ).catch(() => undefined);
+  ).catch(() => kagitCikmadi('uyariKod.K402.kapanis'));
 }
 
 /** Değişim bitince müşteri nüshasının yerine tek değişim fişi: aynı ayar (kasa ekranı, fiş yazıcısı, müşteri nüshası açık) */
 export function printAfterExchange(boot: BootstrapDTO, belge: DegisimDTO) {
   if (!plannedParts(boot).includes('musteri') || !once(`degisim:${belge.id}`)) return;
-  void printEach([<DegisimKagidi key="d" boot={boot} belge={belge} />]).catch(() => undefined);
+  void printEach([<DegisimKagidi key="d" boot={boot} belge={belge} />]).catch(() => kagitCikmadi('uyariKod.K402.degisim'));
 }
+
+/** Bu sekmede çıkmış parçalar (`<fiş>:<parça>`): yazıcı ikinci kâğıtta susarsa yeniden denemede birincisi yinelenmez */
+const basilanParca = new Set<string>();
+/** Kâğıdın hiç çıkmadığı kesin olmayan denemeler: kilit açılınca sıfırlanmaz (`storeCopyQueue`) */
+const nushaDenemesi = new Map<string, number>();
 
 /**
  * Sunucudan alınan cihaz ödemesi nüshaları: her ödemenin müşteri ve işyeri nüshası (ayarı açık olanlar) ayrı yazdırma
  * işi, yazıcı her birinin sonunda keser. Fiş ve Z no'su cihazdan, saat ödemenin anı (nüsha geç basılsa da), kasiyer
- * ödemeyi alan kişi (görünmüyorsa bu ekrandaki kişi)
+ * ödemeyi alan kişi (görünmüyorsa bu ekrandaki kişi). Ağdaki yazıcıya ulaşılamadıysa reddedilir (`reddet`); yeniden
+ * denemede yalnız çıkmamış parçalar basılır
  */
-export function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreCopy[]): Promise<void> {
+export async function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreCopy[]): Promise<void> {
   const me = useAuth.getState().me?.name ?? null;
   const parts = plannedParts(boot);
   const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
   const belgeAdi = (tur: string | null | undefined) => (tur && DOC_LABEL[tur] ? cevir(fisDili(boot.profil), DOC_LABEL[tur]) : null);
   const kasiyer = (c: ClaimedStoreCopy) => c.payments.find((x) => x.userName)?.userName ?? me;
-  return printEach(
-    copies.flatMap((c) =>
-      parts.map((p) =>
-        p === 'musteri' ? (
-          <BillReceipt key={`${c.receiptId}-m`} order={c.order} boot={boot} sizeLabel={sizeLabel} copy cashier={kasiyer(c)} alinan={c.payments} />
-        ) : (
-          <StoreCopyReceipt
-            key={`${c.receiptId}-i`}
-            order={c.order}
-            boot={boot}
-            payments={c.payments}
-            device={{ receiptNo: c.device.receiptNo, zNo: c.device.zNo, docId: c.device.docId, docLabel: belgeAdi(c.device.docKind) }}
-            cashier={kasiyer(c)}
-            at={c.at}
-          />
-        ),
-      ),
-    ),
-  );
+  for (const c of copies) {
+    for (const p of parts) {
+      const parca = `${c.receiptId}:${p}`;
+      if (basilanParca.has(parca)) continue;
+      await printEach(
+        [
+          p === 'musteri' ? (
+            <BillReceipt key="m" order={c.order} boot={boot} sizeLabel={sizeLabel} copy cashier={kasiyer(c)} alinan={c.payments} />
+          ) : (
+            <StoreCopyReceipt
+              key="i"
+              order={c.order}
+              boot={boot}
+              payments={c.payments}
+              device={{ receiptNo: c.device.receiptNo, zNo: c.device.zNo, docId: c.device.docId, docLabel: belgeAdi(c.device.docKind) }}
+              cashier={kasiyer(c)}
+              at={c.at}
+            />
+          ),
+        ],
+        { reddet: true },
+      );
+      basilanParca.add(parca);
+    }
+    for (const p of parts) basilanParca.delete(`${c.receiptId}:${p}`);
+  }
 }
 
 /** Nüshanın sunucu uçları (server/routes/okc.ts › store-copies) */
@@ -141,6 +166,9 @@ const storeCopyApi: StoreCopyApi = {
       throw e;
     }
   },
+  birak: async (id, claim, yarim) => {
+    await post(`/okc/store-copies/${encodeURIComponent(id)}/birak`, { claim, yarim });
+  },
 };
 
 /**
@@ -160,8 +188,17 @@ export function useDeviceCopies(boot: BootstrapDTO) {
     if (!active) return;
     // Görünmeyen sekme (simge durumunda, arkada) yazdıramaz: nüsha almaz, görünür olunca sorar
     const visible = () => document.visibilityState === 'visible';
-    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), { ready: visible });
-    void queue.sync();
+    const queue = storeCopyQueue(storeCopyApi, (copies) => printStoreCopies(ref.current, copies), {
+      ready: visible,
+      // Ekran kendisi yeniden denediği sürece "adisyondan basın" denmez, iki kâğıt çıkardı; denemeyi bırakınca denir
+      hata: (_id, _e, birakti) => kagitCikmadi(birakti ? 'uyariKod.K402.metin' : 'uyariKod.K402.nusha'),
+      yaziciYok: yaziciyaUlasilamadi,
+      kagitKesinCikmadi: (e) => yaziciyaUlasilamadi(e) && !yarimKalmisOlabilir(e),
+      yarimKaldi: yarimKalmisOlabilir,
+      yenidenMs: 60_000,
+      deneme: nushaDenemesi,
+    });
+    void queue.acilis();
     const offLive = onLive((e) => void queue.onEvent(e));
     // Canlı bağlantı yeniden kuruldu: kopukken ödenenlerin nüshası
     const offStatus = useLive.subscribe((s, prev) => {
@@ -172,6 +209,7 @@ export function useDeviceCopies(boot: BootstrapDTO) {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      queue.dur();
       offLive();
       offStatus();
       document.removeEventListener('visibilitychange', onVisible);

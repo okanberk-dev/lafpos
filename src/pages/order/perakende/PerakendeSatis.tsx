@@ -27,6 +27,7 @@ import { cn } from '@/lib/cn';
 import { ekrandakiSatisiUnut, ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
 import { type DegisimTaslagi, degisimTaslaginiSil, useDegisimTaslagi } from '@/lib/degisim-taslagi';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { yazmaHatasi } from '@/lib/ekran-hatasi';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
 import { menuyuYenile } from '@/lib/menuYenile';
@@ -357,9 +358,9 @@ function Satis({ id }: { id: string }) {
         const next = await openCounterSale();
         d.satisId = next.id;
         navigate(`/adisyon/${next.id}`, { replace: true });
-      } catch {
+      } catch (e) {
         gecisBitir(d);
-        toast.err(t('perakende.yeniSatisAcilamadi'));
+        toast.err(yazmaHatasi(e, t('perakende.yeniSatisAcilamadi'), t('perakende.yeniSatisAcilamadi.belirsiz')));
       }
     },
     [gecisBitir, navigate, t],

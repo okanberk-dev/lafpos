@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { escposRaster, printerAddress, sendRaw } from '../server/lib/escpos';
+import { escposRaster, printerAddress, sendRaw, YaziciYaridaKaldi } from '../server/lib/escpos';
 import { type Harness, startApp } from './harness';
 
-type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
+type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; reddet?: (e: unknown) => boolean; dustu?: (e: unknown) => void; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
 /** Arayüz modülü (tsconfig'te JSX yok: fis.test.ts gibi çalışma anında yüklenir) */
 const PRINT = '../src/lib/print';
-const print = () => import(/* @vite-ignore */ PRINT) as Promise<{ packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array; printVia: PrintVia }>;
+interface PrintModule {
+  packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array;
+  printVia: PrintVia;
+}
+const print = () => import(/* @vite-ignore */ PRINT) as Promise<PrintModule>;
 
 /**
  * Fişi yazdırma penceresi açmadan basmak: arayüz fişi 1 bitlik görüntüye çevirir, sunucu ESC/POS raster ve kesme ile
@@ -121,11 +125,54 @@ describe('doğrudan ya da tarayıcıdan', () => {
     warn.mockRestore();
   });
 
+  it('ağ yazıcısına ulaşılamadıysa: işyeri nüshası tarayıcıya düşmez (basıldı sayılmasın); öbür kâğıt düşer ve söylenir', async () => {
+    const { printVia } = await print();
+    const { yaziciyaUlasilamadi } = await import('../src/lib/yazici-uyarisi');
+    const { ApiError } = await import('../src/lib/api');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const kapali = new ApiError(502, 'Fiş yazıcısına ulaşılamadı', 'printer_unreachable', {});
+    const usb = new ApiError(409, 'Fiş yazıcısının ağ adresi yok', 'no_printer_address', {});
+    expect([yaziciyaUlasilamadi(kapali), yaziciyaUlasilamadi(usb), yaziciyaUlasilamadi(new Error('502'))]).toEqual([true, false, false]);
+    const browser = vi.fn(() => 'b');
+    const dustu = vi.fn();
+    const at = (e: Error) => async () => {
+      throw e;
+    };
+    // Nüsha: yazıcı kapalıysa reddedilir; USB yazıcıda (adresi yok) bugünkü gibi tarayıcıdan
+    await expect(printVia({ sheet: false, enabled: true, reddet: yaziciyaUlasilamadi, direct: at(kapali), browser, dustu })).rejects.toBe(kapali);
+    expect(browser).not.toHaveBeenCalled();
+    expect(await printVia({ sheet: false, enabled: true, reddet: yaziciyaUlasilamadi, direct: at(usb), browser, dustu })).toEqual({ how: 'browser', result: 'b' });
+    // Öbür kâğıtlar tarayıcıdan, nedeniyle: ekran uyarır
+    expect(await printVia({ sheet: false, enabled: true, direct: at(kapali), browser, dustu })).toEqual({ how: 'browser', result: 'b' });
+    expect(dustu.mock.calls.map(([e]) => e)).toEqual([usb, kapali]);
+    warn.mockRestore();
+  });
+
+  it('kendiliğinden basılan kâğıtların yazıcı uyarısı on dakikada bir; elle basılanın her seferinde; yazıcı dönünce baştan', async () => {
+    const { yaziciUyarisi } = await import('../src/lib/yazici-uyarisi');
+    const { useToasts } = await import('../src/lib/toastStore');
+    const goster = vi.spyOn(useToasts.getState(), 'push').mockImplementation(() => 1);
+    const u = yaziciUyarisi((metin) => void useToasts.getState().push({ tone: 'warn', text: metin }));
+    const dk = 60_000;
+    u.ulasilamadi(false, 100 * dk);
+    u.ulasilamadi(false, 105 * dk);
+    expect(goster).toHaveBeenCalledTimes(1);
+    expect(goster.mock.calls[0]![0].text).toMatch(/fiş yazıcısına ulaşamadı.*Kâğıt çıkmadıysa.*\(K-401\)$/);
+    u.ulasilamadi(true, 106 * dk);
+    expect(goster).toHaveBeenCalledTimes(2);
+    u.ulasilamadi(false, 117 * dk);
+    expect(goster).toHaveBeenCalledTimes(3);
+    u.basildi();
+    u.ulasilamadi(false, 118 * dk);
+    expect(goster).toHaveBeenCalledTimes(4);
+    goster.mockRestore();
+  });
+
   it('yalnız kendiliğinden basılan kâğıtlar (printEach) sunucunun receiptDirectOnly alanına bakar; elle basılan (printNow) bakmaz', () => {
     const kod = readFileSync(join(process.cwd(), 'src/lib/print.tsx'), 'utf8');
     const govde = (ad: string) => kod.slice(kod.indexOf(`export ${ad}(`)).split('\n}\n')[0]!;
-    expect(govde('async function printEach')).toContain('printOne(part, false, !!acilisVerisi()?.integrations.receiptDirectOnly)');
-    expect(govde('function printNow')).toContain('printOne(content, !!opts.sheet)');
+    expect(govde('async function printEach')).toContain('onlyDirect: !!acilisVerisi()?.integrations.receiptDirectOnly');
+    expect(govde('function printNow')).not.toContain('onlyDirect');
   });
 });
 
@@ -205,7 +252,7 @@ describe('uç: POST /api/kasa/fis', () => {
     await report([{ Name: 'KASA', PortName: `127.0.0.1:${deadPort}` }]);
     const r = await req('/kasa/fis', { who: 'kasa', body: slip() });
     expect(r.status).toBe(502);
-    expect(((await r.json()) as { code: string }).code).toBe('printer_unreachable');
+    expect(await r.json()).toMatchObject({ code: 'printer_unreachable', yarim: false });
     await report([{ Name: 'KASA', PortName: 'USB001' }]);
     const r2 = await req('/kasa/fis', { who: 'kasa', body: slip() });
     expect(r2.status).toBe(409);
@@ -224,6 +271,21 @@ describe('uç: POST /api/kasa/fis', () => {
     // Yönlendirilemeyen adres: ya hemen reddedilir ya da bağlantı süresi dolar
     await expect(sendRaw({ host: '10.255.255.1', port: 9100 }, new Uint8Array([0x1b, 0x40]), { connectMs: 300 })).rejects.toThrow();
     expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it('bağlandıktan sonra susan ya da kopan yazıcı ayrı söylenir: kâğıt yarım çıkmış olabilir', async () => {
+    // Fişten büyük veri: küçük iş işletim sisteminin arabelleğine sığar, yazıcı okumasa da bitmiş görünür
+    const veri = new Uint8Array(24 * 1024 * 1024);
+    for (const kopar of [true, false]) {
+      const yazici = createServer({ pauseOnConnect: true }, (s) => {
+        s.on('error', () => undefined);
+        if (kopar) setTimeout(() => s.resetAndDestroy(), 100);
+      });
+      await new Promise<void>((ok) => yazici.listen(0, '127.0.0.1', ok));
+      const { port } = yazici.address() as { port: number };
+      await expect(sendRaw({ host: '127.0.0.1', port }, veri, { idleMs: 400 }), kopar ? 'koptu' : 'sustu').rejects.toBeInstanceOf(YaziciYaridaKaldi);
+      yazici.close();
+    }
   });
 
   it('ayar varsayılan açık ve herkese gider; yönetimden kapatılır', async () => {

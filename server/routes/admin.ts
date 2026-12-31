@@ -104,10 +104,14 @@ function changed(topic: 'menu' | 'settings' | 'users' | 'tables', kind: string, 
 
 // ─── Hata kaydı (HK1) ────────────────────────────────────────────────────────
 
-/** Son 100 hata ve son 24 saatteki sayı (server/lib/hata-kaydi.ts); ayar yetkisiyle. Kayıtta gövde, PIN ve anahtar yok */
+/**
+ * Son 100 hata ve son 24 saatteki sayı (server/lib/hata-kaydi.ts); ayar yetkisiyle. Kayıtta gövde, PIN ve anahtar yok.
+ * `kasa`: çalışan programın sürümü (kopyalanan metnin başlığı; ekranınki farklı olabilir)
+ */
 adminRoutes.get('/hata-kaydi', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  return c.json(hataListesi(100));
+  const { version, build, commit } = installedVersion();
+  return c.json({ ...hataListesi(100), kasa: { surum: version || null, build, commit } });
 });
 
 // ─── Menü ───────────────────────────────────────────────────────────────────
@@ -1215,7 +1219,7 @@ adminRoutes.put('/roles/:role', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'personel.yonet');
   const role = ROLES.find((r) => r === c.req.param('role'));
-  if (!role) throw notFound('Rol bulunamadı');
+  if (!role) throw notFound('Rol');
   if (LOCKED_ROLES.includes(role)) throw bad('Patron rolü her yetkiye sahiptir, değiştirilemez', 'role_locked');
   const input = await body(c, z.object({ permissions: permList }));
   const matrix = { ...getSettings().rolePermissions };

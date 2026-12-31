@@ -105,6 +105,13 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 - Sunucudaki bir metni değiştiren PR `sunucu.*` anahtarını da değiştirir (`tests/yonetim-dil-ks37.test.ts` kaynakla
   karşılaştırır).
 
+**Uyarı kodları** (28 Aralık 2026): kişinin düzeltemediği ya da sonucu belirsiz hata kodludur (`shared/uyari-kodlari.ts`,
+`docs/UYARILAR.md`). Metni sözlükte `uyariKod.<kod>.*` (iki dilde kod aynı), mağazanınki `magaza.` önekiyle. Biçim: ne oldu,
+neden, ne güvende ya da belirsiz, ne yapmalı, sonunda kod. "Kaydedilmedi" yalnız kesinse yazılır. Ham hata iletisi ekrana
+çıkmaz; kişiye söylenecek cümlesi olan istemci hatası `KullaniciHatasi` ile atılır (`src/lib/uyari-sinifi.ts`). Kopyala'nın
+metni ekranın dilinden bağımsız Türkçedir. Yeni kod: listeye, iki sözlüğe ve `tests/fixtures/uyari-kodlari.json`'a eklenir,
+`npm run uyari:belge` çalıştırılır.
+
 ## 5. Yeni ekran metni nasıl yazılır
 
 1. Metni `shared/dil/tr.ts` ve `en.ts`'e ekle; `t('ekran.ad')` ya da `useT()` ile oku.

@@ -197,6 +197,7 @@ export function KasaAsistaniKoku() {
     istekKimligi: newRequestId,
     hataMetni: errorMessage,
     hataKodu: (e) => (e instanceof ApiError ? (e.code ?? null) : null),
+    hataDurumu: (e) => (e instanceof ApiError ? e.status : null),
     simdi: Date.now,
   };
   const ortamRef = useRef(ortam);

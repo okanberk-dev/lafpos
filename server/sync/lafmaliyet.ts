@@ -1818,7 +1818,9 @@ function tekTek<T>(is: () => Promise<T>): Promise<T> {
   // Yolda istek yoksa hemen başlar, bir an bile ertelenmez: gün sonunun isteği aynı anda çıkan öbür isteklerin önündedir
   const yolBos = yoldakiler++ === 0;
   const p = (yolBos ? is() : sonIstek.then(is)).finally(() => yoldakiler--);
-  sonIstek = p.catch(() => undefined);
+  sonIstek = p.catch(() => {
+    /* hata p'yi bekleyene gider; zincir yalnız sırayı tutar */
+  });
   return p;
 }
 

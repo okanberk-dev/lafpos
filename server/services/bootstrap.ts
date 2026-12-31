@@ -16,6 +16,7 @@ import { acilisProfili } from '../lib/profil';
 import { islemKoduAcik } from '@shared/profil';
 import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
+import { paraUyarisiVar } from '../okc/para-uyarisi';
 import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { ekAcik, kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
@@ -159,7 +160,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde?:
     // İşletmenin yüklediği logonun kimliği (fotoğrafsız ürün kartının yer tutucusu): yalnız logo varken
     ...logoAlani(),
     integrations: {
-      okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
+      okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id), ...(!kapiAcik('yazarkasa', profil) && paraUyarisiVar() ? { paraUyarisi: true as const } : {}) },
       ...fisYazicisiAlanlari(),
       laffogatoPanel: siteSigned(),
       lafmaliyetPush: !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32,
