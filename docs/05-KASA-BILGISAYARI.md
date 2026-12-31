@@ -603,10 +603,16 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     5'i 80'e yenilendi: listede 7 etiket. Fiyat 100'e dönerse o 7 yeniden doğrudur, yalnız yeni 5'i listelenir; 90 olursa 12'si.
     İndirimi biten üründe de kalkmayan indirim etiketleri sayılır. Kalan basılınca kayıt silinir. İki iş art arda yarıda kaldıysa
     kalanların bir kısmı daha da eski fiyatı taşır (`karisik`): hangi fiyata dönülürse dönülsün hepsi yanlış sayılır ve "Alttaki
-    etiket duruyor" sunulmaz. Fiyat etiketler tam yazıcıya giderken değişirse o etiketler asılmamış olabilir: raftakiler eksilmiş
-    sayılmaz, sayı fazla çıkabilir. Kural, yerleri tek tek izleyen rastgele raflarla sınanır (`tests/etiket-raf.test.ts`): yanlış
-    etiketi olan ürün listeden düşmez. Bilinen sınır: kalan etiketler basılmayıp ürüne başka bir iş bütünüyle basılırsa (ör. elle
-    1 etiket) hepsi yenilenmiş sayılır; sayıyı değiştiren kişi raftakileri bilir.
+    etiket duruyor" sunulmaz. Sonuç işin başındaki rafa göre hesaplanır, kaç öbekte gittiğine bağlı değildir; raftaki yerlerin
+    toplamı işten işe büyümez. İndirim sürerken basılan ürün etiketi indirim etiketinin yerine değil altına girer; altta başka
+    fiyat kalmış olabilecek üründe (`altKarisik`) de "Alttaki etiket duruyor" sunulmaz. Kayıt, yazıldığı andaki satırların izini
+    (`iz`) taşır: önceki sürüme dönülüp orada etiket basıldıysa iz tutmaz, kayıt sayılmaz. Stoktan gelen sayı kalanlarda da
+    `stoktan`dır, stok yetkisi olmayana gösterilmez. Kural, yerleri tek tek izleyen rastgele raflarla sınanır
+    (`tests/etiket-raf.test.ts`): altı işlik geçmişte yanlış etiketi olan ürün hiç düşmez.
+    Bilinen sınırlar: kalan etiketler basılmayıp ürüne başka bir iş bütünüyle basılırsa (ör. elle 1 etiket) hepsi yenilenmiş
+    sayılır; sayıyı değiştiren kişi raftakileri bilir. Fiyat, etiketler tam yazıcıya giderken değişirse o etiketler asılmamış
+    olabilir: ürün listede kalır ama sayı şaşabilir. Fiyat gidip gelirken aynı ürünün işleri art arda birçok kez yarıda kalırsa
+    (on iki işlik geçmişte binde birden seyrek) kayıt şaşabilir; hangi etiketin nereye asıldığı kasadan bilinemez.
   - **Satırı yazan** yazıcıya giden etikettir: yarıda kalan işte yalnız gidenler. Zebra'nın belleğinden silinen ya da "çıkmadı"
     denen etiketin satırı öncekine döner. Çıkıp çıkmadığı bilinmeyen etiket (yazıcı iş kapandıktan sonra kapandı) çıkmamış
     sayılır: ürün listede kalır, en kötü bir etiket iki kez basılır.

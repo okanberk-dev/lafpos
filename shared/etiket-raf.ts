@@ -23,6 +23,8 @@ export interface RafKaydi {
   kopya: number;
   /** Bu tutarlarla ilk basıldığı an; aynı etiket yeniden basılınca değişmez */
   at: number;
+  /** `kopya` stoktan geldi: stok yetkisi olmayana gösterilmez */
+  stoktan?: true;
 }
 
 /** Aynı tutarları taşıyan etiketler, hâlâ rafta */
@@ -30,15 +32,15 @@ export type KalanGrubu = Omit<RafKaydi, 'at'> & {
   tur: EtiketTuru;
   /** Art arda yarıda kalan işlerden: bir kısmı daha da eski tutarlar taşır, hangilerinin olduğu bilinmez */
   karisik?: true;
-  /** `kopya` stoktan geldi */
-  stoktan?: true;
 };
 
-/** Yarıda kalan işin yenilemediği etiketler; hepsi yenilenince kayıt kalmaz */
+/** Yarıda kalan işin yenilemediği etiketler; hiçbir iş yarıda kalmadıysa kayıt yoktur */
 export interface RafKalani {
   /** Son basılan etiketin türü: rafta onun satırındakiler ve `gruplar` görünür */
   son: EtiketTuru;
   gruplar: KalanGrubu[];
+  /** Bazı yerlerde ürün etiketi (indirim etiketinin altındaki de) satırındakinden başka tutar taşıyor olabilir */
+  altKarisik?: true;
 }
 
 export interface RafUrunu {
@@ -77,13 +79,14 @@ function indirimiDogru(u: RafUrunu, i: Pick<RafKaydi, 'fiyat' | 'eski' | 'kaynak
 }
 
 /** Etiket bugün doğru; karışık olanlar hiçbir fiyatta sayılmaz */
-const etiketDogru = (u: RafUrunu, x: KalanGrubu): boolean => !x.karisik && (x.tur === 'indirim' ? indirimiDogru(u, x) : x.fiyat === u.fiyat);
+export const etiketDogru = (u: RafUrunu, x: Pick<KalanGrubu, 'tur' | 'fiyat' | 'eski' | 'kaynak' | 'karisik'>): boolean => !x.karisik && (x.tur === 'indirim' ? indirimiDogru(u, x) : x.fiyat === u.fiyat);
 
-/** Rafta görünen son etiketler: indirim etiketi ürün etiketinin üstündedir, yarıda kalan iş ürün etiketi basmadıysa */
-function sonBasilan(u: RafUrunu): KalanGrubu | null {
+/** Rafta görünen etiketler. İlki son basılanlar (`son`): indirim etiketi ürün etiketinin üstündedir, yarıda kalan iş ürün etiketi basmadıysa */
+function raftakiler(u: RafUrunu): { son: KalanGrubu | null; hepsi: KalanGrubu[] } {
   const tur = u.kalan?.son ?? (u.indirim ? 'indirim' : 'urun');
   const s = u[tur];
-  return s && { tur, fiyat: s.fiyat, eski: s.eski, kaynak: s.kaynak, kopya: s.kopya };
+  const son: KalanGrubu | null = s && { tur, fiyat: s.fiyat, eski: s.eski, kaynak: s.kaynak, kopya: s.kopya, ...(s.stoktan ? { stoktan: true as const } : {}) };
+  return { son, hepsi: [...(son ? [son] : []), ...(u.kalan?.gruplar ?? [])] };
 }
 
 /**
@@ -91,8 +94,12 @@ function sonBasilan(u: RafUrunu): KalanGrubu | null {
  * - `biten`: indirim etiketi var, ürün artık indirimde değil. Alttaki ürün etiketinin fiyatı da değiştiyse yine burada
  * - `degisen`: indirim sürüyor ama indirim etiketi yanlış; ya da indirim etiketi yok ve ürün etiketinin fiyatı bugünkü değil;
  *   ya da satırlar doğru ama yarıda kalan işin etiketlerinden yanlış olan rafta
+ * Yarıda kalan iş varsa satır tek başına yetmez: ürün, rafta yanlış etiket kaldıkça listededir
  */
-export const rafListesi = (u: RafUrunu): 'degisen' | 'biten' | null => satirListesi(u) ?? (yenilenecekler(u).length ? 'degisen' : null);
+export function rafListesi(u: RafUrunu): 'degisen' | 'biten' | null {
+  const liste = satirListesi(u);
+  return !u.kalan ? liste : yenilenecekler(u).length ? (liste ?? 'degisen') : null;
+}
 
 /** `rafListesi`, yalnız satırlardan */
 export function satirListesi(u: RafUrunu): 'degisen' | 'biten' | null {
@@ -100,84 +107,154 @@ export function satirListesi(u: RafUrunu): 'degisen' | 'biten' | null {
   return u.urun && u.urun.fiyat !== u.fiyat ? 'degisen' : null;
 }
 
-/** Rafta görünüp yenisi basılacak etiketler: son basılanlar yanlışsa onlar ve yarıda kalanlardan yanlış olanlar */
-export function yenilenecekler(u: RafUrunu): KalanGrubu[] {
-  const liste = satirListesi(u);
-  const son = sonBasilan(u);
-  // İndirim etiketlerinin yerine yarıda kalan ürün etiketleri: indirim yeniden sürüyorsa onların yerine de indirim etiketi gerekir
-  const sonDa = son && (u.indirim && son.tur === 'urun' ? son.fiyat !== u.fiyat || liste === 'degisen' : liste !== null);
-  return [...(sonDa ? [son] : []), ...(u.kalan?.gruplar.filter((x) => !etiketDogru(u, x)) ?? [])];
+/** Rafta görünen indirim etiketleri */
+export function raftakiIndirimler(u: RafUrunu): KalanGrubu[] {
+  return raftakiler(u).hepsi.filter((x) => x.tur === 'indirim');
 }
 
-/** Yazıcıya giden etiketler; `adet` şimdi gidenler, `kopya` işin başından beri, `kalan` işte daha gitmeyenler */
-export type Basilan = Omit<KalanGrubu, 'karisik'> & { adet: number; kalan: number };
+/** Rafta görünüp yenisi basılacak etiketler: son basılanlar yanlışsa onlar ve yarıda kalanlardan yanlış olanlar */
+export const yenilenecekler = (u: RafUrunu): KalanGrubu[] => yanlisOlanlar(u, raftakiler(u));
+
+function yanlisOlanlar(u: RafUrunu, { son, hepsi }: ReturnType<typeof raftakiler>): KalanGrubu[] {
+  const liste = satirListesi(u);
+  // İndirim etiketlerinin yerine yarıda kalan ürün etiketleri kendi fiyatlarına bakar, indirim satırına değil
+  const sonDa = son && (u.indirim && son.tur === 'urun' ? son.fiyat !== u.fiyat : liste !== null);
+  return hepsi.filter((x) => (x === son ? sonDa : !etiketDogru(u, x)));
+}
+
+/** Yazıcıya giden etiketler; `giden` işin başından beri, `kalan` işte daha gitmeyenler */
+export type Basilan = Pick<KalanGrubu, 'tur' | 'fiyat' | 'eski' | 'kaynak' | 'stoktan'> & {
+  giden: number;
+  kalan: number;
+  /** Ürünün fiyatı ya da liste fiyatı etiketler giderken değişti */
+  degisti?: boolean;
+};
+
+export interface Asilan {
+  /** Basılan türün satırındaki sayı ve stoktan gelip gelmediği */
+  kopya: number;
+  stoktan: boolean;
+  kalan: RafKalani | null;
+  /** Ürün etiketleri indirim etiketlerinin hepsinin yerine asıldı: indirim satırı kapanır */
+  indirimKapanir: boolean;
+}
+
+const toplam = (l: readonly KalanGrubu[]) => l.reduce((n, x) => n + x.kopya, 0);
 
 /**
- * Etiketler gittikten sonra satırlarındaki sayı ve hâlâ raftaki öbür etiketler (`u`: gitmeden önceki hal). Yenileri önce yanlış
- * olanların yerine asılır, kaç tanesinin kaldığını işin sayısı söyler; iş bitince yanlışlar kalmamış sayılır, çünkü sayıyı rafı
- * gören kişi yazar. Doğru olanlar durur: fiyat yeniden değişince onlar da yenilenecek. Yazıcıya giderken fiyatı değişen etiket
- * geçersizdir, asılmamış olabilir: raftakileri eksiltmez.
+ * Etiketler gittikten sonra raf. `u` işin başındaki hal, `giden` o andan beri giden sayıdır: sonuç, etiketlerin kaç öbekte
+ * gittiğine bağlı değildir. Yalnız fiyat giderken değiştiyse `u` o etiketlerden hemen önceki haldir: asılmamış olabilirler,
+ * raftakiler eksilmiş sayılmaz.
  *
- * `indirimKapanir`: ürün etiketleri indirim etiketlerinin hepsinin yerine asıldı, indirim satırı kapanır. Panelin indirimi sürüyorsa
- * hayır, ürün etiketi onun altında durur
+ * Bütünüyle giden iş listede yazan yanlış etiketlerin hepsini yenilemiş sayılır, çünkü sayıyı rafı gören kişi yazar. Yarıda kalan
+ * işte yenilenmeyenler, işin kalanı kadardır; birkaç ayrı tutar taşıyorlarsa hangilerinin yenilendiği bilinmez (`karisik`). Listede
+ * olmayan doğru etiketler durur: fiyat yeniden değişince onlar da yenilenecek. Raftaki etiketlerin toplamı değişmez; iş ondan
+ * çok basıyorsa işin sayısı geçerlidir. İndirimi panelde süren üründe ürün etiketi indirim etiketinin yerine değil altına girer
  */
-export function rafaAsilan(u: RafUrunu, g: Basilan): { kopya: number; kalan: RafKalani | null; indirimKapanir: boolean } {
-  const esit = (x: KalanGrubu) => !x.karisik && x.tur === g.tur && x.fiyat === g.fiyat && x.eski === g.eski;
-  const son = sonBasilan(u);
-  const gruplar = u.kalan?.gruplar ?? [];
+export function rafaAsilan(u: RafUrunu, g: Basilan): Asilan {
+  const raf = raftakiler(u);
+  const { son } = raf;
+  const gecersiz = g.degisti || !etiketDogru(u, g);
+  const ayni = (x: Pick<KalanGrubu, 'tur' | 'fiyat' | 'eski' | 'karisik'>) => !x.karisik && x.tur === g.tur && x.fiyat === g.fiyat && x.eski === g.eski;
   const satir = u[g.tur];
-  const satirdaki = satir && satir.fiyat === g.fiyat && satir.eski === g.eski ? satir.kopya : 0;
-  const yanlis = (x: KalanGrubu) => !etiketDogru(u, x);
-  /** Yenilenmeye başlanan etiketlerden işin daha yenilemedikleri; aralarında indirim etiketi olan karışık, indirim etiketi sayılır */
-  const yarim = (hedef: readonly KalanGrubu[], n = g.kalan): KalanGrubu[] => {
-    const [ilki] = hedef;
-    if (!ilki || n <= 0) return [];
-    const { karisik: _karisik, stoktan: _stoktan, ...x } = ilki;
-    return [{ ...x, tur: hedef.some((y) => y.tur === 'indirim') ? 'indirim' : 'urun', kopya: n, ...(hedef.length > 1 || ilki.karisik ? { karisik: true as const } : {}), ...(g.stoktan ? { stoktan: true as const } : {}) }];
-  };
-  const sonuc = (taban: number, tur: EtiketTuru, l: KalanGrubu[]) => ({
-    kopya: Math.max(satirdaki, taban + g.adet, g.kopya),
-    kalan: l.length ? { son: tur, gruplar: l } : null,
-    indirimKapanir: !!u.indirim && tur === 'urun' && !yanlis(g) && (!g.kalan || !l.length) && !l.some((x) => x.tur === 'indirim'),
-  });
+  const satirdaki = satir && ayni({ tur: g.tur, ...satir }) ? satir : null;
+  const is = g.giden + g.kalan;
+  const yeni = (kopya: number, stoktan: boolean): KalanGrubu => ({ tur: g.tur, fiyat: g.fiyat, eski: g.eski, kaynak: g.kaynak, kopya, ...(stoktan ? { stoktan: true as const } : {}) });
+  /** Temel satırının sayısı bilinmez, işin sayısıdır */
+  const sayili = (x: KalanGrubu): KalanGrubu => (x.kopya ? x : { ...x, kopya: is, ...(g.stoktan ? { stoktan: true as const } : {}) });
+  const stokluMu = (l: readonly KalanGrubu[]) => l.some((x) => x.stoktan);
+  const kayit = (tur: EtiketTuru, gruplar: KalanGrubu[], altKarisik: boolean): RafKalani | null =>
+    gruplar.length || altKarisik ? { son: tur, gruplar, ...(altKarisik ? { altKarisik: true as const } : {}) } : null;
 
-  if (yanlis(g)) {
-    if (!son) return sonuc(0, g.tur, []);
-    if (esit(son)) return sonuc(gruplar.length ? son.kopya : 0, g.tur, gruplar);
-    return sonuc(gruplar.find(esit)?.kopya ?? 0, g.tur, [{ ...son, kopya: son.kopya || g.adet + g.kalan }, ...gruplar.filter((x) => !esit(x))]);
+  /** İndirim etiketinin altına giren ürün etiketi: yalnız indirim etiketi olmayan yerlerdekini yeniler */
+  const altta = g.tur === 'urun' && listesi(u) !== null && raf.hepsi.some((x) => x.tur === 'indirim');
+  const yerler = altta ? raf.hepsi.filter((x) => x.tur === 'urun') : raf.hepsi;
+  const obur = raf.hepsi.filter((x) => !yerler.includes(x));
+  const asilan = yerler.filter(ayni);
+  /** Duran indirim etiketlerinin altındaki ürün etiketi, satıra şimdi yazılandan başka olabilir */
+  const altBaska = g.tur === 'urun' && raf.hepsi.some((x) => x.tur === 'indirim') && (u.urun?.fiyat !== g.fiyat || (!u.urun.kopya && u.indirim?.fiyat === g.fiyat));
+  const altKarisikti = !!u.kalan?.altKarisik || altBaska;
+  const stoktan = !!g.stoktan || !!satirdaki?.stoktan || stokluMu(asilan);
+  /** Satır rafta görünmüyorsa (indirim etiketinin altında) sayısı yalnız basılanlardır */
+  const gizliSatir = { kopya: Math.max(satirdaki?.kopya ?? 0, g.giden), stoktan: !!g.stoktan || !!satirdaki?.stoktan };
+  /** `ustte`: son basılanlar indirim etiketi ve yerlerinde duruyor, yeni ürün etiketleri yarıda kalanların arasına girer */
+  const ustte = altta && son?.tur === 'indirim';
+  const sonuc = (n: KalanGrubu, gruplar: KalanGrubu[], altKarisik: boolean): Asilan =>
+    ustte
+      ? { ...gizliSatir, kalan: kayit('indirim', [...gruplar, n, ...obur.filter((x) => x !== son)], altKarisik), indirimKapanir: false }
+      : { kopya: n.kopya, stoktan: !!n.stoktan, kalan: kayit(g.tur, [...gruplar, ...obur], altKarisik), indirimKapanir: false };
+
+  if (ustte && !yerler.length) return { ...gizliSatir, kalan: kayit('indirim', raf.hepsi.slice(1), altKarisikti && (gecersiz || g.giden < toplam(raf.hepsi))), indirimKapanir: false };
+
+  if (gecersiz) {
+    const duran = yerler.filter((x) => !ayni(x)).map(sayili);
+    const n = toplam(asilan);
+    return sonuc(yeni(duran.length ? n + g.giden : Math.max(n, g.giden), stoktan), duran, altKarisikti || g.tur === 'urun');
   }
-  // Raftaki bütün etiketler doğru ve bu onlardan biri: yırtılanın yenisi
-  if (son && !yanlis(son) && gruplar.some(esit) && !gruplar.some(yanlis)) return sonuc(0, son.tur, gruplar);
-  // İndirimi süren üründe ürün etiketi indirim etiketinin altındadır: yalnız indirim etiketi olmayan yerlerdekini yeniler. Etiketi
-  // doğru olan indirimin eski fiyatı son etiketten geliyorsa, öyle yer yoksa ürün etiketi indirim etiketinin yerinedir
-  const altta = g.tur === 'urun' && listesi(u) !== null;
-  const hedef = gruplar.filter((x) => x.tur === 'urun' && yanlis(x));
-  if (g.tur === 'urun' && son?.tur === 'indirim' && (altta || (hedef.length && !yanlis(son)))) {
-    if (!hedef.length) return sonuc(0, son.tur, gruplar);
-    const yeni = { tur: g.tur, fiyat: g.fiyat, eski: g.eski, kaynak: null, kopya: g.adet + (gruplar.find(esit)?.kopya ?? 0), ...(g.stoktan ? { stoktan: true as const } : {}) };
-    return sonuc(0, son.tur, [...yarim(hedef), yeni, ...gruplar.filter((x) => !esit(x) && !hedef.includes(x))]);
+
+  const yanlis = yanlisOlanlar(u, raf);
+  let eskiyen = yerler.filter((x) => !ayni(x) && yanlis.includes(x));
+  const hepsiDogru = !eskiyen.length;
+  if (hepsiDogru && g.tur === 'urun') {
+    // Bu etiketten zaten varsa yırtılanın yenisidir. Yoksa indirim etiketleri kalkıyor demektir, panelde indirim sürmüyor
+    if (asilan.length && is <= toplam(asilan)) return { ...gizliSatir, kalan: kayit(son!.tur, u.kalan?.gruplar ?? [], altKarisikti), indirimKapanir: false };
+    if (son && yerler.includes(son) && !ayni(son)) eskiyen = [son];
   }
-  const yenilenir = (x: KalanGrubu) => yanlis(x) && !(altta && x.tur === 'indirim');
-  const eskiyen = gruplar.filter((x) => !esit(x) && yenilenir(x));
-  const duran = gruplar.filter((x) => !esit(x) && !yenilenir(x));
-  // Yarıda kalanın devamı: aynı etiket, öbürlerinin yerine. Öbürleri bugün doğruysa ancak tam onlar kadar basılıyorsa öyledir,
-  // değilse yırtılanın yenisi
-  if (son && esit(son)) {
-    const ilki = eskiyen.length ? undefined : duran.find((x) => !(altta && x.tur === 'indirim') && x.kopya === g.adet + g.kalan);
-    const kalan = duran.flatMap((x) => (x !== ilki ? [x] : g.kalan ? [{ ...x, kopya: g.kalan }] : []));
-    return sonuc(eskiyen.length || ilki ? son.kopya : 0, g.tur, [...yarim(eskiyen), ...kalan]);
+  eskiyen = eskiyen.map(sayili);
+  const duran = yerler.filter((x) => !ayni(x) && !eskiyen.some((y) => y.tur === x.tur && y.fiyat === x.fiyat && y.eski === x.eski && !y.karisik === !x.karisik)).map(sayili);
+  const [a, e, d] = [toplam(asilan), toplam(eskiyen), toplam(duran)];
+  const yer = altta ? a + e + d : Math.max(a + e + d, is);
+  // Panel liste fiyatını geri çekince aynı tutarlı etiketi de listede sayılır; üstünde yazan aynıdır, yerine yenisi asılmaz
+  const ayniKalan = asilan.some((x) => yanlis.includes(x)) ? a : 0;
+  // İndirim etiketinin altına girenlerin sayısı ayrı bilinmez: önce açıktaki ürün etiketleri yenilenir
+  let kalir = eskiyen.length && g.kalan ? Math.max(0, e - g.giden, altta ? 0 : Math.min(g.kalan - ayniKalan, yer - a - d)) : 0;
+  // Öncekilerden biri yarıda kaldıysa kişinin yazdığı sayı bütün rafın değildir: bugün doğru olanları saymamıştır, onlar da durur
+  const sayilmayan = !g.kalan && (hepsiDogru || u.kalan) ? e : 0;
+  // Artanlar doğru etiketlerin yerine asılır. İkisi de bugün doğruysa indirim etiketi ürün etiketinden erken eskir: bilinmeyen
+  // yerde indirim etiketi var sayılır. Ürün etiketi önce kendi türündekilerin yerine (yırtılanın yenisi), indirim etiketi önce
+  // doğru ürün etiketlerinin üstüne
+  const yenilenen = g.tur === 'urun' ? e - kalir + a : Math.max(0, toplam(eskiyen.filter((x) => !x.karisik)) - kalir);
+  let bosalan = Math.min(d, Math.max(0, g.giden - yenilenen));
+  const n = Math.min(a + Math.max(g.giden, Math.min(e + bosalan, g.giden + sayilmayan)), yer - kalir - (d - bosalan));
+  if (kalir) kalir = Math.max(kalir, yer - n - (d - bosalan));
+  const eksildi = bosalan > 0;
+  const bilinen = stokluMu(raf.hepsi) || !!g.stoktan;
+  const kalanDuran = duran.flatMap((x) => {
+    const cikan = Math.min(x.kopya, bosalan);
+    bosalan -= cikan;
+    return x.kopya > cikan ? [cikan ? { ...x, kopya: x.kopya - cikan, ...(bilinen ? { stoktan: true as const } : {}) } : x] : [];
+  });
+  const yarim: KalanGrubu[] = [];
+  /** Kalanların kiminin üstünde indirim etiketi var, kimi açıkta: hangilerinin yenilendiği bilinmez */
+  let karisti = false;
+  if (kalir) {
+    const l = eksildi ? [...eskiyen, ...duran] : eskiyen;
+    karisti = l.some((x) => x.tur === 'urun') && l.some((x) => x.tur === 'indirim');
+    const { karisik: _karisik, stoktan: _stoktan, ...ilki } = l[0]!;
+    yarim.push({ ...ilki, tur: l.some((x) => x.tur === 'indirim') ? 'indirim' : 'urun', kopya: kalir, ...(l.length > 1 || l[0]!.karisik ? { karisik: true as const } : {}), ...(bilinen ? { stoktan: true as const } : {}) });
   }
-  const taban = gruplar.find(esit)?.kopya ?? 0;
-  if (!son) return sonuc(taban, g.tur, []);
-  // Listede yalnız yarıda kalanlar sayıldıysa son basılanlar yerinde durur; listede olmayan ürününkiler ise yenileniyordur,
-  // bilinen sayılarından çoğu kalmaz
-  if (eskiyen.length && !yenilenecekler(u).some((x) => !gruplar.includes(x))) return sonuc(taban, g.tur, [...yarim(eskiyen), son, ...duran]);
-  const enCok = eskiyen.length || yanlis(son) || !son.kopya ? g.kalan : son.kopya;
-  return sonuc(taban, g.tur, [...yarim([son, ...eskiyen], Math.min(g.kalan, enCok)), ...duran]);
+  const gruplar = [...yarim, ...kalanDuran];
+  /** Bütün ürün etiketleri yenilendi: indirim etiketi kalmadı, satırdakinden başka tutar da yok */
+  const hepsi = g.tur === 'urun' && !g.kalan && ![...gruplar, ...obur].some((x) => x.tur === 'indirim');
+  const altindaki = (x: KalanGrubu) => !!u.urun && x.tur === 'urun' && (!!x.karisik || x.fiyat !== u.urun.fiyat);
+  const altKarisik = karisti || (g.tur === 'indirim' ? altKarisikti || [...eskiyen, ...(eksildi ? duran : [])].some(altindaki) : altKarisikti && !hepsi && !(altta && g.giden >= toplam(raf.hepsi)));
+  const cikti = sonuc(yeni(n, stoktan || (n !== a + g.giden && bilinen)), gruplar, altKarisik);
+  // İndirim etiketlerinin altında kalmış olanlar da bu fiyattaysa sayıları azalmaz
+  const alttan = hepsi && son?.tur === 'indirim' && satirdaki && satirdaki.kopya > cikti.kopya;
+  return { ...cikti, ...(alttan ? { kopya: satirdaki.kopya } : {}), indirimKapanir: hepsi && !!u.indirim };
 }
 
 /**
  * İndirimi biten ürünün alttaki ürün etiketi bugünkü fiyatı taşıyor: yeniden basmak gerekmez. İndirim sürerken yazılan temel
  * satırı indirimli fiyatı taşır, altta gerçekte ne olduğu bilinmez: sayılmaz. Yarıda kalan işin yenilemedikleri yanlışsa da
  */
-export const alttakiDuruyor = (u: RafUrunu): boolean => rafListesi(u) === 'biten' && !u.kalan?.gruplar.some((x) => !etiketDogru(u, x)) && u.urun?.fiyat === u.fiyat && (u.urun.kopya > 0 || u.indirim?.fiyat !== u.fiyat);
+export const alttakiDuruyor = (u: RafUrunu): boolean => rafListesi(u) === 'biten' && !u.kalan?.altKarisik && !u.kalan?.gruplar.some((x) => (x.tur === 'urun' || x.karisik) && !etiketDogru(u, x)) && u.urun?.fiyat === u.fiyat && (u.urun.kopya > 0 || u.indirim?.fiyat !== u.fiyat);
+
+/** "Alttaki etiket duruyor" denince ürün etiketi satırının sayısı: indirim etiketi sökülen yerlerde de o etiket var */
+export function alttakiKalir(u: RafUrunu): { kopya: number; stoktan?: true } {
+  const { hepsi } = raftakiler(u);
+  const n = toplam(hepsi);
+  const satir = u.urun!;
+  if (n <= satir.kopya) return { kopya: satir.kopya, ...(satir.stoktan ? { stoktan: true } : {}) };
+  return { kopya: n, ...(hepsi.some((x) => x.stoktan) ? { stoktan: true } : {}) };
+}

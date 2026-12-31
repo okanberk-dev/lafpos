@@ -450,11 +450,45 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     yaz('yarimelle', 5, 3);
     for (const kim of ['mudur', 'kasa'] as const) expect(await bul(kim, 'yarimelle')).toMatchObject({ kopya: 3 });
     expect(await bul('kasa', 'yarimelle')).not.toHaveProperty('sayiGizli');
-    // Stoktan sayılan işin yarıda bıraktığını kasiyer kendi sayısıyla sürdürdü, o da yarıda kaldı: liste ile sunucu aynı şeyi söyler
-    yaz('yarimstok', 5, 17);
-    expect(await bul('kasa', 'yarimstok')).toMatchObject({ kopya: 17 });
+    // Stoktan sayılan işin yarıda bıraktığını kasiyer kendi sayısıyla sürdürdü, o da yarıda kaldı: kalan sayı yine stoktan bilinir
+    yaz('yarimstok', 5, 9);
+    expect(await bul('mudur', 'yarimstok')).toMatchObject({ kopya: SAYI - 10, stoktan: true });
+    expect(await bul('kasa', 'yarimstok')).toMatchObject({ kopya: 0, sayiGizli: true });
     const on = await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['yarimstok'] });
-    expect(on.etiketler[0]!.urun).not.toHaveProperty('sayiGizli');
+    expect(on.etiketler[0]!.urun).toMatchObject({ sayiGizli: true });
+  });
+
+  it('stoktan basılmış etiketler rafta dururken kasiyerin yarıda kalan işi o sayıyı göstermez', async () => {
+    await kur();
+    const m = await import('../server/services/etiket-raf');
+    const yaz = (id: string, g: { fiyat: number; eski?: number; kopya: number; kalan?: number; stoktan?: true }) =>
+      vt.tx((t) => m.rafaYaz(t, { productId: id, eski: null, kaynak: g.eski ? 'panel' : null, adet: g.kopya, kalan: 0, userId: 'x', ...g }));
+    const gorunen = async (kim: Kim, id: string) => (['degisen', 'biten', 'rafta'] as const).reduce(async (l, ad) => [...(await l), ...(await raf(kim, ad)).filter((s) => s.productId === id)], Promise.resolve<RafListesiDTO['satirlar']>([]));
+    const denetle = async (id: string) => {
+      const [k, y] = [await gorunen('kasa', id), await gorunen('mudur', id)];
+      expect(k.length).toBeGreaterThan(0);
+      // Kasiyer ya kendi yazdığı sayıyı görür ya hiçbirini
+      for (const [n, s] of k.entries()) expect(s).toMatchObject(y[n]!.stoktan ? { kopya: 0, sayiGizli: true } : { kopya: y[n]!.kopya });
+      expect(k.some((s) => s.sayiGizli)).toBe(true);
+    };
+    for (const id of ['gizli1', 'gizli2', 'gizli3']) {
+      urun(id);
+      yaz(id, { fiyat: 100_000, kopya: 17, stoktan: true });
+      degistir(id, { price: 80_000, listPrice: 100_000 });
+    }
+    // 30 etiketlik işin 5'i gitti, fiyat değişti
+    yaz('gizli1', { fiyat: 80_000, eski: 100_000, kopya: 5, kalan: 25 });
+    degistir('gizli1', { price: 70_000 });
+    await denetle('gizli1');
+    // Stoktan basılan iş de yarıda kalmış, üstüne kasiyer 2 basmış
+    yaz('gizli2', { fiyat: 80_000, eski: 100_000, kopya: 15, kalan: 2, stoktan: true });
+    yaz('gizli2', { fiyat: 80_000, eski: 100_000, kopya: 2 });
+    degistir('gizli2', { price: 70_000 });
+    await denetle('gizli2');
+    // Kasiyerin 3 etiketi yazıcıya giderken fiyat değişti
+    degistir('gizli3', { price: 70_000 });
+    yaz('gizli3', { fiyat: 80_000, eski: 100_000, kopya: 3 });
+    await denetle('gizli3');
   });
 
   it('denetim kaydı: kayıtta sayı durur, stok yetkisi olmayan okuyan sayısız cümleyi görür', async () => {
