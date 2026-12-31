@@ -322,6 +322,25 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     }
   });
 
+  it('kasiyerin yarıda kalan işinden artan etiketlerin sayısı stoktan geldiyse listede gizli kalır', async () => {
+    await kur();
+    urun('yarim');
+    await bas('mudur', { productId: 'yarim', kopya: SAYI, stoktan: true });
+    degistir('yarim', { price: 90_000 });
+    const yaz = sanal!.yaz.bind(sanal);
+    let giden = 0;
+    sanal!.yaz = (yol, veri, bekliyor) => (giden++ ? Promise.reject(new kopru.EtiketKopruError('yazilamadi', 'çıkarıldı', false)) : yaz(yol, veri, bekliyor));
+    const g = await istek('kasa', [{ productId: 'yarim', kopya: 12, sayildi: true }]);
+    await h.ok('kasa', 'POST', '/etiket/is', g);
+    await olsun({ id: g.id, asama: 'yarida' });
+    await h.ok('kasa', 'POST', `/etiket/is/${g.id}/iptal`);
+    sanal!.yaz = yaz;
+    const bul = async (kim: Kim) => (await raf(kim, 'degisen')).find((s) => s.productId === 'yarim');
+    expect(await bul('mudur')).toMatchObject({ stoktan: true });
+    expect(await bul('kasa')).toMatchObject({ kopya: 0, sayiGizli: true });
+    expect(await h.call('kasa', 'POST', '/etiket/is', await istek('kasa', [{ productId: 'yarim', kopya: 1 }]))).toMatchObject({ status: 409, json: { code: 'etiket_sayilmali' } });
+  });
+
   it('eski sekme: stoğu gören kişi raftaki stoktan gelen sayıyı işaretsiz gönderirse de iş stoktan sayılır, başka sayı sayılmaz', async () => {
     await kur();
     urun('sekme');

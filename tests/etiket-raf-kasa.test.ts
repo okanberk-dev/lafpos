@@ -600,6 +600,20 @@ describe('mağaza', () => {
         expect(await degisen()).toEqual([['a', 100_000, 80_000, 12]]);
       });
 
+      it('etiketler giderken gelen, indirim olmayan liste fiyatı işi geçersiz kılmaz', async () => {
+        await bas(['a', 12]);
+        degistir('a', { price: 80_000 });
+        const yaz = sanal!.yaz.bind(sanal);
+        sanal!.yaz = async (yol, veri, bekliyor) => {
+          await yaz(yol, veri, bekliyor);
+          degistir('a', { listPrice: 80_000 });
+        };
+        await bas(['a', 12]);
+        sanal!.yaz = yaz;
+        expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
+        expect(kayit('a')).toMatchObject({ fiyat: 80_000, kopya: 12 });
+      });
+
       const rafta12 = (at = 1) => vt.db.update(L()).set({ copies: 12, at }).where(and(eq(L().productId, 'a'), eq(L().tur, 'urun'))).run();
       const onerilen = async (ad: 'degisen' | 'biten') => (await liste(ad)).find((s) => s.productId === 'a')?.kopya;
 
@@ -698,12 +712,16 @@ describe('mağaza', () => {
       });
 
       it('önerilen sayı bir işin alabileceğini geçmez', async () => {
-        degistir('a', { price: 80_000 });
         await bas(['a', 100]);
-        degistir('a', { price: 70_000 });
-        await yarida(1, ['a', 100]);
-        await yarida(18, ['a', 100]);
-        degistir('a', { price: 60_000 });
+        degistir('a', { price: 80_000 });
+        const yaz = sanal!.yaz.bind(sanal);
+        // Fiyat ilk öbek giderken değişir: o 5 etiketin asılıp asılmadığı bilinmez, 100 eski etiketle birlikte sayılır
+        sanal!.yaz = async (yol, veri, bekliyor) => {
+          await yaz(yol, veri, bekliyor);
+          degistir('a', { price: 70_000 });
+        };
+        await bas(['a', 100]);
+        sanal!.yaz = yaz;
         expect((await degisen())[0]![3]).toBe(100);
       });
 

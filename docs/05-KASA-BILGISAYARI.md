@@ -606,9 +606,10 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     etiket duruyor" sunulmaz. Sonuç işin başındaki rafa göre hesaplanır, kaç öbekte gittiğine bağlı değildir; raftaki yerlerin
     toplamı işten işe büyümez. İndirim sürerken basılan ürün etiketi indirim etiketinin yerine değil altına girer; altta başka
     fiyat kalmış olabilecek üründe (`altKarisik`) de "Alttaki etiket duruyor" sunulmaz. Kayıt, yazıldığı andaki satırların izini
-    (`iz`) taşır: önceki sürüme dönülüp orada etiket basıldıysa iz tutmaz, kayıt sayılmaz. Stoktan gelen sayı kalanlarda da
+    (`iz`) taşır: önceki sürüme dönülüp orada satırı değiştiren bir etiket basıldıysa iz tutmaz, kayıt sayılmaz. Stoktan gelen sayı kalanlarda da
     `stoktan`dır, stok yetkisi olmayana gösterilmez. Kural, yerleri tek tek izleyen rastgele raflarla sınanır
-    (`tests/etiket-raf.test.ts`): altı işlik geçmişte yanlış etiketi olan ürün hiç düşmez.
+    (`tests/etiket-raf.test.ts`): altı işlik geçmişte yanlış
+    etiketi olan ürün yüz binde birden seyrek düşer.
     Bilinen sınırlar: kalan etiketler basılmayıp ürüne başka bir iş bütünüyle basılırsa (ör. elle 1 etiket) hepsi yenilenmiş
     sayılır; sayıyı değiştiren kişi raftakileri bilir. Fiyat, etiketler tam yazıcıya giderken değişirse o etiketler asılmamış
     olabilir: ürün listede kalır ama sayı şaşabilir. Fiyat gidip gelirken aynı ürünün işleri art arda birçok kez yarıda kalırsa

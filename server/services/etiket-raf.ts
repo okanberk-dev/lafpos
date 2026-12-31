@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { EtiketTuru } from '@shared/etiket';
 import { alttakiDuruyor, alttakiKalir, etiketDogru, rafaAsilan, type RafKalani, type RafKaydi, type RafUrunu } from '@shared/etiket-raf';
+import { listeFiyatiIndirimli } from '@shared/urun-alanlari';
 import { db, schema, tx, type Tx } from '../db/client';
 import { TOHUM_KEY, type TohumKaydi } from '../db/seed';
 import type { AuthUser } from '../lib/auth';
@@ -181,10 +182,12 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const onceki = raf[tur];
   // Temel satırının anı sayılmaz: etiket rafa şimdi asılıyor
   const at = onceki && onceki.fiyat === g.fiyat && onceki.eski === g.eski && onceki.kopya > 0 ? onceki.at : now;
+  /** İndirim olmayan liste fiyatı (fiyata eşit ya da ondan düşük) etiketi değiştirmez */
+  const indirimListesi = (listPrice: number | null) => (listeFiyatiIndirimli({ price: p.price, listPrice }) ? listPrice : null);
   const u = rafUrunu(p, raf, now);
   const kayit = kalanKayitlari()[g.productId];
   const suren = g.is !== undefined && kayit?.is === g.is && kayit.iz === izi(raf);
-  const degisti = !etiketDogru(u, { ...g, tur }) || (g.liste !== undefined && g.liste !== p.listPrice) || (suren && !kayit.basta);
+  const degisti = !etiketDogru(u, { ...g, tur }) || (g.liste !== undefined && indirimListesi(g.liste) !== indirimListesi(p.listPrice)) || (suren && !kayit.basta);
   const basta = suren && !degisti ? kayit.basta : undefined;
   const { kopya: copies, stoktan, kalan, indirimKapanir } = rafaAsilan(basta ? { ...u, ...basta } : u, { ...g, tur, degisti, giden: basta ? g.kopya : g.adet });
   const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies, userId: g.userId, at };
