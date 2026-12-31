@@ -586,7 +586,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
 
   | Liste | Ürün ne zaman girer | Örnek |
   |---|---|---|
-  | Fiyatı değişenler | son etiketindeki fiyat kasanınkinden ayrı ya da üstü çizili fiyatı panelinkinden ayrı; indirim etiketi doğru olan ürün girmez | etikette 1.000, kasada 900 |
+  | Fiyatı değişenler | son etiketindeki fiyat kasanınkinden ayrı ya da üstü çizili fiyatı panelinkinden ayrı; indirim etiketi doğru olan ürün girmez. Yarıda kalan işin yenilemediği etiketi olan da | etikette 1.000, kasada 900 |
   | İndirim etiketi rafta | indirim etiketi basıldı, daha kaldırılmadı | 1.000'den 800'e etiket asılı |
   | İndirimi bitenler | indirim etiketi rafta, ürün artık indirimde değil | etikette 800, kasada yine 1.000 |
 
@@ -597,6 +597,13 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     sayar (bir kez; `sync_state` `etiket.temel`). Etiket basımı sonradan açılan mağazada o anda, ürünü daha gelmemiş yeni mağazada
     ilk ürünlerle. Sonradan gelen ürün ilk etiketi basılınca izlenir. Yazılamazsa hata kayda düşer, kasa yine açılır; sonraki
     açılışta ya da ürünler değişince yeniden denenir.
+  - **Yarıda kalan iş (0.143.1; göç yok):** ürünün satırı ilk giden etiketle yenilenir, yenilenmeyenler eski tutarlarıyla ayrıca
+    saklanır (`sync_state` `etiket.raf.kalan`, ürün başına bir kayıt; `rafaYaz`). Son etiketi doğru olan ürün de onlar yenilenene
+    dek "Fiyatı değişenler"dedir, sayısı kalan etiketlerinkidir; ikisi de yanlışsa toplamları (en çok 100). Örnek: 100 lira yazan 12
+    etiketten 5'i 80'e yenilendi: listede 7 etiket. Fiyat 100'e dönerse o 7 yeniden doğrudur, yalnız yeni 5'i listelenir. Kalan
+    basılınca kayıt silinir. İki iş art arda yarıda kaldıysa kalanların bir kısmı daha da eski fiyatı taşır (`karisik`): hangi fiyata
+    dönülürse dönülsün hepsi yanlış sayılır ve "Alttaki etiket duruyor" sunulmaz. Bilinen sınır: kalan etiketler basılmayıp ürüne
+    başka bir iş bütünüyle basılırsa (ör. elle 1 etiket) hepsi yenilenmiş sayılır; sayıyı değiştiren kişi raftakileri bilir.
   - **Satırı yazan** yazıcıya giden etikettir: yarıda kalan işte yalnız gidenler. Zebra'nın belleğinden silinen ya da "çıkmadı"
     denen etiketin satırı öncekine döner. Çıkıp çıkmadığı bilinmeyen etiket (yazıcı iş kapandıktan sonra kapandı) çıkmamış
     sayılır: ürün listede kalır, en kötü bir etiket iki kez basılır.

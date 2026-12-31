@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alttakiDuruyor, eskiFiyatBul, indirimiKapatir, type RafKaydi, rafListesi, type RafUrunu } from '@shared/etiket-raf';
+import { alttakiDuruyor, eskiFiyatBul, indirimiKapatir, kalaniEskidi, type RafKalani, type RafKaydi, rafListesi, type RafUrunu } from '@shared/etiket-raf';
 
 /**
  * Raftaki etiketlerin kuralları (shared/etiket-raf.ts): üstü çizilecek eski fiyat, "Fiyatı değişenler", "İndirimi bitenler",
@@ -102,6 +102,26 @@ describe('listeler', () => {
     expect(rafListesi(u(90, null, urunEtiketi(100)))).toBe('degisen');
     // Fiyat eskisine döndü: rafta doğru etiket var
     expect(rafListesi(u(100, null, urunEtiketi(100)))).toBeNull();
+  });
+});
+
+describe('yarıda kalan işin yenilemediği etiketler', () => {
+  const kalan = (o: Partial<RafKalani>): RafKalani => ({ tur: 'urun', fiyat: 100, eski: null, kaynak: null, kopya: 7, ...o });
+  it('son etiketi doğru olan ürün, kalanlar yanlışsa fiyatı değişenlerdedir; fiyat onlarınkine dönünce değil', () => {
+    expect(rafListesi({ ...u(80, null, urunEtiketi(80)), kalan: kalan({}) })).toBe('degisen');
+    expect(kalaniEskidi({ ...u(100, null, urunEtiketi(80)), kalan: kalan({}) })).toBe(false);
+    expect(kalaniEskidi(u(80, null, urunEtiketi(80)))).toBe(false);
+  });
+  it('indirim etiketi kaldıysa iki tutarına da bakılır', () => {
+    const k = kalan({ tur: 'indirim', fiyat: 80, eski: 100, kaynak: 'panel' });
+    expect(rafListesi({ ...u(80, 120, urunEtiketi(130), indirim(80, 120)), kalan: k })).toBe('degisen');
+    expect(kalaniEskidi({ ...u(80, 100, urunEtiketi(130), indirim(80, 120)), kalan: k })).toBe(false);
+  });
+  it('karışık kalan hiçbir fiyatta doğru sayılmaz; altta yanlış etiket olabilir, "duruyor" denmez', () => {
+    const k = kalan({ karisik: true });
+    expect(rafListesi({ ...u(100, null, urunEtiketi(100)), kalan: k })).toBe('degisen');
+    const bitti = u(100, null, urunEtiketi(100), indirim(80, 100));
+    expect([alttakiDuruyor({ ...bitti, kalan: kalan({}) }), alttakiDuruyor({ ...bitti, kalan: k })]).toEqual([true, false]);
   });
 });
 

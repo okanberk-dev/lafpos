@@ -421,7 +421,7 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
   it('çıkmayan etiketin kaydı önceki haline dönünce gizliliği de döner', async () => {
     const m = await import('../server/services/etiket-raf');
     urun('donen');
-    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, kalan: 0, is: 'x', userId: 'x', stoktan }));
+    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, adet: kopya, kalan: 0, is: 'x', userId: 'x', stoktan }));
     yaz(SAYI, 100_000, true);
     const an = m.rafAni('donen');
     degistir('donen', { price: 80_000 });
@@ -430,6 +430,26 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     vt.tx((t) => m.rafaDondur(t, [{ productId: 'donen', raf: an }]));
     expect(m.sayisiStoktan('donen', 'urun')).toBe(true);
     expect(vt.db.select().from(vt.schema.labelPrints).where(eq(vt.schema.labelPrints.productId, 'donen')).get()).toMatchObject({ copies: SAYI, price: 100_000 });
+  });
+
+  it('yarıda kalan işin yenilemediği etiketlerin sayısı stoktansa gizlidir; kişinin kendi yazdığı sayıdan kalan yazar', async () => {
+    await kur();
+    const m = await import('../server/services/etiket-raf');
+    const yaz = (id: string, is: string, kopya: number, kalan: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: id, fiyat: 80_000, eski: null, kaynak: null, kopya, adet: kopya, kalan, is, userId: 'x', stoktan }));
+    const bul = async (kim: Kim, id: string) => (await raf(kim, 'degisen')).find((s) => s.productId === id);
+    for (const id of ['yarimstok', 'yarimelle']) {
+      urun(id);
+      vt.db.insert(vt.schema.labelPrints).values({ productId: id, tur: 'urun', price: 100_000, copies: 1, at: 1 }).run();
+      degistir(id, { price: 80_000 });
+    }
+    yaz('yarimstok', 'is1', 5, SAYI - 5, true);
+    expect(await bul('mudur', 'yarimstok')).toMatchObject({ kopya: SAYI - 5, stoktan: true });
+    expect(await bul('kasa', 'yarimstok')).toMatchObject({ kopya: 0, sayiGizli: true });
+    const ret = await h.call<{ code: string }>('kasa', 'POST', '/etiket/is', await istek('kasa', [{ productId: 'yarimstok', kopya: 1 }]));
+    expect(ret).toMatchObject({ status: 409, json: { code: 'etiket_sayilmali' } });
+    yaz('yarimelle', 'is2', 5, 3);
+    for (const kim of ['mudur', 'kasa'] as const) expect(await bul(kim, 'yarimelle')).toMatchObject({ kopya: 3 });
+    expect(await bul('kasa', 'yarimelle')).not.toHaveProperty('sayiGizli');
   });
 
   it('denetim kaydı: kayıtta sayı durur, stok yetkisi olmayan okuyan sayısız cümleyi görür', async () => {

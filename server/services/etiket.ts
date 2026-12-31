@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { cevir } from '@shared/dil';
-import { type Etiket, etiketBirimi, etiketTasarrufu } from '@shared/etiket';
+import { type Etiket, etiketBirimi, etiketTasarrufu, KOPYA_EN_COK } from '@shared/etiket';
 import { DENEME_KODU } from '@shared/etiket-cizim';
 import type { EskiFiyat, EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO, RafListesiAdi, RafListesiDTO, RafSayilariDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
 import { alttakiDuruyor, eskiFiyatBul, kalaniEskidi, rafListesi, type RafUrunu, sonEtiketinListesi } from '@shared/etiket-raf';
@@ -185,9 +185,9 @@ function rafDTO({ p, k, u }: RafSatiri, ad: RafListesiAdi, stoktan: ReturnType<t
   const kalan = ad !== 'rafta' && k.kalan && kalaniEskidi(u) ? k.kalan : null;
   const son = kalan && !sonEtiketinListesi(u) ? null : (k.indirim ?? k.urun)!;
   const { fiyat, eski } = (son ?? kalan)!;
-  const kopya = (son?.kopya ?? 0) + (kalan?.kopya ?? 0);
+  const kopya = Math.min(KOPYA_EN_COK, Math.max(1, (son?.kopya ?? 0) + (kalan?.kopya ?? 0)));
   const gizli = (son && stoktan(p.id, k.indirim ? 'indirim' : 'urun')) || kalan?.stoktan;
-  const sayi = !gizli ? { kopya: Math.max(1, kopya) } : adetGorur ? { kopya: Math.max(1, kopya), stoktan: true as const } : { kopya: 0, sayiGizli: true as const };
+  const sayi = !gizli ? { kopya } : adetGorur ? { kopya, stoktan: true as const } : { kopya: 0, sayiGizli: true as const };
   return { ...urunDTO(p, k), raftaki: { fiyat, eski }, ...sayi, alttaki: alttakiDuruyor(u) };
 }
 

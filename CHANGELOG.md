@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.143.1 (31 Aralık 2026)
+
+- Mağazada etiket basımı yarıda durdurulursa ürün "Fiyatı değişenler" listesinde kalır: listede, rafta hâlâ eski fiyatı yazan
+  kaç etiket kaldığı görünür. Eskiden ürün ilk birkaç etiketi basılınca listeden düşüyor, kalan etiketler rafta eski fiyatla
+  unutulabiliyordu.
+- Yarıda kalan etiketler yüzünden altta yanlış fiyatlı etiket olabilecek üründe "Alttaki etiket duruyor" artık sunulmaz.
+
 ## 0.143.0 (30 Aralık 2026)
 
 - Ağa bağlı fiş yazıcısı kapalıysa ya da adresi değiştiyse kasa artık sessiz kalmaz: fişin yazıcıya ulaşmadığını ve neye

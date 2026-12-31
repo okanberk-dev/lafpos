@@ -26,7 +26,11 @@ export interface RafKaydi {
 }
 
 /** Yarıda kalan işin yenilemediği etiketler: `kopya` tanesi hâlâ rafta, eski tutarlarıyla */
-export type RafKalani = Omit<RafKaydi, 'at'> & { tur: EtiketTuru };
+export type RafKalani = Omit<RafKaydi, 'at'> & {
+  tur: EtiketTuru;
+  /** Art arda yarıda kalan işlerden: etiketlerin bir kısmı daha da eski tutarlar taşır, hangilerinin olduğu bilinmez */
+  karisik?: true;
+};
 
 export interface RafUrunu {
   /** Kasanın bugün aldığı fiyat */
@@ -63,8 +67,8 @@ function indirimiDogru(u: RafUrunu, i: Pick<RafKaydi, 'fiyat' | 'eski' | 'kaynak
   return i.fiyat === u.fiyat && (i.eski === liste || (liste === null && i.kaynak === 'son'));
 }
 
-/** Yarıda kalan işin yenilemediği etiketler bugün yanlış; fiyat eskisine döndüyse yeniden doğrudurlar */
-export const kalaniEskidi = (u: RafUrunu): boolean => !!u.kalan && !(u.kalan.tur === 'indirim' ? indirimiDogru(u, u.kalan) : u.kalan.fiyat === u.fiyat);
+/** Yarıda kalan işin yenilemediği etiketler bugün yanlış; fiyat eskisine döndüyse yeniden doğrudurlar (karışık olanlar hiç) */
+export const kalaniEskidi = (u: RafUrunu): boolean => !!u.kalan && (!!u.kalan.karisik || !(u.kalan.tur === 'indirim' ? indirimiDogru(u, u.kalan) : u.kalan.fiyat === u.fiyat));
 
 /**
  * Ürünün listesi; null: rafta doğru etiket var ya da AsilPOS etiketini bilmiyor. Ürün iki listeye birden girmez:
@@ -82,9 +86,9 @@ export function sonEtiketinListesi(u: RafUrunu): 'degisen' | 'biten' | null {
 
 /**
  * İndirimi biten ürünün alttaki ürün etiketi bugünkü fiyatı taşıyor: yeniden basmak gerekmez. İndirim sürerken yazılan temel
- * satırı indirimli fiyatı taşır, altta gerçekte ne olduğu bilinmez: sayılmaz
+ * satırı indirimli fiyatı taşır, altta gerçekte ne olduğu bilinmez: sayılmaz. Yarıda kalan işin yenilemedikleri yanlışsa da
  */
-export const alttakiDuruyor = (u: RafUrunu): boolean => rafListesi(u) === 'biten' && u.urun?.fiyat === u.fiyat && (u.urun.kopya > 0 || u.indirim?.fiyat !== u.fiyat);
+export const alttakiDuruyor = (u: RafUrunu): boolean => rafListesi(u) === 'biten' && !kalaniEskidi(u) && u.urun?.fiyat === u.fiyat && (u.urun.kopya > 0 || u.indirim?.fiyat !== u.fiyat);
 
 /**
  * Bugünkü fiyatla ürün etiketi basıldı: indirim etiketi raftan kalkmış sayılır mı. Panelin indirimi sürüyorsa hayır, ürün
