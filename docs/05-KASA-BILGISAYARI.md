@@ -586,7 +586,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
 
   | Liste | Ürün ne zaman girer | Örnek |
   |---|---|---|
-  | Fiyatı değişenler | son etiketindeki fiyat kasanınkinden ayrı ya da üstü çizili fiyatı panelinkinden ayrı; indirim etiketi doğru olan ürün girmez | etikette 1.000, kasada 900 |
+  | Fiyatı değişenler | son etiketindeki fiyat kasanınkinden ayrı ya da üstü çizili fiyatı panelinkinden ayrı; indirim etiketi doğru olan ürün girmez. Yarıda kalan işin yenilemediği etiketi olan da | etikette 1.000, kasada 900 |
   | İndirim etiketi rafta | indirim etiketi basıldı, daha kaldırılmadı | 1.000'den 800'e etiket asılı |
   | İndirimi bitenler | indirim etiketi rafta, ürün artık indirimde değil | etikette 800, kasada yine 1.000 |
 
@@ -597,6 +597,23 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     sayar (bir kez; `sync_state` `etiket.temel`). Etiket basımı sonradan açılan mağazada o anda, ürünü daha gelmemiş yeni mağazada
     ilk ürünlerle. Sonradan gelen ürün ilk etiketi basılınca izlenir. Yazılamazsa hata kayda düşer, kasa yine açılır; sonraki
     açılışta ya da ürünler değişince yeniden denenir.
+  - **Yarıda kalan iş (0.143.1; göç yok):** ürünün satırı ilk giden etiketle yenilenir, yenilenmeyenler eski tutarlarıyla ayrıca
+    saklanır (`sync_state` `etiket.raf.kalan`, ürün başına bir kayıt; kural `shared/etiket-raf.ts` `rafaAsilan`, saf). Listede rafta
+    yanlış duran etiketlerin hepsi sayılır (en çok 100), doğru olanlar saklanır ama sayılmaz. Örnek: 100 lira yazan 12 etiketten
+    5'i 80'e yenilendi: listede 7 etiket. Fiyat 100'e dönerse o 7 yeniden doğrudur, yalnız yeni 5'i listelenir; 90 olursa 12'si.
+    İndirimi biten üründe de kalkmayan indirim etiketleri sayılır. Kalan basılınca kayıt silinir. İki iş art arda yarıda kaldıysa
+    kalanların bir kısmı daha da eski fiyatı taşır (`karisik`): hangi fiyata dönülürse dönülsün hepsi yanlış sayılır ve "Alttaki
+    etiket duruyor" sunulmaz. Sonuç işin başındaki rafa göre hesaplanır, kaç öbekte gittiğine bağlı değildir; raftaki yerlerin
+    toplamı işten işe büyümez. İndirim sürerken basılan ürün etiketi indirim etiketinin yerine değil altına girer; altta başka
+    fiyat kalmış olabilecek üründe (`altKarisik`) de "Alttaki etiket duruyor" sunulmaz. Kayıt, yazıldığı andaki satırların izini
+    (`iz`) taşır: önceki sürüme dönülüp orada satırı değiştiren bir etiket basıldıysa iz tutmaz, kayıt sayılmaz. Stoktan gelen sayı kalanlarda da
+    `stoktan`dır, stok yetkisi olmayana gösterilmez. Kural, yerleri tek tek izleyen rastgele raflarla sınanır
+    (`tests/etiket-raf.test.ts`): altı işlik geçmişte yanlış
+    etiketi olan ürün yüz binde birden seyrek düşer.
+    Bilinen sınırlar: kalan etiketler basılmayıp ürüne başka bir iş bütünüyle basılırsa (ör. elle 1 etiket) hepsi yenilenmiş
+    sayılır; sayıyı değiştiren kişi raftakileri bilir. Fiyat, etiketler tam yazıcıya giderken değişirse o etiketler asılmamış
+    olabilir: ürün listede kalır ama sayı şaşabilir. Fiyat gidip gelirken aynı ürünün işleri art arda birçok kez yarıda kalırsa
+    (on iki işlik geçmişte binde birden seyrek) kayıt şaşabilir; hangi etiketin nereye asıldığı kasadan bilinemez.
   - **Satırı yazan** yazıcıya giden etikettir: yarıda kalan işte yalnız gidenler. Zebra'nın belleğinden silinen ya da "çıkmadı"
     denen etiketin satırı öncekine döner. Çıkıp çıkmadığı bilinmeyen etiket (yazıcı iş kapandıktan sonra kapandı) çıkmamış
     sayılır: ürün listede kalır, en kötü bir etiket iki kez basılır.

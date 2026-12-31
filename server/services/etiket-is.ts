@@ -14,7 +14,7 @@ import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
 import { eskiFiyat, etiketKur, etiketUrunleri, sayisiGizliler, urunAdi, urunEskisi } from './etiket';
-import { type RafAni, rafAni, rafaDondur, rafaYaz, rafKayitlari, stoktanlar } from './etiket-raf';
+import { type RafAni, rafAni, rafaDondur, rafaYaz, rafKayitlari } from './etiket-raf';
 import { gorulenIs, mesgulHatasi, stokAdediGorur } from './etiket-stok';
 import { ayniYazici, type BagliYazici, bagliYazici, bellegiBosalt, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, istekBekliyor, silinmesiGerekince, siraAl, soruSur, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciBosalinca, yaziciDolu, yaziciYok, zebraNedeni } from './etiket-yazici';
 
@@ -78,6 +78,8 @@ interface Obek {
   once: number;
   /** Ürünün raftaki etiketleri öbekten önce: çıkmadığı anlaşılırsa kaydı buna döner */
   raf?: RafAni;
+  /** Ürünün liste fiyatı öbek giderken */
+  liste?: number | null;
 }
 
 interface Ilerleme {
@@ -314,8 +316,7 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
   const degisen: DegisenFiyatDTO[] = [];
   const gorur = stokAdediGorur(user);
   // Sürümden önce açılmış sekme sayının stoktan geldiğini söylemez: raftaki stoktan sayının aynısı öyle sayılır
-  const stoktan = stoktanlar();
-  const raftakiSayi = (id: string, kopya: number) => (['urun', 'indirim'] as const).some((tur) => raf.get(id)?.[tur]?.kopya === kopya && stoktan(id, tur));
+  const raftakiSayi = (id: string, kopya: number) => (['urun', 'indirim'] as const).some((tur) => raf.get(id)?.[tur]?.kopya === kopya && raf.get(id)?.[tur]?.stoktan);
   for (const s of g.satirlar) {
     const p = urunler.get(s.productId);
     if (!p || p.price <= 0) {
@@ -461,7 +462,7 @@ function gonderildi(t: Tx, is: IsKaydi, i: Ilerleme, adet: number): void {
   const s = is.satirlar[i.satir]!;
   i.kopya += adet;
   i.gonderilen += adet;
-  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, bitti: i.kopya >= s.kopya, userId: is.userId, ...stoktanEki(s) });
+  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, adet, kalan: Math.max(0, s.kopya - i.kopya), is: `${is.id}:${i.satir}`, liste: i.son?.liste, userId: is.userId, ...stoktanEki(s) });
   const neden = degisti(s, urunOku(s));
   if (neden) atla(is, i, neden);
   else if (i.kopya >= s.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });
@@ -709,7 +710,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       if (baytlar?.anahtar !== anahtar) baytlar = { anahtar, ver: hazirla(etiket, y.dil, olcu) };
       const adet = Math.min(sinir, s.kopya - i.kopya);
       const onceki = i.son;
-      i.son = { satir: i.satir, kopya: i.kopya, adet, once: i.gonderilen };
+      i.son = { satir: i.satir, kopya: i.kopya, adet, once: i.gonderilen, liste: p!.listPrice };
       i.ucusta = true;
       i.yazici = y.kimlik;
       if (izli(y)) i.izli = true;

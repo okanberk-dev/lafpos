@@ -322,6 +322,25 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     }
   });
 
+  it('kasiyerin yarıda kalan işinden artan etiketlerin sayısı stoktan geldiyse listede gizli kalır', async () => {
+    await kur();
+    urun('yarim');
+    await bas('mudur', { productId: 'yarim', kopya: SAYI, stoktan: true });
+    degistir('yarim', { price: 90_000 });
+    const yaz = sanal!.yaz.bind(sanal);
+    let giden = 0;
+    sanal!.yaz = (yol, veri, bekliyor) => (giden++ ? Promise.reject(new kopru.EtiketKopruError('yazilamadi', 'çıkarıldı', false)) : yaz(yol, veri, bekliyor));
+    const g = await istek('kasa', [{ productId: 'yarim', kopya: 12, sayildi: true }]);
+    await h.ok('kasa', 'POST', '/etiket/is', g);
+    await olsun({ id: g.id, asama: 'yarida' });
+    await h.ok('kasa', 'POST', `/etiket/is/${g.id}/iptal`);
+    sanal!.yaz = yaz;
+    const bul = async (kim: Kim) => (await raf(kim, 'degisen')).find((s) => s.productId === 'yarim');
+    expect(await bul('mudur')).toMatchObject({ stoktan: true });
+    expect(await bul('kasa')).toMatchObject({ kopya: 0, sayiGizli: true });
+    expect(await h.call('kasa', 'POST', '/etiket/is', await istek('kasa', [{ productId: 'yarim', kopya: 1 }]))).toMatchObject({ status: 409, json: { code: 'etiket_sayilmali' } });
+  });
+
   it('eski sekme: stoğu gören kişi raftaki stoktan gelen sayıyı işaretsiz gönderirse de iş stoktan sayılır, başka sayı sayılmaz', async () => {
     await kur();
     urun('sekme');
@@ -421,7 +440,7 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
   it('çıkmayan etiketin kaydı önceki haline dönünce gizliliği de döner', async () => {
     const m = await import('../server/services/etiket-raf');
     urun('donen');
-    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, bitti: true, userId: 'x', stoktan }));
+    const yaz = (kopya: number, fiyat: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: 'donen', fiyat, eski: null, kaynak: null, kopya, adet: kopya, kalan: 0, userId: 'x', stoktan }));
     yaz(SAYI, 100_000, true);
     const an = m.rafAni('donen');
     degistir('donen', { price: 80_000 });
@@ -430,6 +449,65 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     vt.tx((t) => m.rafaDondur(t, [{ productId: 'donen', raf: an }]));
     expect(m.sayisiStoktan('donen', 'urun')).toBe(true);
     expect(vt.db.select().from(vt.schema.labelPrints).where(eq(vt.schema.labelPrints.productId, 'donen')).get()).toMatchObject({ copies: SAYI, price: 100_000 });
+  });
+
+  it('yarıda kalan işin yenilemediği etiketlerin sayısı stoktansa gizlidir; kişinin kendi yazdığı sayıdan kalan yazar', async () => {
+    await kur();
+    const m = await import('../server/services/etiket-raf');
+    const yaz = (id: string, kopya: number, kalan: number, stoktan?: true) => vt.tx((t) => m.rafaYaz(t, { productId: id, fiyat: 80_000, eski: null, kaynak: null, kopya, adet: kopya, kalan, userId: 'x', stoktan }));
+    const bul = async (kim: Kim, id: string) => (await raf(kim, 'degisen')).find((s) => s.productId === id);
+    for (const id of ['yarimstok', 'yarimelle']) {
+      urun(id);
+      vt.db.insert(vt.schema.labelPrints).values({ productId: id, tur: 'urun', price: 100_000, copies: 1, at: 1 }).run();
+      degistir(id, { price: 80_000 });
+    }
+    yaz('yarimstok', 5, SAYI - 5, true);
+    expect(await bul('mudur', 'yarimstok')).toMatchObject({ kopya: SAYI - 5, stoktan: true });
+    expect(await bul('kasa', 'yarimstok')).toMatchObject({ kopya: 0, sayiGizli: true });
+    const ret = await h.call<{ code: string }>('kasa', 'POST', '/etiket/is', await istek('kasa', [{ productId: 'yarimstok', kopya: 1 }]));
+    expect(ret).toMatchObject({ status: 409, json: { code: 'etiket_sayilmali' } });
+    yaz('yarimelle', 5, 3);
+    for (const kim of ['mudur', 'kasa'] as const) expect(await bul(kim, 'yarimelle')).toMatchObject({ kopya: 3 });
+    expect(await bul('kasa', 'yarimelle')).not.toHaveProperty('sayiGizli');
+    // Stoktan sayılan işin yarıda bıraktığını kasiyer kendi sayısıyla sürdürdü, o da yarıda kaldı: kalan sayı yine stoktan bilinir
+    yaz('yarimstok', 5, 9);
+    expect(await bul('mudur', 'yarimstok')).toMatchObject({ kopya: SAYI - 10, stoktan: true });
+    expect(await bul('kasa', 'yarimstok')).toMatchObject({ kopya: 0, sayiGizli: true });
+    const on = await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['yarimstok'] });
+    expect(on.etiketler[0]!.urun).toMatchObject({ sayiGizli: true });
+  });
+
+  it('stoktan basılmış etiketler rafta dururken kasiyerin yarıda kalan işi o sayıyı göstermez', async () => {
+    await kur();
+    const m = await import('../server/services/etiket-raf');
+    const yaz = (id: string, g: { fiyat: number; eski?: number; kopya: number; kalan?: number; stoktan?: true }) =>
+      vt.tx((t) => m.rafaYaz(t, { productId: id, eski: null, kaynak: g.eski ? 'panel' : null, adet: g.kopya, kalan: 0, userId: 'x', ...g }));
+    const gorunen = async (kim: Kim, id: string) => (['degisen', 'biten', 'rafta'] as const).reduce(async (l, ad) => [...(await l), ...(await raf(kim, ad)).filter((s) => s.productId === id)], Promise.resolve<RafListesiDTO['satirlar']>([]));
+    const denetle = async (id: string) => {
+      const [k, y] = [await gorunen('kasa', id), await gorunen('mudur', id)];
+      expect(k.length).toBeGreaterThan(0);
+      // Kasiyer ya kendi yazdığı sayıyı görür ya hiçbirini
+      for (const [n, s] of k.entries()) expect(s).toMatchObject(y[n]!.stoktan ? { kopya: 0, sayiGizli: true } : { kopya: y[n]!.kopya });
+      expect(k.some((s) => s.sayiGizli)).toBe(true);
+    };
+    for (const id of ['gizli1', 'gizli2', 'gizli3']) {
+      urun(id);
+      yaz(id, { fiyat: 100_000, kopya: 17, stoktan: true });
+      degistir(id, { price: 80_000, listPrice: 100_000 });
+    }
+    // 30 etiketlik işin 5'i gitti, fiyat değişti
+    yaz('gizli1', { fiyat: 80_000, eski: 100_000, kopya: 5, kalan: 25 });
+    degistir('gizli1', { price: 70_000 });
+    await denetle('gizli1');
+    // Stoktan basılan iş de yarıda kalmış, üstüne kasiyer 2 basmış
+    yaz('gizli2', { fiyat: 80_000, eski: 100_000, kopya: 15, kalan: 2, stoktan: true });
+    yaz('gizli2', { fiyat: 80_000, eski: 100_000, kopya: 2 });
+    degistir('gizli2', { price: 70_000 });
+    await denetle('gizli2');
+    // Kasiyerin 3 etiketi yazıcıya giderken fiyat değişti
+    degistir('gizli3', { price: 70_000 });
+    yaz('gizli3', { fiyat: 80_000, eski: 100_000, kopya: 3 });
+    await denetle('gizli3');
   });
 
   it('denetim kaydı: kayıtta sayı durur, stok yetkisi olmayan okuyan sayısız cümleyi görür', async () => {

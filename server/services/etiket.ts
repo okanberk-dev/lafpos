@@ -1,10 +1,10 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { cevir } from '@shared/dil';
-import { type Etiket, etiketBirimi, etiketTasarrufu } from '@shared/etiket';
+import { type Etiket, etiketBirimi, etiketTasarrufu, KOPYA_EN_COK } from '@shared/etiket';
 import { DENEME_KODU } from '@shared/etiket-cizim';
 import type { EskiFiyat, EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO, RafListesiAdi, RafListesiDTO, RafSayilariDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
-import { alttakiDuruyor, eskiFiyatBul, rafListesi, type RafUrunu } from '@shared/etiket-raf';
+import { alttakiDuruyor, eskiFiyatBul, type RafKaydi, rafListesi, raftakiIndirimler, type RafUrunu, satirListesi, yenilenecekler } from '@shared/etiket-raf';
 import { type Kurus, paraAyari, paraBicimi } from '@shared/money';
 import { fisDili } from '@shared/profil';
 import { listeFiyatiIndirimli, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
@@ -12,7 +12,7 @@ import { menudenKaldirildi, satistaGorunur } from '@shared/urun-kaynagi';
 import { db, schema } from '../db/client';
 import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
-import { rafKaydi, rafKayitlari, type RafKayitlari, rafUrunu, stoktanlar } from './etiket-raf';
+import { kalanliUrunler, rafKayitlari, type RafKayitlari, rafOkuyucu, rafUrunu } from './etiket-raf';
 
 /**
  * Etiket basılacak ürünler ve etiketin içeriği. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır
@@ -125,13 +125,20 @@ export function etiketListesi(o: { kaynak: 'kategori' | 'indirimli'; kategori?: 
  * olmayan, raftakileri sayıp sayısını yazmadan basamaz. Yoksa yazıcıdan çıkan tek etiket satırı herkes için kapatır, raftaki
  * öbür eski etiketler unutulurdu
  */
-const sayisiGizli = (p: Urun, k: RafKayitlari | undefined, stoktan: ReturnType<typeof stoktanlar>): boolean =>
-  !!k && (!!k.indirim || rafListesi(rafUrunu(p, k)) !== null) && stoktan(p.id, k.indirim ? 'indirim' : 'urun');
-/** Öyle ürünler, kimliğiyle */
-export function sayisiGizliler(urunler: Iterable<Urun>, raf: ReadonlyMap<string, RafKayitlari>): Set<string> {
-  const stoktan = stoktanlar();
-  return new Set([...urunler].filter((p) => sayisiGizli(p, raf.get(p.id), stoktan)).map((p) => p.id));
+function sayisiGizli(p: Urun, k: RafKayitlari | undefined): boolean {
+  if (!k) return false;
+  const u = rafUrunu(p, k);
+  const l = yenilenecekler(u);
+  return (l.length ? l : indirimEtiketleri(u)).some((x) => x.stoktan);
 }
+/** Raftaki indirim etiketlerinin hepsi: satırdakiler ve yarıda kalan işin yenilemedikleri */
+function indirimEtiketleri(u: RafUrunu): Pick<RafKaydi, 'kopya' | 'stoktan'>[] {
+  const l = raftakiIndirimler(u);
+  return l.length || !u.indirim ? l : [u.indirim];
+}
+/** Öyle ürünler, kimliğiyle */
+export const sayisiGizliler = (urunler: Iterable<Urun>, raf: ReadonlyMap<string, RafKayitlari>): Set<string> =>
+  new Set([...urunler].filter((p) => sayisiGizli(p, raf.get(p.id))).map((p) => p.id));
 
 interface RafSatiri {
   p: Urun;
@@ -153,12 +160,13 @@ function rafSatirlari(): Record<RafListesiAdi, RafSatiri[]> {
     .innerJoin(K, eq(P.categoryId, K.id))
     .leftJoin(E, and(eq(E.productId, P.id), eq(E.tur, 'urun')))
     .leftJoin(I, and(eq(I.productId, P.id), eq(I.tur, 'indirim')))
-    .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), eq(P.isService, false), gt(P.price, 0), or(isNotNull(I.productId), ne(E.price, P.price))))
+    .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), eq(P.isService, false), gt(P.price, 0), or(isNotNull(I.productId), ne(E.price, P.price), inArray(P.id, kalanliUrunler()))))
     .orderBy(asc(K.sort), asc(K.name), asc(P.sort), asc(P.name))
     .all();
   const simdi = Date.now();
+  const oku = rafOkuyucu();
   for (const { p, urun, indirim } of hepsi) {
-    const k = { urun: rafKaydi(urun), indirim: rafKaydi(indirim) };
+    const k = oku(p.id, urun, indirim);
     const u = rafUrunu(p, k, simdi);
     const ad = rafListesi(u);
     if (ad) out[ad].push({ p, k, u });
@@ -173,19 +181,23 @@ export function rafSayilari(): RafSayilariDTO {
 }
 
 /**
- * Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; yenisinden de o kadar basılması önerilir. Sayısı stoktan
- * gelmiş satırda (`stoktan`) stok yetkisi olmayan (`adetGorur` false) sayıyı görmez, ona sayı önerilmez (`sayiGizli`)
+ * Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; satırı doğru olup yarıda kalan işin etiketleri rafta duranda
+ * onlardır. Yenisinden, yanlış etiketlerin hepsi kadar basılması önerilir. Sayısı stoktan gelmiş satırda (`stoktan`) stok yetkisi
+ * olmayan (`adetGorur` false) sayıyı görmez, ona sayı önerilmez (`sayiGizli`). "İndirim etiketi rafta" yalnız indirim etiketini yazar
  */
-function rafDTO({ p, k, u }: RafSatiri, stoktan: ReturnType<typeof stoktanlar>, adetGorur: boolean): RafUrunuDTO {
-  const { fiyat, eski, kopya } = (k.indirim ?? k.urun)!;
-  const sayi = !stoktan(p.id, k.indirim ? 'indirim' : 'urun') ? { kopya: Math.max(1, kopya) } : adetGorur ? { kopya: Math.max(1, kopya), stoktan: true as const } : { kopya: 0, sayiGizli: true as const };
+function rafDTO({ p, k, u }: RafSatiri, ad: RafListesiAdi, adetGorur: boolean): RafUrunuDTO {
+  const yanlis = yenilenecekler(u);
+  const l = ad === 'rafta' ? indirimEtiketleri(u) : yanlis;
+  const { fiyat, eski } = ad === 'rafta' || satirListesi(u) ? (k.indirim ?? k.urun)! : yanlis[0]!;
+  const kopya = Math.min(KOPYA_EN_COK, Math.max(1, l.reduce((n, x) => n + x.kopya, 0)));
+  const gizli = sayisiGizli(p, k) || l.some((x) => x.stoktan);
+  const sayi = !gizli ? { kopya } : adetGorur ? { kopya, stoktan: true as const } : { kopya: 0, sayiGizli: true as const };
   return { ...urunDTO(p, k), raftaki: { fiyat, eski }, ...sayi, alttaki: alttakiDuruyor(u) };
 }
 
 export function rafListesiDTO(ad: RafListesiAdi, sayfa: number, adetGorur: boolean): RafListesiDTO {
   const hepsi = rafSatirlari()[ad];
-  const stoktan = stoktanlar();
-  return { satirlar: hepsi.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).map((s) => rafDTO(s, stoktan, adetGorur)), toplam: hepsi.length, sayfa, sayfaBoyu: SAYFA_BOYU };
+  return { satirlar: hepsi.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).map((s) => rafDTO(s, ad, adetGorur)), toplam: hepsi.length, sayfa, sayfaBoyu: SAYFA_BOYU };
 }
 
 export function etiketOnizleme(ids: readonly string[], adetGorur: boolean): EtiketOnizlemeDTO {
