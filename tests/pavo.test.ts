@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { belgeNoMetni } from '@shared/belge-turu';
+import { cevir } from '@shared/dil';
 import type { OrderDTO } from '@shared/types';
 import { PavoClient, PavoError, type PavoStore } from '../server/okc/pavo';
 import { eodAfter, eodCopyUnavailable, eodSummary, eodTimeMs, pavoOrderNo, pavoSale, pavoTiming, readEod, readEodBaseline, readSale, sorguDongusu } from '../server/okc/providers/pavo';
@@ -201,6 +203,48 @@ describe('cihaz yanıtı → sonuç', () => {
     const doc = (name: string) => readSale(record([{ StatusId: 2, PaymentAmount: 1, PaymentTypeId: 1 }], [{ InvoiceNo: 'A', Type: { Name: name } }]));
     expect(doc('e-Fatura')).toMatchObject({ result: { docKind: 'e_fatura' } });
     expect(doc('Bilgi Fişi')).toMatchObject({ result: { docKind: 'bilgi_fisi' } });
+  });
+
+  it('VUK 598 (1 Ocak 2027): Tahsilat Belgesi ve Yemek Kartı Ödeme Belgesi adıyla tanınır; tanınmayan ad ve adsız belge e-Arşiv sayılmaz', () => {
+    const tur = (name?: string) => {
+      const r = readSale(record([{ StatusId: 2, PaymentAmount: 1, PaymentTypeId: 1 }], [{ InvoiceNo: 'A', ...(name === undefined ? {} : { Type: { Name: name } }) }]));
+      return r.kind === 'paid' ? [r.result.docKind, r.result.docId, r.result.payments.length] : r.kind;
+    };
+    for (const [ad, beklenen] of [
+      ['Tahsilat Belgesi', 'tahsilat_belgesi'],
+      ['TAHSİLAT BELGESİ', 'tahsilat_belgesi'],
+      ['TAHSILAT BELGESI', 'tahsilat_belgesi'],
+      ['Yemek Kartı Ödeme Belgesi', 'yemek_karti_belgesi'],
+      ['YEMEK KARTI ODEME BELGESI', 'yemek_karti_belgesi'],
+      // Güncellenmemiş cihazın adı bugünkü gibi
+      ['Yemek Kartı Bilgi Fişi', 'bilgi_fisi'],
+      ['BILGI FISI', 'bilgi_fisi'],
+      ['Mali Fiş', 'okc_fis'],
+      ['e-Arşiv Fatura', 'e_arsiv'],
+      ['E-ARŞİV FATURA', 'e_arsiv'],
+      ['E-ARSIV FATURA', 'e_arsiv'],
+      ['E-FATURA', 'e_fatura'],
+      ['Yemek Kartı e-Arşiv Fatura', 'e_arsiv'],
+      ['Yemek Kartı Mali Fişi', 'okc_fis'],
+      ['Gider Pusulası', 'belge'],
+      ['', 'belge'],
+      [undefined, 'belge'],
+    ] as const) expect([ad, tur(ad)]).toEqual([ad, [beklenen, 'A', 1]]);
+  });
+
+  it('adisyondaki satır belgeyi kendi adıyla yazar; bilgi fişinin belge numarası e-Arşiv diye yazılmaz', () => {
+    for (const [tur, trMetin, enMetin] of [
+      ['tahsilat_belgesi', 'tahsilat belgesi A7', 'collection document (tahsilat belgesi) A7'],
+      ['yemek_karti_belgesi', 'yemek kartı ödeme belgesi A7', 'meal card payment document (yemek kartı ödeme belgesi) A7'],
+      ['bilgi_fisi', 'bilgi fişi A7', 'information slip (bilgi fişi) A7'],
+      ['okc_fis', 'fiş A7', 'receipt A7'],
+      ['e_arsiv', 'e-Arşiv A7', 'e-Arşiv A7'],
+      ['e_fatura', 'e-Fatura A7', 'e-Fatura A7'],
+      ['belge', 'belge A7', 'document A7'],
+    ] as const) {
+      expect(belgeNoMetni((k, d) => cevir('tr', k, d), tur, 'A7')).toBe(trMetin);
+      expect(belgeNoMetni((k, d) => cevir('en', k, d), tur, 'A7')).toBe(enMetin);
+    }
   });
 
   it('anlamı bilinmeyen ödeme tipi tahminle işlenmez: belge var, ödeme yok (eksik ödeme, yönetici alır)', () => {

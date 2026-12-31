@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { BELGE_ADI } from '@shared/belge-turu';
 import type { DegisimDTO } from '@shared/degisim';
 import { cevir, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
 import { afterPaymentParts, afterPaymentPrints, bankEodSlipHere, isKasaHost, printOnce } from '@shared/odeme-fisi';
@@ -29,7 +30,7 @@ function kagitCikmadi(anahtar: 'uyariKod.K402.metin' | 'uyariKod.K402.nusha' | '
 }
 
 /** Cihazın belgesinin fişteki adı (sözlük anahtarı; fişin dilinde, `fisDili`) */
-const DOC_LABEL: Record<string, DilAnahtari> = { okc_fis: 'fis.belge.okcFis', bilgi_fisi: 'fis.belge.bilgiFisi', e_arsiv: 'fis.belge.eArsiv', e_fatura: 'fis.belge.eFatura' };
+const DOC_LABEL: Record<string, DilAnahtari | undefined> = BELGE_ADI;
 
 /**
  * Bu ekranda ödemeden sonra basılacak kâğıtlar, sırayla (kasa ekranı ya da fiş yazıcısı yoksa hiçbiri): müşteri nüshası
@@ -115,7 +116,10 @@ export async function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreC
   const me = useAuth.getState().me?.name ?? null;
   const parts = plannedParts(boot);
   const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
-  const belgeAdi = (tur: string | null | undefined) => (tur && DOC_LABEL[tur] ? cevir(fisDili(boot.profil), DOC_LABEL[tur]) : null);
+  const belgeAdi = (tur: string | null | undefined) => {
+    const anahtar = tur ? DOC_LABEL[tur] : undefined;
+    return anahtar ? cevir(fisDili(boot.profil), anahtar) : null;
+  };
   const kasiyer = (c: ClaimedStoreCopy) => c.payments.find((x) => x.userName)?.userName ?? me;
   for (const c of copies) {
     for (const p of parts) {

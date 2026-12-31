@@ -561,6 +561,11 @@ describe('ödemeden sonra basılan nüshalar (src/lib/after-payment.tsx)', () =>
       [{ ...KE, dil: 'tr' }, 'bilgi_fisi', 'Yazarkasa bilgi fişi no'],
       [{ ...KE, dil: 'tr' }, 'e_arsiv', 'Yazarkasa e-Arşiv no'],
       [{ ...KE, dil: 'tr' }, 'e_fatura', 'Yazarkasa e-Fatura no'],
+      [KE, 'tahsilat_belgesi', 'Fiscal collection document no.'],
+      [KE, 'yemek_karti_belgesi', 'Fiscal meal card payment document no.'],
+      [{ ...KE, dil: 'tr' }, 'tahsilat_belgesi', 'Yazarkasa tahsilat belgesi no'],
+      [{ ...KE, dil: 'tr' }, 'yemek_karti_belgesi', 'Yazarkasa yemek kartı ödeme belgesi no'],
+      [{ ...KE, dil: 'tr' }, 'belge', 'Yazarkasa belge no'],
     ] as const) {
       kagitlar.length = 0;
       await printStoreCopies(kasaBoot(profil), [{ ...nusha, device: { receiptNo: 12, zNo: 3, docId: null, docKind } }]);

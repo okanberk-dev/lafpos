@@ -29,7 +29,7 @@ Gerçek cihazla deneme yapılmaz: önce eğitim cihazı, sonra Token'ın test or
 Her marka `providers/` altında bir `FiscalProvider`'dır: `send` (sepeti cihaza yolla; çekme kanalında sepet
 AsilPOS'ta bekler), `cancel` (cihazdan sil), `poll` (durum sorgula), `test` (bağlantıyı dene) ve yetenekler
 (kasada/masada ödeme, bölünmüş ödeme, belge türleri). Cihazın cevabı markadan bağımsız `FiscalResult`'a
-çevrilir: `paid` / `cancelled` / `voided`, belge türü (`okc_fis`, `bilgi_fisi`, `e_arsiv`, `e_fatura`), Z no,
+çevrilir: `paid` / `cancelled` / `voided`, belge türü (`okc_fis`, `bilgi_fisi`, `tahsilat_belgesi`, `yemek_karti_belgesi`, `e_arsiv`, `e_fatura`; adı tanınmayan `belge`), Z no,
 fiş no, e-belge no ve ödemeler. Bekleyen sepet, kilit, zorla iptal, geç gelen sonuç ve ödemelerin sepet
 tutarına kırpılması `service.ts`'te her marka için aynıdır; yeni marka bunlara dokunmaz.
 
@@ -388,7 +388,7 @@ ekranın tutarı "alındı" diye yazılmaz, kendi K-303'ü durur. Kimlik gönder
 ## 8. Pavo (N86) yerel ağ bağlantısı
 
 Pavo cihazı kafenin ağında bir HTTP sunucusudur; AsilPOS (kasa bilgisayarı) satışı ona gönderir, kasiyer ödemeyi
-cihazda (nakit, kart; bölünmüş de) alır, cihaz VUK 507 belgesini keser (e-Arşiv, e-Fatura ya da bilgi fişi). Satış
+cihazda (nakit, kart; bölünmüş de) alır, cihaz VUK 507 belgesini keser (e-Arşiv, e-Fatura; bilgi fişi ya da 1 Ocak 2027'den sonra onun yerine gelen belge, §8.8). Satış
 belgelerinde Z no yoktur (`z.okcZNo` boş gider); ama cihazdan istenince gün sonunda ayrıntılı bir Z fişi basılır
 (sahip, 24.11.2026). Personel lafmaliyet'e bu fişin fotoğrafını ekler; lafmaliyet fotoğraftaki banka ve Z rakamlarını
 AsilPOS'un gövdesiyle karşılaştırır (lafmaliyet `docs/ASILPOS.md` "Gün sonu otomasyonu").
@@ -773,6 +773,23 @@ görülmeyen alan gönderilmez. GİB'in 555 kodu (KDV oran kontrolüne tabi olma
 içindir, bu denetimi aşmak için kullanılmaz. İşyerinin adı, vergi no'su, faaliyet kodu ve cihazın seri no'su depoya yazılmaz.
 **Pavo bir alan isterse yeri:** `PavoSale` / `PavoSaleItem` (server/okc/pavo.ts) ve `pavoSale` (server/okc/providers/pavo.ts).
 Test: `tests/pavo-kdv-ret.test.ts`.
+
+### 8.8 Bilgi fişinin yerine gelen belgeler (VUK 598, 1 Ocak 2027)
+
+VUK 598 (Resmî Gazete 24 Kasım 2026, 33440) bilgi fişini 1 Ocak 2027'de kaldırır; yerine Tahsilat Belgesi ve Yemek Kartı Ödeme Belgesi
+gelir (kaynaklar ve üreticilere sorulacaklar docs/KALANLAR.md §3). Cihaz ancak güncellenince yeni adı verir, güncellenmemişi eskisini.
+
+- **Pavo** belgenin adını yanıtta verir (`FinancialDocuments[].Type`). Kasa türü o addan çıkarır (`docKindOf`; büyük harfle ya da Türkçe
+  harfsiz yazılmış da olur): `bilgi_fisi`, `tahsilat_belgesi`, `yemek_karti_belgesi`, `e_arsiv`, `e_fatura`, `okc_fis`. Tanınmayan ad `belge`
+  olur ve öyle yazılır; başka bir belgenin adı yazılmaz. Pavo'nun vereceği tam adlar henüz bilinmiyor: ad "tahsilat" ya da "yemek" sözünü
+  içeriyorsa tanınır.
+- **Token** belge adı göndermez: yemek kartı kalemi varsa kasa `bilgi_fisi` yazar. Token'ın yanıtı gelene dek ad değişmez.
+- Tür yalnız yazı seçer: adisyondaki yazarkasa satırı, ödemenin notu, işlem geçmişi ve Yönetim › Yazarkasa POS'taki belge listesi. Kasanın bastığı
+  kâğıtta Pavo'nun belge adı yazmaz (yalnız belge numarası; adı fiş numarası veren cihazda yazılır). Cihaza giden istek, para, KDV ve ödeme türü
+  aynıdır. Adlar iki dilde `shared/belge-turu.ts` ve `shared/dil`'de, Yönetim'in listesininki `OkcAdmin.tsx`'te; yeni tür eklenince derleme üçünü de ister.
+- Yanıtta ad yoksa ya da belge listesi boşsa "belge" yazar (0.143.2'den önce e-Arşiv). Gerçek cihazın `Type.Name`'i henüz görülmedi: ilk satışın ham
+  yanıtından (`fiscal_receipts.result.raw`) not edilir.
+- Daha eski sürüme dönülürse kayıtta yeni tür kalır; eski sürüm adisyonda ona "e-Arşiv" yazar.
 
 ## 9. Token kablolu (TokenX Connect Wire, Kasım 2026)
 

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateCw, Save, ShieldCheck, Wand2, Webhook, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import type { DocKind } from '@shared/belge-turu';
 import { tl } from '@shared/money';
 import { type PavoKdvRet, pavoRetMetni, pavoyaOkunacak } from '@shared/pavo-kdv-ret';
 import { Button } from '@/components/ui/Button';
@@ -78,7 +79,7 @@ interface OkcStatus {
   pavoEodFis?: boolean;
   /** Ödemeyi alınca cihaza gönder (kasada ödeme) */
   auto: boolean;
-  active: { label: string; configured: boolean; capabilities: { instant: boolean; list: boolean; splitPayment: boolean; docKinds: string[] } } | null;
+  active: { label: string; configured: boolean; capabilities: { instant: boolean; list: boolean; splitPayment: boolean; docKinds: DocKind[] } } | null;
   tokenx: { configured: boolean; terminalId: string | null; branchId: string | null; webhookUrl: string | null; webhookSecret: boolean };
   pavo: {
     configured: boolean;
@@ -233,7 +234,7 @@ const MODE_HINT: Record<Mode, { what: string; token: string }> = {
   anlik: { get what() { return t('yazarkasa.mod.kasadaNe'); }, get token() { return t('yazarkasa.mod.kasadaToken'); } },
   liste: { get what() { return t('yazarkasa.mod.masadaNe'); }, get token() { return t('yazarkasa.mod.masadaToken'); } },
 };
-const DOC_LABEL: Record<string, string> = { get okc_fis() { return t('yazarkasa.belge.mali'); }, get bilgi_fisi() { return t('yazarkasa.belge.bilgi'); }, get e_arsiv() { return t('yazarkasa.belge.eArsiv'); }, e_fatura: 'e-Fatura' };
+const DOC_LABEL: Record<Exclude<DocKind, 'belge'>, string> = { get okc_fis() { return t('yazarkasa.belge.mali'); }, get bilgi_fisi() { return t('yazarkasa.belge.bilgi'); }, get tahsilat_belgesi() { return t('yazarkasa.belge.tahsilat'); }, get yemek_karti_belgesi() { return t('yazarkasa.belge.yemekKarti'); }, get e_arsiv() { return t('yazarkasa.belge.eArsiv'); }, e_fatura: 'e-Fatura' };
 
 /**
  * Bağlantı değişince sorulur: mali fiş buna bağlı. Kapatmak yıkıcı (kırmızı): adisyon cihaza gitmez, fişi kasiyer
@@ -910,7 +911,7 @@ export default function OkcAdmin() {
         s.active.capabilities.instant && t('yazarkasa.mod.kasada'),
         s.active.capabilities.list && t('yazarkasa.mod.masada'),
         s.active.capabilities.splitPayment && t('yazarkasa.bolunmusOdeme'),
-        ...s.active.capabilities.docKinds.map((d) => DOC_LABEL[d] ?? d),
+        ...s.active.capabilities.docKinds.map((d) => d !== 'belge' && DOC_LABEL[d]),
       ].filter((x): x is string => !!x)
     : [];
 

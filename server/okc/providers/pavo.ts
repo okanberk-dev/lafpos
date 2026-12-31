@@ -271,12 +271,20 @@ function kindOf(type: number | null, meal: ReadonlySet<number>): MethodKind | nu
   return type === 1 ? 'nakit' : type === 2 ? 'kart' : type != null && meal.has(type) ? 'yemek' : null;
 }
 
+/**
+ * Belgenin türü, cihazın verdiği addan (büyük harfle ya da Türkçe harfsiz yazılmış olabilir). 1 Ocak 2027'de bilgi fişinin yerine
+ * Tahsilat Belgesi ve Yemek Kartı Ödeme Belgesi gelir (VUK 598); güncellenmemiş cihaz eski adı verir. Tanınmayan ad başka bir
+ * belgenin adıyla yazılmaz
+ */
 function docKindOf(name: string | null): DocKind {
-  const n = (name ?? '').toLocaleLowerCase('tr');
+  const n = (name ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's');
   if (n.includes('bilgi')) return 'bilgi_fisi';
-  if (n.includes('fatura') && !n.includes('arşiv') && !n.includes('arsiv')) return 'e_fatura';
+  if (n.includes('tahsilat')) return 'tahsilat_belgesi';
+  if (n.includes('arsiv')) return 'e_arsiv';
+  if (n.includes('fatura')) return 'e_fatura';
   if (n.includes('mali')) return 'okc_fis';
-  return 'e_arsiv';
+  if (n.includes('yemek')) return 'yemek_karti_belgesi';
+  return 'belge';
 }
 
 export type SaleReading =
@@ -750,7 +758,7 @@ async function gonder(c: PavoClient, r: PendingReceipt): Promise<void> {
 export const pavoProvider: FiscalProvider = {
   id: 'pavo',
   label: 'Pavo · yerel ağ',
-  capabilities: { transport: 'push', instant: true, list: false, splitPayment: true, cancel: true, poll: true, docKinds: ['e_arsiv', 'e_fatura', 'bilgi_fisi'] },
+  capabilities: { transport: 'push', instant: true, list: false, splitPayment: true, cancel: true, poll: true, docKinds: ['e_arsiv', 'e_fatura', 'bilgi_fisi', 'tahsilat_belgesi', 'yemek_karti_belgesi'] },
   configured: () => !!pavo(),
   notConfigured: 'Pavo cihazının adresi ve seri numarası girilmedi (Yönetim › Yazarkasa POS › Pavo)',
   terminalId: () => pavo()?.cfg.serial ?? null,

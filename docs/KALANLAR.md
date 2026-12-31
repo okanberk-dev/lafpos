@@ -27,8 +27,9 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
   yaz, fişi cihazda iptal et: adisyonda ödeme geri alınır, adisyon yeniden açılır. Kabul edilmiş açık: iptal edilmiş sepetin geç
   ödemesi yalnız bellekteyken kasa yeniden başlarsa ödeme, ancak Token yeniden gönderirse görülür (Token'a sorulacak). Kodsuz kalan
   bildirimler `tests/uyari-kalan.ts`'te, liste yalnız kısalır.
-- **SIRADAKİ İLK İŞ, 1 Ocak 2027'de belge adları değişiyor (kod yazılmadı; ayrıntı ve hazır sorular §3 "Bilgi fişi kalkıyor").** Satış ve
-  para yolu etkilenmiyor görünüyor; Pavo'nun yeni belge adını kasa bugün tanımaz ve fişe, adisyona "e-Arşiv" yazar.
+- **1 Ocak 2027'de belge adları değişiyor (0.143.2'de yazıldı, göç yok; hazır sorular §3 "Bilgi fişi kalkıyor").** Kasa "Tahsilat Belgesi" ile
+  "Yemek Kartı Ödeme Belgesi"ni tanır; tanımadığı adı e-Arşiv saymaz, "belge" yazar. Satış ve para yolu değişmedi. Token yemek kartında belge
+  adı göndermez: orada ad, Token'ın yanıtı gelene dek "bilgi fişi" kalır. Kafede cihaz güncellendikten sonra denenecek (§3).
 - **Pavo %10 KDV'yi reddetti, sonra yeniden geçti (Marina, 29 Aralık 2026):** %10'luk satış aynı gün saat 13.44'te, kasa
   0.136.0'dayken yeniden geçti; neyin değiştiği bilinmiyor. Öncesinde eşleştirme kaldırılınca cihaz kendi ekranından %10 ile satıyor,
   AsilPOS'tan gelen %10 kod 224 ile dönüyordu; yeniden eşleştirmek çözmedi. Kasanın isteği 0.80.0'dan beri aynı. Yinelerse: reddedilen
@@ -634,16 +635,16 @@ PAVO_SERIAL=<cihazın seri numarası>
     Yani yemek kartında da belge adı büyük olasılıkla değişiyor; cihazların API'sinde ne döneceği belirsiz.
   - **Kodda bakılan (30 Aralık 2026):** satış sepeti `documentType: 0`, `createInvoice: false` ile gider (`server/okc/basket.ts`; kabloda da 0):
     mali fiş, etkilenmiyor görünüyor. Belge türü (`docKind`) yalnız yazı seçer (nüsha, adisyon ekranı, denetim kaydı); paraya, KDV'ye ve
-    ödeme türüne girmez. Pavo'da türü `docKindOf` (`server/okc/providers/pavo.ts`) belgenin adından çıkarır: "Tahsilat Belgesi" de "Yemek
-    Kartı Ödeme Belgesi" de tanınmaz, sessizce `e_arsiv` olur. Token'da ad gelmez: yemek kartı kalemi (type 7) varsa kasa kendisi
+    ödeme türüne girmez. Pavo'da türü `docKindOf` (`server/okc/providers/pavo.ts`) belgenin adından çıkarır (0.143.2'den önce yeni
+    iki ad sessizce `e_arsiv` oluyordu). Token'da ad gelmez: yemek kartı kalemi (type 7) varsa kasa kendisi
     `bilgi_fisi` yazar (`server/okc/providers/tokenx.ts`), yani yalnız ad eskir.
-  - **İlk iş (Cuma, 1 Ocak 2027; yanıt beklenmez):** `docKindOf` iki adı da tanısın (önce düşen test), `DocKind`'a tahsilat belgesi ve yemek kartı ödeme
-    belgesi eklensin, iki dilde etiketleri yazılsın (`fis.belge.*`, `yazarkasa.belge.*`, `DOC_LABEL`'lar), tanınmayan ad e-Arşiv sayılmasın.
-    Cihaza giden istek değişmez (docs/04-YAZARKASA.md §8.7).
+  - **Yapıldı (0.143.2):** `docKindOf` iki adı da tanır (büyük harfle ve Türkçe harfsiz de), `DocKind` ve etiketleri tek yerde (`shared/belge-turu.ts`),
+    tanınmayan ad `belge` olur, e-Arşiv sayılmaz. Cihaza giden istek değişmedi (docs/04-YAZARKASA.md §8.8).
   - **Yanıt gelince:** "bilgi fişi" yazan öbür ekran metinleri (`odemeTurleri.yol.bilgiFisi`, `yazarkasa.yemek.*`, `yazarkasa.bilgiFisi`,
     `odeme.onay.fisCihazda`) ve docs/04-YAZARKASA.md yanıta göre değişir. İsteği değiştiren bir şey çıkarsa ayrı iş olur.
   - **Kafede denenecek:** cihaz güncellendikten sonra ilk nakit, ilk kart ve ilk yemek kartı satışı: ödeme ekranında "Ödeme alındı" yazmalı, adisyon
-    kapanmalı, tutar ve ödeme türü doğru, cihazın kâğıdındaki belge adı not edilmeli.
+    kapanmalı, tutar ve ödeme türü doğru, cihazın kâğıdındaki belge adı ve ham yanıttaki
+    `Type.Name` (`fiscal_receipts.result.raw`) not edilmeli.
   - **Cihazdan e-Arşiv/e-Fatura:** Token entegrasyon belgesini paylaşınca ayrı iş.
   - **Token'a sorulacak (hazır metin):** "VUK 598 ile 1 Ocak 2027'de bilgi fişi kalkıyor. Kasa yazılımımız TokenX Connect (Cloud ve Wire) ile
     X30TR ve 300TR'ye sepet gönderiyor (documentType 0, createInvoice false). 1) Yemek kartı ödemesinde (paymentItems type 7, operatorId ile;
