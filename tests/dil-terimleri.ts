@@ -13,6 +13,7 @@ export const OZGUN_TERIMLER = [
   'Network Ayarları',
   'mali fiş',
   'bilgi fişi',
+  'yemek kartı ödeme belgesi',
   'e-Arşiv',
 ];
 

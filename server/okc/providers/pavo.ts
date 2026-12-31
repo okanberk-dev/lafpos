@@ -280,10 +280,10 @@ function docKindOf(name: string | null): DocKind {
   const n = (name ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's');
   if (n.includes('bilgi')) return 'bilgi_fisi';
   if (n.includes('tahsilat')) return 'tahsilat_belgesi';
-  if (n.includes('yemek')) return 'yemek_karti_belgesi';
   if (n.includes('arsiv')) return 'e_arsiv';
   if (n.includes('fatura')) return 'e_fatura';
   if (n.includes('mali')) return 'okc_fis';
+  if (n.includes('yemek')) return 'yemek_karti_belgesi';
   return 'belge';
 }
 

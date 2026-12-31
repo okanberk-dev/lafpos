@@ -6,8 +6,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.143.2 (31 Aralık 2026)
 
-- 1 Ocak 2027'de bilgi fişinin yerine gelen "tahsilat belgesi" ve "yemek kartı ödeme belgesi" Pavo'da kendi adıyla görünür:
-  fişte, işyeri nüshasında, adisyonda ve işlem geçmişinde. Eskiden ikisine de "e-Arşiv" yazılacaktı. Satış ve ödeme aynı işler.
+- 1 Ocak 2027'de bilgi fişinin yerine gelen "tahsilat belgesi" ve "yemek kartı ödeme belgesi", Pavo'yla alınan ödemede adisyonda ve
+  işlem geçmişinde kendi adıyla görünür. Eskiden ikisine de "e-Arşiv" yazılacaktı. Satış, ödeme ve basılan kâğıtlar aynıdır.
 
 ## 0.143.1 (31 Aralık 2026)
 

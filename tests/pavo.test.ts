@@ -224,6 +224,8 @@ describe('cihaz yanıtı → sonuç', () => {
       ['E-ARŞİV FATURA', 'e_arsiv'],
       ['E-ARSIV FATURA', 'e_arsiv'],
       ['E-FATURA', 'e_fatura'],
+      ['Yemek Kartı e-Arşiv Fatura', 'e_arsiv'],
+      ['Yemek Kartı Mali Fişi', 'okc_fis'],
       ['Gider Pusulası', 'belge'],
       ['', 'belge'],
       [undefined, 'belge'],

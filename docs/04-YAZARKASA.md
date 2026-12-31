@@ -784,9 +784,12 @@ gelir (kaynaklar ve üreticilere sorulacaklar docs/KALANLAR.md §3). Cihaz ancak
   olur ve öyle yazılır; başka bir belgenin adı yazılmaz. Pavo'nun vereceği tam adlar henüz bilinmiyor: ad "tahsilat" ya da "yemek" sözünü
   içeriyorsa tanınır.
 - **Token** belge adı göndermez: yemek kartı kalemi varsa kasa `bilgi_fisi` yazar. Token'ın yanıtı gelene dek ad değişmez.
-- Tür yalnız yazı seçer (fiş, işyeri nüshası, adisyondaki yazarkasa satırı, Yönetim › Yazarkasa POS, işlem geçmişi). Cihaza giden istek, para, KDV
-  ve ödeme türü aynıdır. Adlar iki dilde `shared/belge-turu.ts` ve `shared/dil`'de; yeni tür eklenince ikisi de istenir.
-- Daha eski sürüme dönülürse kayıtta yeni tür kalır; eski sürüm onu tanımaz, işyeri nüshasında belge adını yazmaz.
+- Tür yalnız yazı seçer: adisyondaki yazarkasa satırı, ödemenin notu, işlem geçmişi ve Yönetim › Yazarkasa POS'taki belge listesi. Kasanın bastığı
+  kâğıtta Pavo'nun belge adı yazmaz (yalnız belge numarası; adı fiş numarası veren cihazda yazılır). Cihaza giden istek, para, KDV ve ödeme türü
+  aynıdır. Adlar iki dilde `shared/belge-turu.ts` ve `shared/dil`'de, Yönetim'in listesininki `OkcAdmin.tsx`'te; yeni tür eklenince derleme üçünü de ister.
+- Yanıtta ad yoksa ya da belge listesi boşsa "belge" yazar (0.143.2'den önce e-Arşiv). Gerçek cihazın `Type.Name`'i henüz görülmedi: ilk satışın ham
+  yanıtından (`fiscal_receipts.result.raw`) not edilir.
+- Daha eski sürüme dönülürse kayıtta yeni tür kalır; eski sürüm adisyonda ona "e-Arşiv" yazar.
 
 ## 9. Token kablolu (TokenX Connect Wire, Kasım 2026)
 

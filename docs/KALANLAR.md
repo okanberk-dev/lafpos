@@ -643,7 +643,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   - **Yanıt gelince:** "bilgi fişi" yazan öbür ekran metinleri (`odemeTurleri.yol.bilgiFisi`, `yazarkasa.yemek.*`, `yazarkasa.bilgiFisi`,
     `odeme.onay.fisCihazda`) ve docs/04-YAZARKASA.md yanıta göre değişir. İsteği değiştiren bir şey çıkarsa ayrı iş olur.
   - **Kafede denenecek:** cihaz güncellendikten sonra ilk nakit, ilk kart ve ilk yemek kartı satışı: ödeme ekranında "Ödeme alındı" yazmalı, adisyon
-    kapanmalı, tutar ve ödeme türü doğru, cihazın kâğıdındaki belge adı not edilmeli.
+    kapanmalı, tutar ve ödeme türü doğru, cihazın kâğıdındaki belge adı ve ham yanıttaki
+    `Type.Name` (`fiscal_receipts.result.raw`) not edilmeli.
   - **Cihazdan e-Arşiv/e-Fatura:** Token entegrasyon belgesini paylaşınca ayrı iş.
   - **Token'a sorulacak (hazır metin):** "VUK 598 ile 1 Ocak 2027'de bilgi fişi kalkıyor. Kasa yazılımımız TokenX Connect (Cloud ve Wire) ile
     X30TR ve 300TR'ye sepet gönderiyor (documentType 0, createInvoice false). 1) Yemek kartı ödemesinde (paymentItems type 7, operatorId ile;
