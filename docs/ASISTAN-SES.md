@@ -386,14 +386,14 @@ ajanın sözü onay koduna ulaşmaz.
 - Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır. Ekrandaki soruya söylenen "evet" ya
   da "tamam" yeni satışa hak vermez ("tamam" onay da sayılmaz).
 - 60 saniye içinde aynı adisyondan ya da aynı tutarda ikinci ödeme istenirse ekran önce bunu söyler, sonra iki kez sorar. Aynı
-  ekleme yinelenirse geri sayım yerine sorulur.
+  ekleme yinelenirse geri sayım yerine sorulur; o ürün adisyonda duruyorsa soru "Adisyonda şu an: 1× …" diye yazar.
 - Kasada bir şey yazan araç kişinin sözünün bitmesini bekler: düğme bırakılmadan ve dökümü gelmeden istek gitmez; çağrıdan sonra söz
   uzadıysa ("bir latte… yok, iki") o çağrı yapılmaz. Sırası gelen çağrı çalışmadan hemen önce söze bir daha bakılır.
 - Yanıtı gelmeyen eklemede kart "eklenmiş olabilir, adisyona bakın" der; aynısı bir dakika içinde yeniden istenirse aynı
   gönderim kimliğiyle gider, kasa ikinci kez yazmaz; daha sonra istenirse yeni istek olabilir, dokunuşla sorulur.
 - "Geri al" yalnız asistanın eklediğini siler: satırın adedi sonradan değiştiyse (mağazada yeniden okutulan ürün aynı satırı artırır)
   ona dokunmaz, "ekrandan iptal edin" der. Yarım kalırsa kart neyin silindiğini ve neyin durduğunu yazar. Masanın adisyonunu ekleme
-  açtıysa, kalem kalmadıysa ve sırada başka iş yoksa adisyon kapanır.
+  açtıysa, kalem kalmadıysa ve sırada başka iş yoksa adisyon kapanır; boş kalıp kapanmazsa kart "Boş adisyon açık kaldı" der.
 - Ödeme alma yetkisi olmayan kişide satış ve ödeme sorulmadan reddedilir, satış adisyonu açılmaz.
 - Soru açıkken hesap başka cihazda değişirse ödeme alınmaz. Görüşme koparsa soru ekranda kalır ve dokunarak biter, iş yinelenmez;
   yanıtı gelmeyen ödemede yukarıdaki kural (aynı istek kimliği) geçerlidir. Pencere kapanırsa, görüşme bitirilirse ya da oturum
