@@ -75,6 +75,8 @@ export interface ApiSecenek {
    * isteği yine de işlemiş olabilir (src/lib/okutma-kuyrugu.ts). Verilmezse sınır yok
    */
   sureMs?: number;
+  /** İsteği kasa asistanı yapıyor: denetim kaydına kanalıyla düşer (server/app.ts). Yetkiye etkisi yok */
+  asistan?: 'yazili' | 'sesli';
 }
 
 function sureSinyali(ms: number): AbortSignal {
@@ -90,6 +92,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   const headers: Record<string, string> = { accept: 'application/json' };
   const shop = secenek?.dukkan || shopHeader;
   if (shop) headers['x-laf-dukkan'] = shop;
+  if (secenek?.asistan) headers['x-asistan'] = secenek.asistan;
   const token = getToken();
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';

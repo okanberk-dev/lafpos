@@ -409,6 +409,10 @@ export interface KasaAjanKaydi {
   araclar: Record<string, string>;
   /** Güvenlik ayarları geri okunup tuttu mu: kasaya yalnız etkin ajanın adresi verilir */
   etkin: boolean;
+  /** Harcama sınırları da tuttu mu (`SES_KODLARI`): tutmadıysa sesli görüşmeye adres verilmez. Ses öncesi kayıtta yok */
+  ses: boolean;
+  /** Kurulumun ajana yazdığı ses; ajandaki bundan farklıysa sahibin seçimidir */
+  yazilanSes: string | null;
   /** Son tamamlanan kurulumun `kurulumSurumu` */
   surum: string | null;
   at: number | null;
@@ -430,7 +434,8 @@ export function kasaAjanOku(raw: unknown): KasaAjanKaydi | null {
   if (typeof v.isaret !== 'string' || !/^[0-9a-f]{12,40}$/.test(v.isaret)) return null;
   const ajan = typeof v.ajan === 'string' && KIMLIK.test(v.ajan) ? v.ajan : null;
   const araclar = Object.fromEntries(Object.entries(nesne(v.araclar)).filter((x): x is [string, string] => /^kasa_[a-z_]{1,50}$/.test(x[0]) && typeof x[1] === 'string' && KIMLIK.test(x[1])));
-  return { isaret: v.isaret, ajan, araclar, etkin: !!ajan && v.etkin === true, surum: metinYaDaNull(v.surum), at: typeof v.at === 'number' ? v.at : null, kim: metinYaDaNull(v.kim) };
+  const etkin = !!ajan && v.etkin === true;
+  return { isaret: v.isaret, ajan, araclar, etkin, ses: etkin && v.ses === true, yazilanSes: metinYaDaNull(v.yazilanSes), surum: metinYaDaNull(v.surum), at: typeof v.at === 'number' ? v.at : null, kim: metinYaDaNull(v.kim) };
 }
 
 /**
@@ -451,6 +456,15 @@ const GEREKLI_OLAYLAR = KASA_OLAYLARI.slice(0, 5);
 
 /** Bunlardan biri geri okununca tutmazsa ajan etkinleşmez (olaylar eksikse görüşme zaten çalışmaz) */
 export const GUVENLIK_KODLARI: readonly KasaAyarKodu[] = ['giris', 'izinler', 'istem', 'araclar', 'ekler', 'olaylar', 'sesKaydi'];
+
+/** Bunlardan biri tutmazsa yalnız ses açılmaz: sesin dakikası ücretli, ElevenLabs'in kendi sınırı son kapıdır */
+const SES_KODLARI: readonly KasaAyarKodu[] = ['sinir', 'sure'];
+const SES_YOLU = 'conversation_config.tts.voice_id';
+/** Kurulum sesi bir kez yazdıktan sonra ajandaki ses değiştiyse sahip ElevenLabs'te başka ses seçmiştir: güncelleme onu ezmez */
+const sahibinSesi = (ajan: Json, yazilan: string | null): boolean => {
+  const v = oku(ajan, SES_YOLU);
+  return yazilan !== null && typeof v === 'string' && !!v && v !== yazilan;
+};
 
 /** Ajanın yönetilen bir alanı */
 interface Alan {
@@ -491,8 +505,11 @@ function yazilacakIzinler(bugunku: unknown): Json {
   return out;
 }
 
-/** Ajanın yönetilen alanları; `ajan`: bugünkü hâli (açık izinler adlarıyla kapatılır, hazır araçlara adlarıyla null yazılır) */
-function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly string[], a: KasaAjanAyari, ajan: Json = {}): Alan[] {
+/**
+ * Ajanın yönetilen alanları; `ajan`: bugünkü hâli (açık izinler adlarıyla kapatılır, hazır araçlara adlarıyla null yazılır);
+ * `yazilanSes`: kurulumun daha önce yazdığı ses
+ */
+function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly string[], a: KasaAjanAyari, ajan: Json = {}, yazilanSes: string | null = null): Alan[] {
   const c = 'conversation_config';
   const p = 'platform_settings';
   const yedek = a.yedekler.length ? { preference: 'override', order: [...a.yedekler] } : { preference: 'disabled' };
@@ -506,7 +523,7 @@ function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly str
     { kod: 'ses', yol: `${c}.tts.model_id`, deger: a.sesModeli, goster: yalin },
     { kod: 'dinleme', yol: `${c}.asr.provider`, deger: a.dinleme, goster: yalin },
   ];
-  if (a.sesKimligi) ayriModeller.push({ kod: 'ses', yol: `${c}.tts.voice_id`, deger: a.sesKimligi });
+  if (a.sesKimligi && !sahibinSesi(ajan, yazilanSes)) ayriModeller.push({ kod: 'konusanSes', yol: SES_YOLU, deger: a.sesKimligi, goster: (v) => (v === a.sesKimligi ? a.sesAdi : 'ElevenLabs') });
   return [
     { kod: 'giris', yol: `${p}.auth.enable_auth`, deger: true, goster: yalin, zorunlu: true },
     {
@@ -537,6 +554,8 @@ function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly str
     { kod: 'realtime', yol: `${c}.realtime_model`, deger: a.realtime, tutar: (v) => (v ?? null) === a.realtime, goster: (v) => yalin(v) ?? false },
     ...(a.realtime ? [] : ayriModeller),
     { kod: 'sira', yol: `${c}.turn.turn_model`, deger: a.siraModeli, goster: yalin },
+    { kod: 'bekleme', yol: `${c}.turn.turn_timeout`, deger: a.seslenmeSn, goster: yalin },
+    { kod: 'bekleme', yol: `${c}.turn.silence_end_call_timeout`, deger: a.sessizlikSn },
     { kod: 'sabir', yol: `${c}.turn.turn_eagerness`, deger: a.sabir, goster: yalin },
     { kod: 'erken', yol: `${c}.turn.speculative_turn`, deger: a.erkenYanit, goster: yalin },
     { kod: 'arkaPlan', yol: `${c}.vad.background_voice_detection`, deger: a.arkaPlanSesi, goster: yalin },
@@ -609,7 +628,7 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
   const ayar = g.ayar ?? KASA_AJAN_AYARI;
   const izinler: YazmaIzinleri = { agents: new Set(), tools: new Set() };
   const kapi = new YazmaKapisi(g.kuru, korunan, izinler);
-  const kayit: KasaAjanKaydi = g.kayit ? { ...g.kayit, araclar: { ...g.kayit.araclar } } : { isaret: yeniIsaret(), ajan: null, araclar: {}, etkin: false, surum: null, at: null, kim: null };
+  const kayit: KasaAjanKaydi = g.kayit ? { ...g.kayit, araclar: { ...g.kayit.araclar } } : { isaret: yeniIsaret(), ajan: null, araclar: {}, etkin: false, ses: false, yazilanSes: null, surum: null, at: null, kim: null };
   const kaydet = async () => {
     if (!g.kuru) await g.kaydet({ ...kayit, araclar: { ...kayit.araclar } });
   };
@@ -629,7 +648,7 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
       // değiştirmiş olabilir. Yeni işaret, yarıda kalırsa sonraki basışın da kopyayı almamasını sağlar. Kopya eski araç
       // kayıtlarını da kullanır: onlar bırakılır, yeni ajanın araçları yeniden oluşur
       oncekiYok = true;
-      Object.assign(kayit, { isaret: yeniIsaret(), ajan: null, araclar: {}, etkin: false });
+      Object.assign(kayit, { isaret: yeniIsaret(), ajan: null, araclar: {}, etkin: false, ses: false, yazilanSes: null });
     }
   }
   const isaret = isaretEtiketi(kayit.isaret);
@@ -690,7 +709,7 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
 
   // 3. Ajanın yönetilen alanları: yalnız tutmayanlar yazılır
   const etiketler = [...new Set([...metinler(ajan?.tags), KASA_ETIKETI, isaret])];
-  const alanlar = kasaAlanlari(kimlikler, etiketler, ayar, ajan ?? {});
+  const alanlar = kasaAlanlari(kimlikler, etiketler, ayar, ajan ?? {}, kayit.yazilanSes);
   const eksik = (a: Json) => alanlar.filter((x) => !alanTutar(x, a));
   const ayarlar = degisiklikler(eksik(onceki), onceki);
   const yazilacak = eksik(ajan ?? {});
@@ -721,7 +740,9 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
   const son = await istemci.ajanGetir(kayit.ajan!);
   if (!son) throw new KurulumDurdu('Ajan geri okunamadı');
   const tutmayan = [...new Set(eksik(son).map((x) => x.kod))];
-  Object.assign(kayit, { etkin: !tutmayan.some((k) => GUVENLIK_KODLARI.includes(k)), surum: kurulumSurumu(ayar), at: g.now, kim: g.kim });
+  const etkin = !tutmayan.some((k) => GUVENLIK_KODLARI.includes(k));
+  const sesYazildi = alanlar.some((x) => x.yol === SES_YOLU) && oku(son, SES_YOLU) === ayar.sesKimligi;
+  Object.assign(kayit, { etkin, ses: etkin && !tutmayan.some((k) => SES_KODLARI.includes(k)), ...(sesYazildi ? { yazilanSes: ayar.sesKimligi } : {}), surum: kurulumSurumu(ayar), at: g.now, kim: g.kim });
   await kaydet();
   return { plan, etkin: kayit.etkin, tutmayan };
 }

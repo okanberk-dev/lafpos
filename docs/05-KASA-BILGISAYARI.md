@@ -380,6 +380,13 @@ koşusu pencereyi yazımdan 2 sn sonra kapattığı için "tutmadı" görünmü�
 | `--autoplay-policy=no-user-gesture-required` | Bar ve sipariş zil sesi ilk dokunuşu beklemeden çalar |
 | `--no-first-run`, `--disable-session-crashed-bubble`, `--noerrdialogs` | Elektrik kesintisinden sonra "geri yükle" balonu çıkmaz |
 
+**Kasa asistanının mikrofonu (0.145.0):** mikrofon düğmesine ya da F8'e ilk basışta tarayıcı izin sorar, **İzin ver**'e basın; kasa
+penceresinin profili izni hatırlar, bir daha sormaz. Sesiniz yalnız siz basarken ya da kısa dokunuştan sonra siz susana dek
+gönderilir; görüşme kapanınca mikrofon kapanır. Windows'un kendi izni de açık olmalı: Ayarlar › Gizlilik ve güvenlik › Mikrofon ›
+"Masaüstü uygulamalarının mikrofonunuza erişmesine izin verin". Mikrofon Windows'un varsayılan giriş aygıtıdır. Hiç sorulmasın
+isteyen, tarayıcının `AudioCaptureAllowedUrls` yönetici ilkesine yalnız kasanın adresini (`http://localhost:4000`) yazar. İzin
+sorusunun kasa penceresinde (Chrome ve Edge) göründüğü ve hatırlandığı **mağazada denenecek.**
+
 **Fiş yazıcısı (kablolu/USB, kendiliğinden):** yazıcıyı USB ile takın; Windows sürücüsünü kurar (kurmazsa
 üreticinin sürücüsü). Kasa programı (`app\kasa-yazici.ps1 -Ac`, oturumdaki kullanıcı) kasa penceresini açtıktan sonra
 (28 Kasım 2026'dan beri; önceden pencere yazıcı sorgusunu bekliyordu):

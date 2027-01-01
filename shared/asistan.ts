@@ -128,8 +128,10 @@ export const KASA_AYAR_KODLARI = [
   'dusunme',
   'yedek',
   'ses',
+  'konusanSes',
   'dinleme',
   'sira',
+  'bekleme',
   'sabir',
   'erken',
   'arkaPlan',
@@ -177,6 +179,8 @@ export interface KasaKurulumDurumu {
   etkin: boolean;
   /** Ajan bu sürümün ayarlarıyla mı kuruldu */
   guncel: boolean;
+  /** Sesli görüşme açılabilir mi: ElevenLabs'in günlük ve süre sınırları geri okunup tuttu */
+  ses: boolean;
   /** Kurulum başladı ama etkinleşmedi */
   yarim: boolean;
   at: number | null;

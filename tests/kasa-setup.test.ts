@@ -22,6 +22,12 @@ describe('kasa bilgisayarı', () => {
     });
   }
 
+  // Kasa asistanına sesle konuşma: izin bir kez sorulur. Bayrak izni o pencerede açılan her siteye ve kameraya da verirdi
+  it('hiçbir pencere mikrofon ve kamera iznini sormadan vermez', () => {
+    for (const yol of ['scripts/kasa/windows/AsilPOS-Kasa.bat', macKisayol, 'scripts/kasa/windows/kurulum/kasa-yazici.ps1'])
+      expect(read(yol), yol).not.toMatch(/auto-accept-camera|use-fake-ui-for-media-stream/);
+  });
+
   it('Windows betikleri CRLF (cmd ve PowerShell)', () => {
     expect(read('scripts/kasa/windows/AsilPOS-Kasa.bat')).toMatch(/\r\n/);
     expect(read('scripts/kasa/windows/kur.ps1')).toMatch(/\r\n/);

@@ -122,6 +122,7 @@ describe('denetim satırları', () => {
   it('iletisi kaynaktan okunamayanlar bilinen sayıda: yenisi buraya örneğiyle eklenir', () => {
     expect(hepsi.filter((u) => !u.iletiler && !kalan(u)).map((u) => u.yer.replace(/:\d+$/, ''))).toEqual([
       'server/lib/adres-takip.ts',
+      'server/lib/asistan-izi.ts',
       'server/lib/auth.ts',
       'server/lib/kasa-bilgisayari.ts',
       'server/routes/admin.ts',
@@ -138,6 +139,11 @@ describe('denetim satırları', () => {
 
   it('gerçek satırlar: içindeki neden, tutar yönü, belge adı ve tarih de çevrilir; kişi, ürün ve not olduğu gibi', () => {
     const ornek: [string, string][] = [
+      ['Asistanla ödeme alındı', 'Payment taken with the assistant'],
+      ['Asistanla ödeme yazarkasaya gönderildi', 'Payment sent to the cash register with the assistant'],
+      ['Asistanla ürün eklendi', 'Items added with the assistant'],
+      ['Asistanla seçeneğin satışı değişti', 'Option availability changed with the assistant'],
+      ['Asistanla ürünün satışı değişti', 'Product availability changed with the assistant'],
       ['Bath Towel: kasada açılmış ürün panelin ürününe bağlandı (barkod 6001). Fiyat KSh 1,000 → KSh 1,200', 'Bath Towel: the product added at the till is now linked to the panel’s product (barcode 6001). Price KSh 1,000 → KSh 1,200'],
       ['Bath Towel: 6001 kodu kasadaki “Hand Towel” ürününde; bu ürüne yazılmadı. O üründen kodu kaldırın', 'Bath Towel: code 6001 belongs to “Hand Towel” at the till, so it was not written. Remove the code from that product'],
       ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands)', 'The till was set up from the Asil admin panel: branch Westlands (westlands)'],

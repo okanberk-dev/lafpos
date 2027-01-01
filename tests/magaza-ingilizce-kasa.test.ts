@@ -33,6 +33,7 @@ afterEach(() => useDil.setState({ dil: 'tr' }));
 const BUTUN_DOSYA = [
   'src/lib/faq.ts', // İngilizcesi faq-en.ts
   'src/lib/kasa-asistan.ts', // Tanınan söz kalıpları
+  'src/lib/kasa-asistan-ses.ts', // Ajana giden araç yanıtları
   'src/lib/nav.ts', // Adları `navMetni` çevirir
   'src/lib/download.ts', // Adları `navMetni` çevirir
   'src/lib/print.tsx', // Kâğıt: şubenin dilinde

@@ -3,6 +3,7 @@ import type { LiveEvent } from '@shared/events';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
 import { bekleyenOku, type Deneme, denemeEkle, gonderilmedi, gonderimBitti, gonderimSonucu, gonderimKimligi, gonderimYaz, odemeBekliyor } from '../src/lib/cihaz-gonderimi';
 import { type AracCalismasi, aracCalistir, type AsistanOrtami } from '../src/lib/kasa-asistan';
+import { asistanKorumasi, sozDefteri } from '../src/lib/sesli-onay';
 import { newRequestId } from '../src/lib/requestId';
 import { type Harness, startApp } from './harness';
 
@@ -276,8 +277,13 @@ describe('Asistanın ödemesi: yanıtı kaybolan istek', () => {
         return r;
       },
       yetkiliyle: async (fn) => fn(),
-      sor: async () => (durum.sorulan++, true),
+      // Asistanın iki aşamalı sorusu her ödemede vardır; sayılan ödeme penceresinin kendi onayı (telefondan yemek kartı)
+      sor: async ({ ask }) => (ask && durum.sorulan++, true),
+      geriSayim: async () => true,
+      teyit: async () => true,
+      koruma: { ...asistanKorumasi(sozDefteri()), paraHakki: () => true, sozdeGecer: () => true },
       bekleyenKalem: () => false,
+      isSirada: () => false,
       yazdir: () => {},
       nushaBurada: () => false,
       ac: () => {},

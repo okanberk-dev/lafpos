@@ -20,10 +20,22 @@ export interface KasaAjanAyari {
   /** Yedeğe geçmeden önce beklenen süre (sn; ElevenLabs 2-15). Denemede en yavaş yanıt 9 sn sürdü: erken geçmesin */
   yedekSuresiSn: number;
   sesModeli: string;
-  /** Sesin kimliği; null: ajanın sesi değiştirilmez (ses K3'te seçilecek) */
+  /**
+   * Konuşan sesin kimliği (Türkçe ve İngilizce aynı); null: ajanın sesi değiştirilmez. Sahip ElevenLabs'te başka ses seçtiyse
+   * güncelleme onunkini korur
+   */
   sesKimligi: string | null;
+  /** Sesin adı (kurulumun önizlemesinde görünür) */
+  sesAdi: string;
   dinleme: string;
   siraModeli: string;
+  /** Kişi susunca ajanın yeniden seslenmeden beklediği süre (sn; ElevenLabs 1-30): kasada boş durana seslenmez */
+  seslenmeSn: number;
+  /**
+   * Sesi gelmeyen görüşmeyi ElevenLabs'in kapattığı süre (sn): kasanın kapatmasının (`KASA_BOSTA_MS`) arkasındaki yedek. Yazılı
+   * görüşme de aynı ajanda: yazılının boşta süresinden uzun olmalı
+   */
+  sessizlikSn: number;
   /** Söz bitti saymadan önceki sabır */
   sabir: 'patient' | 'normal' | 'eager';
   /** Kişi sözünü bitirmeden yanıt hazırlama */
@@ -48,9 +60,12 @@ export const KASA_AJAN_AYARI: KasaAjanAyari = {
   yedekler: ['gpt-6.2-sol'],
   yedekSuresiSn: 15,
   sesModeli: 'eleven_v4_turbo',
-  sesKimligi: null,
+  sesKimligi: 'IgiCa6883ksPGir0tfNK',
+  sesAdi: 'Nergis',
   dinleme: 'scribe_v3_live',
   siraModeli: 'turn_v3',
+  seslenmeSn: 30,
+  sessizlikSn: 360,
   sabir: 'patient',
   erkenYanit: false,
   arkaPlanSesi: true,

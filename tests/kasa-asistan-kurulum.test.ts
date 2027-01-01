@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fetchIstemcisi, GUVENLIK_KODLARI, KASA_AJAN_ADI, KASA_ETIKETI, KASA_IZIN_YOKLAMASI, type KasaAjanKaydi, kasaAjanOku, kasaKur, type KasaKurGirdisi, KORUNAN_OZETLER, korunanMi, KURULUM_SURUMU, KurulumDurdu, TELEFON_AJANI, YazmaKapisi } from '../api/_asistan-kurulum';
 import { KASA_AJAN_AYARI } from '../shared/asistan-model';
-import { KASA_ARACLARI, KASA_SISTEM_ISTEMI } from '../shared/kasa-asistan';
+import { KASA_ARACLARI, KASA_BOSTA_MS, KASA_SISTEM_ISTEMI } from '../shared/kasa-asistan';
 import { sahteElevenLabs } from './fake-elevenlabs';
 
 /**
@@ -95,8 +95,11 @@ describe('ilk kurulum', () => {
       conversation: { max_duration_seconds: 600 },
       realtime_model: null,
     });
-    // Ses K3'te seçilecek: kimliği yazılmaz
-    expect(a.conversation_config.tts).not.toHaveProperty('voice_id');
+    // Konuşan ses Türkçe ve İngilizce aynı; kişi susunca ajan kendiliğinden seslenmez, yedek kapanış yazılının boşta süresinden uzun
+    expect(a.conversation_config.tts.voice_id).toBe(KASA_AJAN_AYARI.sesKimligi);
+    expect(a.conversation_config.language_presets).toEqual({ en: { overrides: {} } });
+    expect(a.conversation_config.turn).toMatchObject({ turn_timeout: 30, silence_end_call_timeout: KASA_AJAN_AYARI.sessizlikSn });
+    expect(KASA_AJAN_AYARI.sessizlikSn * 1000).toBeGreaterThan(KASA_BOSTA_MS.yazili);
     expect(a.conversation_config.conversation.client_events).toEqual(expect.arrayContaining(['client_tool_call', 'agent_response', 'user_transcript', 'audio', 'interruption']));
     expect(a.platform_settings.auth).toEqual({ enable_auth: true });
     expect(a.platform_settings.privacy).toEqual({ record_voice: false, retention_days: 7 });
@@ -105,6 +108,7 @@ describe('ilk kurulum', () => {
     expect(acik(a.platform_settings.overrides).sort()).toEqual(['conversation_config_override.agent.language', 'conversation_config_override.conversation.text_only']);
     expect(a.platform_settings.overrides.conversation_config_override.agent.prompt.prompt).toBe(false);
     expect(kayit).toMatchObject({ etkin: true, surum: KURULUM_SURUMU, kim: 'sahip@ornek.test', at: 1_798_700_000_000 });
+    expect(kayit).toMatchObject({ ses: true, yazilanSes: KASA_AJAN_AYARI.sesKimligi });
   });
 
   it('ajan oluşurken de girişsiz açık kalmaz: ilk istek enable_auth ve kapalı istem izniyle gider, araç ondan sonra', async () => {
@@ -162,7 +166,7 @@ describe('yarıda kalan kurulum', () => {
   });
 
   it('listede işareti taşıyan ajan geri okununca taşımıyorsa sahiplenilmez', async () => {
-    kayit = { isaret: 'ab'.repeat(9), ajan: null, araclar: {}, etkin: false, surum: null, at: null, kim: null };
+    kayit = { isaret: 'ab'.repeat(9), ajan: null, araclar: {}, etkin: false, ses: false, yazilanSes: null, surum: null, at: null, kim: null };
     el.ajanlar.set('agent_sahtekar1', { agent_id: 'agent_sahtekar1', name: KASA_AJAN_ADI, tags: [KASA_ETIKETI, `asilpos-kasa-${kayit.isaret}`], conversation_config: {}, platform_settings: {} });
     el.kanca.araya = (i) => (i.yontem === 'GET' && i.yol.endsWith('agent_sahtekar1') ? Response.json({ agent_id: 'agent_sahtekar1', name: KASA_AJAN_ADI, tags: [KASA_ETIKETI] }) : null);
     await kur();
@@ -233,17 +237,18 @@ describe('yarıda kalan kurulum', () => {
   });
 });
 
-describe('geri okuma', () => {
-  /** Yazılan ajan ayarını ElevenLabs sessizce düşürürse */
-  const dusur = (degistir: (a: Json) => void) => {
-    el.kanca.araya = (i) => {
-      if (i.yontem !== 'GET' || !/\/agents\/agent_/.test(i.yol)) return null;
-      const a = structuredClone(el.ajanlar.get(i.yol.split('/').at(-1)!)) as Json | undefined;
-      if (!a) return null;
-      degistir(a);
-      return Response.json(a);
-    };
+/** Yazılan ajan ayarını ElevenLabs sessizce düşürürse */
+const dusur = (degistir: (a: Json) => void) => {
+  el.kanca.araya = (i) => {
+    if (i.yontem !== 'GET' || !/\/agents\/agent_/.test(i.yol)) return null;
+    const a = structuredClone(el.ajanlar.get(i.yol.split('/').at(-1)!)) as Json | undefined;
+    if (!a) return null;
+    degistir(a);
+    return Response.json(a);
   };
+};
+
+describe('geri okuma', () => {
 
   it('enable_auth tutmazsa ajan etkinleşmez (G21)', async () => {
     dusur((a) => (a.platform_settings.auth = { enable_auth: false }));
@@ -353,7 +358,7 @@ describe('geri okuma', () => {
   it('ElevenLabs denemelik bir ayarı reddederse zorunlular yine yazılır, reddedilen söylenir', async () => {
     el.kanca.araya = (i) => (i.yontem === 'PATCH' && !!(i.govde?.conversation_config as Json | undefined)?.tts ? new Response('{"detail":[{"loc":["body"]}]}', { status: 422 }) : null);
     const r = await kur();
-    expect(r).toMatchObject({ etkin: true, tutmayan: ['ses'] });
+    expect(r).toMatchObject({ etkin: true, tutmayan: ['ses', 'konusanSes'] });
     expect(ajan().conversation_config.agent.prompt).toMatchObject({ prompt: KASA_SISTEM_ISTEMI, llm: 'claude-opus-5-5' });
     expect(ajan().conversation_config.turn.turn_eagerness).toBe('patient');
   });
@@ -382,6 +387,49 @@ describe('model seçimi (shared/asistan-model.ts)', () => {
     await kur({ ayar: { ...KASA_AJAN_AYARI, yedekler: [], sesKimligi: 'ses_ornek_1' } });
     expect(ajan().conversation_config.agent.prompt.backup_llm_config).toEqual({ preference: 'disabled' });
     expect(ajan().conversation_config.tts.voice_id).toBe('ses_ornek_1');
+  });
+});
+
+describe('konuşan ses ve sesin açılması', () => {
+  const ses = () => ajan().conversation_config.tts.voice_id as string;
+  it('sahip ElevenLabs’te sesi değiştirdiyse sonraki güncelleme onunkini korur; bizim ses değişince yalnız bizimki yenilenir', async () => {
+    await kur();
+    ajan().conversation_config.tts.voice_id = 'sahibin_sesi';
+    kayit = { ...kayit!, surum: 'eski' };
+    expect((await kur({ kuru: true })).plan.ayarlar).toEqual([]);
+    expect(await kur()).toMatchObject({ etkin: true, tutmayan: [] });
+    expect(ses()).toBe('sahibin_sesi');
+    const yeniSes = { ...KASA_AJAN_AYARI, sesKimligi: 'yeni_ses_1', sesAdi: 'Yeni' };
+    await kur({ ayar: yeniSes });
+    expect(ses()).toBe('sahibin_sesi');
+    ajan().conversation_config.tts.voice_id = KASA_AJAN_AYARI.sesKimligi;
+    expect((await kur({ kuru: true, ayar: yeniSes })).plan.ayarlar).toEqual([{ kod: 'konusanSes', eski: 'ElevenLabs', yeni: 'Yeni' }]);
+    await kur({ ayar: yeniSes });
+    expect(ses()).toBe('yeni_ses_1');
+    expect(kayit!.yazilanSes).toBe('yeni_ses_1');
+  });
+
+  it('ses öncesi kurulan ajanda ses ilk güncellemede yazılır ve önizlemede görünür', async () => {
+    await kur();
+    ajan().conversation_config.tts.voice_id = 'elevenlabs_varsayilani';
+    kayit = kasaAjanOku(JSON.stringify({ ...kayit, ses: undefined, yazilanSes: undefined, surum: 'eski' }));
+    expect(kayit).toMatchObject({ etkin: true, ses: false });
+    expect((await kur({ kuru: true })).plan.ayarlar).toEqual([{ kod: 'konusanSes', eski: 'ElevenLabs', yeni: 'Nergis' }]);
+    await kur();
+    expect(ses()).toBe(KASA_AJAN_AYARI.sesKimligi);
+    expect(kayit!.ses).toBe(true);
+  });
+
+  it('ElevenLabs’in günlük ya da süre sınırı tutmazsa yazılı çalışır, ses açılmaz', async () => {
+    for (const [kod, bozan] of [
+      ['sinir', (a: Json) => (a.platform_settings.call_limits = { ...a.platform_settings.call_limits, daily_limit: 100000 })],
+      ['sure', (a: Json) => (a.conversation_config.conversation.max_duration_seconds = 7200)],
+    ] as const) {
+      await kur();
+      dusur(bozan);
+      expect(await kur(), kod).toMatchObject({ etkin: true, tutmayan: [kod] });
+      expect(kayit, kod).toMatchObject({ etkin: true, ses: false });
+    }
   });
 });
 
@@ -466,7 +514,7 @@ describe('yazma izni listesi', () => {
 
   it('telefon ajanına hiçbir yoldan yazılamaz: kayıtta, ortamda, işaretli listede ya da oluşturma yanıtında', async () => {
     const isaret = 'cd'.repeat(9);
-    const bos: KasaAjanKaydi = { isaret, ajan: null, araclar: {}, etkin: false, surum: null, at: null, kim: null };
+    const bos: KasaAjanKaydi = { isaret, ajan: null, araclar: {}, etkin: false, ses: false, yazilanSes: null, surum: null, at: null, kim: null };
     const senaryolar: [string, () => Promise<unknown>][] = [
       ['kayıtta', () => ((kayit = { ...bos, ajan: TELEFON_AJANI, etkin: true }), kur())],
       ['ortamda', () => ((kayit = null), kur({ ortamAjani: TELEFON_AJANI }))],
@@ -505,7 +553,7 @@ describe('yazma izni listesi', () => {
 
 describe('kayıt', () => {
   it('bozuk ya da biçimsiz kayıt yok sayılır; araç kimlikleri süzülür', () => {
-    const iyi: KasaAjanKaydi = { isaret: 'ab'.repeat(9), ajan: 'agent_iyi000001', araclar: { kasa_urun_ara: 'tool_1234567' }, etkin: true, surum: 'x', at: 5, kim: 'a@b.c' };
+    const iyi: KasaAjanKaydi = { isaret: 'ab'.repeat(9), ajan: 'agent_iyi000001', araclar: { kasa_urun_ara: 'tool_1234567' }, etkin: true, ses: true, yazilanSes: 'ses_bir', surum: 'x', at: 5, kim: 'a@b.c' };
     expect(kasaAjanOku(JSON.stringify(iyi))).toEqual(iyi);
     for (const x of [null, '', '{', '[]', JSON.stringify({ ...iyi, isaret: '../x' }), JSON.stringify({ ...iyi, isaret: 7 })]) expect(kasaAjanOku(x)).toBeNull();
     expect(kasaAjanOku(JSON.stringify({ ...iyi, ajan: 'a/../b' }))).toMatchObject({ ajan: null, etkin: false });

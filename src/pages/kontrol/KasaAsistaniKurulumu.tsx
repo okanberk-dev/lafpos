@@ -33,6 +33,7 @@ export function KasaAsistaniKurulumu() {
         {d && !d.demo && <DurumRozeti d={d} />}
       </div>
       <p className={cn('mt-1', NOT)}>{t('asistanKurulum.not')}</p>
+      {d?.etkin && <p className={cn('mt-1', NOT)}>{t(d.ses ? 'asistanKurulum.ses.acik' : 'asistanKurulum.ses.kapali')}</p>}
       {q.isPending ? (
         <ListSkeleton rows={1} className="mt-2" />
       ) : q.isError && !d ? (
