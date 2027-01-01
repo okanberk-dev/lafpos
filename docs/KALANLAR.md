@@ -12,18 +12,21 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
+Son güncelleme: 1 Ocak 2027.
 
-## 0. Şu anki durum (31 Aralık 2026)
+## 0. Şu anki durum (1 Ocak 2027)
 
+- **Kasa asistanıyla sesle konuşma ve iki aşamalı onay (0.145.0, K3, göç yok; docs/ASISTAN-SES.md "Sesle konuşma").** Yazılı
+  asistanda da satış ve ödeme artık ekranda iki kez onaylanır. Ses, sahip Erişim › Asistan kartından kasa asistanını bir kez
+  güncelleyince ve kasada otomatik kilit 1 ile 10 dakika arasındayken açılır. Mağazada denenecek, hiçbiri denenmedi: gerçek
+  mikrofonla ve gerçek ElevenLabs görüşmesiyle iki dilde konuşma, Windows kasa penceresinde iznin sorulmadan açılması (Chrome,
+  Edge), F8. Bilinen sınırlar: vazgeçilen satışın tezgâh adisyonu açık kalır; iki basış bir buçuk saniyeden sık gelirse ikinci söz
+  sayılmayabilir, asistan yeniden söylenmesini ister. Sıradaki dilimler: K4 (iptal, indirim, ikram), K5 (mağaza araçları).
 - **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** Düğmeye
   basılmadan ElevenLabs hesabında hiçbir şey değişmez; ama asistanı zaten kullanan kasa 0.144.0'a güncellenince Uzaktan'ın ajanına
   artık bağlanmaz: düğmeyle bir kez kurulana kadar "Asistan henüz kurulmadı" der (satış ve öbür ekranlar etkilenmez). Gerçek
   ElevenLabs'e karşı denenmedi. Sahibin işi: ElevenLabs anahtarına Agents yazma izni verip (önizleme eksikse söyler) Erişim ›
-  Asistan kartından kurmak, kasada bir deneme görüşmesi açmak. Sıradaki dilim kasada ses (K3): bulutun sesli sayacı, tek
-  kullanımlık adres ve ajanın ses ayarları hazır; mikrofonlu ekran ve sesin seçimi yapılmadı. **Ses açılmadan önce** ElevenLabs'in
-  kendi günlük görüşme sınırı zorunlu ayar olmalı: bugün yazılır ve önizlemede görünür, ama ElevenLabs reddederse ajan yine
-  etkinleşir; AsilPOS'un ses sayacı tek başına maliyet sınırı değildir.
+  Asistan kartından kurmak, kasada bir deneme görüşmesi açmak.
 - **Ağa bağlı fiş yazıcısına ulaşılamayınca kasa söyler (0.143.0, göç yok; docs/04-YAZARKASA.md §4.1).** Yarım kasa işi kalmadı;
   adres işinin sahip isterse yapılacak dilimleri panel deposunda `docs/planlar/kalan/devir/kasa-adres.md`'de. Mağazada denenecek:
   ağdaki yazıcıyı kapatıp kartlı ödeme al: ödeme ekranında nüshanın basılamadığı yazar, yazıcı açılınca nüsha bir kez kendiliğinden
@@ -242,8 +245,8 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
   ana dalda. Gerçek ElevenLabs'e karşı denendiği kayıtlı değil (testler sahte
   bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3'ün telaffuz sözlüğü. Kasa içi asistanın ajanı ayrıdır (0.144.0):
   yalnız `ELEVENLABS_API_KEY` ister ve AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartındaki "Kasa asistanını kur"
-  ile (önizleme, onay) kurulur, sonra kasada Yönetim › Ayarlar › Kasa asistanı açılır (varsayılan kapalı). Kasada ses henüz
-  yok; bulutta sesin ayrı sınırı ve ajanın ses ayarları hazır. Uzaktan'daki sohbet, Vercel projesinde beş değer girilmeden kapalı ve
+  ile (önizleme, onay) kurulur, sonra kasada Yönetim › Ayarlar › Kasa asistanı açılır (varsayılan kapalı). Kasada
+  sesle konuşma 0.145.0'da. Uzaktan'daki sohbet, Vercel projesinde beş değer girilmeden kapalı ve
   zararsızdır (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
   `ELEVENLABS_WEBHOOK_SECRET`; ajan ElevenLabs'te önceden açılır, kurulum betiği önce `--kuru` ile okunur; adımlar aynı
   belgede "Kurulum betiği"). Öneri: bas-konuş, yazılı sohbet gerçek anahtarlarla bir kez denendikten sonra yazılsın →

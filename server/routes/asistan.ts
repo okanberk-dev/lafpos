@@ -1,13 +1,14 @@
 import { createHmac } from 'node:crypto';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { elevenLabsAdresiMi } from '@shared/asistan-istemci';
 import { subeEtiketi } from '@shared/baglanti';
-import { KASA_KAYNAGI, KASA_OTURUM_BULUT_YOLU, KASA_SESLI_KILIT_DK, KASA_SUBE_TURLERI, KAYNAK_DEGISKENI, type KasaAsistanOturumu, type KasaKanali, type KasaOturumIstegi, kasaTakvimi } from '@shared/kasa-asistan';
+import { KASA_KAYNAGI, KASA_OTURUM_BULUT_YOLU, KASA_SESLI_KILIT_DK, KASA_SUBE_TURLERI, KAYNAK_DEGISKENI, type KasaAsistanOturumu, type KasaOturumIstegi, kasaTakvimi } from '@shared/kasa-asistan';
 import { ROLE_LABELS } from '@shared/permissions';
 import { profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
-import { HttpError } from '../lib/http';
+import { body, HttpError } from '../lib/http';
 import { kafeFetch, uzaktanKurulu } from '../lib/kafe-anahtari';
 import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
@@ -36,16 +37,18 @@ export const ASISTAN_METINLERI = {
   ag: 'Asistana ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin',
   kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından panelin sahibi kurar',
   ses: 'Sesli asistan henüz açık değil: panelin sahibi AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından günceller. Asistanı yazarak kullanabilirsiniz',
-  kilit: 'Sesle konuşmak için otomatik kilit 1 ile 10 dakika arasında olmalı (Yönetim › Ayarlar)',
+  kilit: 'Sesle konuşmak için otomatik kilit 1 ile 10 dakika arasında olmalı (Yönetim › Ayarlar ve yedek)',
   bulut: 'Asistan şu an başlatılamadı; biraz sonra yeniden deneyin',
 } as const;
+
+/** Kanalı söylemeyen istek yazılı görüşmedir */
+const oturumSemasi = z.object({ kanal: z.enum(['yazili', 'sesli']).default('yazili') });
 
 asistanRoutes.post('/oturum', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'siparis.al');
   if (!getSettings().asistan) throw new HttpError(409, ASISTAN_METINLERI.kapali, 'asistan_kapali');
-  const istek = (await c.req.json().catch(() => null)) as { kanal?: unknown } | null;
-  const kanal: KasaKanali = istek?.kanal === 'sesli' ? 'sesli' : 'yazili';
+  const { kanal } = await body(c, oturumSemasi);
   const kilitDk = getSettings().autoLockMinutes;
   if (kanal === 'sesli' && !(kilitDk >= 1 && kilitDk <= KASA_SESLI_KILIT_DK)) throw new HttpError(409, ASISTAN_METINLERI.kilit, 'asistan_ses_kilit');
   if (!uzaktanKurulu()) throw new HttpError(409, ASISTAN_METINLERI.uzaktanYok, 'asistan_uzaktan');

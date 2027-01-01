@@ -147,6 +147,9 @@ export interface SesBagi {
   };
 }
 
+/** Görüşmeyi bırakır; kapanırken çıkan hata yalnız kayda (mikrofon zaten susturulmuştur) */
+const birakildi = (g: SesGorusmesi): void => void g.endSession().catch((e: unknown) => console.error('[kasa asistanı] görüşme kapanmadı', e));
+
 export function sesIstemcisi(b: SesBagi) {
   const { sorular } = b;
   const defter = sorular.defter;
@@ -208,7 +211,7 @@ export function sesIstemcisi(b: SesBagi) {
     g = null;
     parmak = null;
     yazilanlar = [];
-    void eski?.endSession().catch(() => undefined);
+    if (eski) birakildi(eski);
     goster({ asama: 'kapali', konusuyor: false });
     if (neden) b.cikis.bitti(neden);
   };
@@ -329,7 +332,7 @@ export function sesIstemcisi(b: SesBagi) {
           if (kabul && surer()) kapat(reason === 'error' ? 'koptu' : 'bitti');
         },
       });
-      if (!surer()) return void gorusme.endSession().catch(() => undefined);
+      if (!surer()) return birakildi(gorusme);
       kabul = true;
       g = gorusme;
       baslangic = etkinlik = bildirim = Date.now();

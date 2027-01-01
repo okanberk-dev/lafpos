@@ -2,8 +2,8 @@
 
 EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) ve KEL-2'yi (yazılı sohbet kartı, Tükendi ve servis modu
 taslakları) anlatır; bas-konuş KEL-2b'de, telaffuz sözlüğü KEL-3'te (ikisi de yapılmadı); görüşme geçmişi (KEL-3'ün ilk
-yarısı) "Görüşme geçmişi"nde, kasanın içindeki yazılı asistan (KEL-4) "Kasa içi asistan"da, onun ayrı ajanı ve kurulum
-düğmesi "Kasa asistanının ajanı"nda. Asil yönetim panelinin
+yarısı) "Görüşme geçmişi"nde, kasanın içindeki asistan (KEL-4) "Kasa içi asistan"da, onunla sesle konuşma ve satışın iki
+aşamalı onayı "Sesle konuşma"da, ayrı ajanı ve kurulum düğmesi "Kasa asistanının ajanı"nda. Asil yönetim panelinin
 asistanından (lafmaliyet
 `docs/ASISTAN-SES.md`) bağımsızdır: iki depo birbirini çağırmaz, ortak paket yoktur; belirteç biçimi ve araç başlıkları
 aynıdır.
@@ -28,6 +28,9 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
   ajanını oluşturur (önce önizleme, sonra onay). Düğmeye basılmadan ElevenLabs hesabında hiçbir şey değişmez. **Kasa asistanını
   0.143 ve öncesinde kullanan kasa güncellendikten sonra bu düğmeyle bir kez kurulmalıdır:** kurulana kadar kasa "Asistan henüz
   kurulmadı" der; satış ve öbür ekranlar etkilenmez.
+- **Kasadaki asistanla sesle konuşulur** (0.145.0): asistan penceresindeki mikrofon düğmesi ya da F8 basılı tutulur. İki koşulu var:
+  aynı karttan bir kez **Güncelle** (sesi ve harcama sınırlarını yazar) ve kasada otomatik kilit 1 ile 10 dakika arası. Satış ve
+  ödeme, yazılı da sesli de olsa, ekranda iki kez onaylanmadan alınmaz.
 
 ## Ortam değişkenleri (adlar; değerler hiçbir yere yazılmaz)
 
@@ -227,13 +230,13 @@ Webhooks'ta HMAC'li webhook oluşturulur (adres `<kök>/api/asistan-ses/webhook`
 
 ## Kasa içi asistan (KEL-4, 13 Aralık 2026)
 
-Kasanın kendi ekranında yazılı asistan: personel soru sorar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ve iş
-yaptırır. "1 latte kredi kartı" yeni tezgâh satışını açar, ürünü ekler ve ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara
+Kasanın kendi ekranında yazılı ve sesli asistan: personel soru sorar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ve iş
+yaptırır. "1 latte kredi kartı" yeni tezgâh satışını açar, ürünü ekler ve ekranda iki kez onaylanınca ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara
 gönderir; "B3'ü nakit kapat, 500 verdi" adisyonu öder ve para üstünü söyler; "yulaf sütü bitti" seçeneği Tükendi yapar.
 Ajanı **ayrıdır** (0.144.0; aşağıda "Kasa asistanının ajanı"): Uzaktan'ın rapor araçlarını taşımaz, yalnız `kasa_` önekli
 araçları vardır. Kasa araçları **istemci aracıdır**: kasanın tarayıcısında çalışır, kasanın kendi uçlarını oturumdaki
 kişinin yetkisiyle çağırır. Sunucu her uçta yetkiyi, günü ve tutarı kendisi denetler; asistan için yeni para hesabı ve yeni
-yazma ucu yoktur. İstem ajanda durur; kasa görüşme başında yalnız "yalnız metin" bayrağını ve değişkenleri gönderir
+yazma ucu yoktur. İstem ajanda durur; kasa görüşme başında yalnız "yalnız metin" bayrağını (yazılıda) ve değişkenleri gönderir
 (`kasaBaslangicIletisi`).
 
 Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, sınırlar, ad eşleme), `shared/asistan-model.ts` (model ve ses ayarları),
@@ -323,20 +326,20 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
   metinleri sözlükten (`asistan.kart.*`, kasanın dilinde); ürün, masa ve ödeme türü adları kasanın kaydı olduğu gibi. Ajana
   giden yanıt Türkçedir.
 
-**Görüşme:** yalnız yazılı (metin kipi; ses yok, ElevenLabs'in ses ücreti yok). Pencere kapansa da görüşme sürer;
+**Yazılı görüşme** metin kipindedir (ses ücreti yok). Pencere kapansa da sürer;
 5 dakika boşta kalınca kasa kapatır (o görüşmenin bir aracı çalışırken ya da sırada beklerken, onay penceresi, yetkili
 PIN'i ve okuma araçları dahil, boşta sayılmaz: süre yeniden kurulur, araç bitince baştan başlar), ajanın görüşme
 başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede "Yeniden bağlan" ile yenisi açılır. **Sınırlar**
 (`KASA_GUNLUK_SINIR`): günde şube başına 200, kişi başına 60 yazılı görüşme; dakikada şube başına 10, kişi başına 4 oturum.
-Sesin sayacı ayrı ve düşüktür (şube 40, kişi 15; boşta 60 sn): kasada ses henüz yok, bulut hazır. Hepsinin arkasında ajanın
+Sesin sayacı ayrı ve düşüktür (şube 40, kişi 15; boşta 60 sn). Hepsinin arkasında ajanın
 ElevenLabs'teki kendi günlük sınırı durur (bütün kasalar için 600; `shared/asistan-model.ts` `gunlukGorusme`, kurulum yazar ve
 önizlemede "Bütün kasaların günlük görüşmesi" diye görünür). Sınır dolunca kasa nedeni ekranın dilinde
 söyler: kişinin kendi sınırı ("Sizin bugünkü…"), şubenin sınırı ve dakikalık sınır ayrı cümledir.
 
 **Ses sayacı güvenlik sınırı değildir:** kanalı kasa bildirir, sayaç olağan kullanımda maliyeti tutar. Asıl tavan
-ElevenLabs'in kendi günlük sınırıdır. K3'te (kasada ses) bu sınır **zorunlu** olacak: bugün yazılır ve önizlemede görünür, ama
-ElevenLabs reddederse ajan yine etkinleşir ve kart yalnız söyler. Ses açılırken `sinir` `GUVENLIK_KODLARI`'na girer ve sayı
-sesin ücretine göre yeniden seçilir.
+ElevenLabs'in kendi günlük sınırıdır ve ses onsuz açılmaz: kurulum günlük sınırı (`sinir`) ya da görüşme süresini (`sure`)
+ElevenLabs'te doğrulayamadıysa yazılı asistan çalışır, sesli istek `asistan_ses` ile döner (`SES_KODLARI`; kayıtta `ses`). Günlük
+sınır yazılı ve sesli görüşmenin ortak sayısıdır.
 
 Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
 etiketinden (`subeEtiketi`; o biçimde değilse 400) okunur, ikisi de yoksa `kafe`: ortak anahtarı paylaşan şubeler
@@ -349,6 +352,69 @@ dinamik değişkenini taşır, webhook onu Uzaktan'ın görüşme geçmişine ya
 404 döner, Redis'e ve ElevenLabs'e gitmez. Kasa asistanı kurulmadıysa ya da kurulum güvenlik ayarlarını doğrulayamadıysa da 404
 döner; kasa "Asistan henüz kurulmadı" der. Uzaktan'ın ajanı kasaya yedek olarak verilmez. İstemi kendisi gönderen eski kasa
 sürümü (0.143 ve öncesi) bulutta bugünkü gibi Uzaktan'ın ajanını alır, güncellenince yeni ajana geçer.
+
+## Sesle konuşma (0.145.0, 1 Ocak 2027)
+
+Asistan penceresindeki büyük mikrofon düğmesi ya da kasa bilgisayarında **F8** basılı tutulur, söz bitince bırakılır. Kısa
+dokunuş dinlemeyi açar; ikinci dokunuş ya da bir buçuk saniyelik susma kapatır. Görüşme ilk basışta açılır ("basınca bağlan"), 60
+saniye sessizlikte ya da 10 dakikada kapanır. Basış dışında mikrofon susturulur: sürekli dinleme ve uyandırma sözü yoktur.
+ElevenLabs'in paketi (`@elevenlabs/client`) ayrı parçadadır ve ilk basışta iner; yazılı görüşme onu yüklemez. Açık yazılı görüşme
+varken basılırsa o kapanır, sesli olan açılır. Elle satış yolunun hiçbir yeri değişmedi.
+
+Kod: `src/lib/sesli-onay.ts` (basış, söz, iki aşama, yineleme; saf), `src/lib/asistan-sorusu.ts` (ekrandaki tek soru),
+`src/lib/kasa-asistan-ses.ts` (ses görüşmesi), `src/lib/mikrofon.ts` (izin ve cihazın durumu), `src/components/AsistanSorusu.tsx`
+(onay ekranı), `server/lib/asistan-izi.ts` (denetim kaydı).
+
+**İki aşamalı onay (yazılı ve sesli aynı).** Onayı ajan değil kasanın kodu işler: ajan "onaylandı" dese de hiçbir şey olmaz,
+ajanın sözü onay koduna ulaşmaz.
+
+| İş | Ne olur |
+|---|---|
+| Okuma (adisyon, fiyat, özet) | Hemen |
+| Adisyona ekleme | 4 saniye bekler, "Dur" düğmesi ya da sözü durdurur; yapılınca kartta bir süre "Geri al" |
+| Tükendi, Satışa aç | Ürünün adı kişinin sözünde geçiyorsa hemen, kartta "Geri al"; geçmiyorsa ekranda bir kez sorulur |
+| Satış, ödeme | Ekranda iki kez sorulur. Sormadan alınan tutar yoktur |
+
+- Tutar her zaman sunucunun adisyon yanıtından gelir ve ekranda büyük yazar. Ajan yalnız "Ekrandaki ödemeyi alayım mı?" diye
+  sorar; tutarı onaydan önce bilmez.
+- **Birinci onay** dokunarak ya da sesle verilir. Sesli "evet" ancak soru okunduktan sonra başlayan **yeni** bir basışta ve söz
+  bütünüyle tek bir onay sözüyse sayılır ("evet", "onaylıyorum", "yap", "kesin"; "evet ama bekle" sayılmaz).
+- **İkinci onay yalnız ekrana dokunarak** verilir; düğmesi iki saniye kapalı başlar (çift dokunuş geçmesin). "Hayır", "dur",
+  "vazgeç" her aşamada geçerlidir.
+- Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır.
+- 60 saniye içinde aynı adisyondan ya da aynı tutarda ikinci ödeme istenirse ekran önce bunu söyler, sonra iki kez sorar. Aynı
+  ekleme yinelenirse geri sayım yerine sorulur.
+- Kasada bir şey yazan araç kişinin sözünün bitmesini bekler: düğme bırakılmadan ve dökümü gelmeden istek gitmez; çağrıdan sonra söz
+  uzadıysa ("bir latte… yok, iki") o çağrı yapılmaz.
+- Soru açıkken hesap başka cihazda değişirse ödeme alınmaz. Görüşme koparsa soru ekranda kalır ve dokunarak biter, iş yinelenmez;
+  yanıtı gelmeyen ödemede yukarıdaki kural (aynı istek kimliği) geçerlidir. Pencere kapanırsa, görüşme bitirilirse ya da oturum
+  kapanırsa soru vazgeçilmiş sayılır. Vazgeçilen satışın tezgâh adisyonu açık kalır.
+- İşin sonucu ajana `[KASA]` ile başlayan iletiyle söylenir; ürün adı gitmez.
+
+**Yetki ve kilit.** Her iş kasanın kendi uçlarıyla ve kişinin yetkisiyle yapılır. Yetkili PIN'i penceresi açıkken mikrofon
+kapalıdır: PIN sesten alınmaz. Kilit ya da çıkış görüşmeyi kapatır, satırları ve son sözü siler; onay beklerken kişi değişirse kalan
+istekler gitmez. **Otomatik kilit** kapalıyken ya da 10 dakikadan uzunken ses açılmaz (`KASA_SESLI_KILIT_DK`): açık bırakılan kasada
+başkası konuşarak iş yaptıramasın. Kasa sunucusu da aynı denetimi yapar (`asistan_ses_kilit`).
+
+**Denetim kaydı.** Asistanla yapılan ekleme, ödeme ve tükendi, ucun kendi kaydına ek bir satır bırakır: "Sesli asistan" ya da
+"Yazılı asistan". Başlık (`x-asistan`) yalnız iz içindir, yetki vermez.
+
+**Açılamadığı durumlar** ekranda nedeniyle yazar, iki dilde: mikrofon izni yok; mikrofon bulunamadı ya da başka program kullanıyor;
+adres güvenli değil (http ile bağlanan tablet: düğme yerine neden yazar, kasa bilgisayarında ya da https adresinde açılır); tarayıcı
+desteklemiyor; otomatik kilit uygun değil; internet yok; asistan kurulmadı ya da ses için güncellenmedi; sesin günlük sınırı doldu
+(yazarak sürer); görüşme koptu.
+
+**Ses.** Türkçe ve İngilizcede aynı ses: Nergis (`shared/asistan-model.ts` `sesKimligi`). Kurulum sesi bir kez yazar; sahip sonra
+ElevenLabs'te başka ses seçerse güncelleme onunkini korur (kayıtta `yazilanSes`). Ses kaydı kapalıdır; gün özetinin ve açık adisyon
+listesinin tutarları seste de ajana gitmez.
+
+**Kasa penceresinin mikrofon izni:** `docs/05-KASA-BILGISAYARI.md` ("Kasa asistanının mikrofonu").
+
+**Mağazada denenecek (burada denenemedi):** gerçek mikrofonla ve gerçek ElevenLabs görüşmesiyle Türkçe ve İngilizce konuşma, ürün
+adlarının gürültüde tanınması, yanıtın gecikmesi, sesin hoparlörden anlaşılması; Windows kasa penceresinde (Chrome ve Edge) iznin
+sorulmadan açılması; F8'in mağazanın klavyesinde çalışması.
+
+**Yok:** iptal, indirim ve ikram (K4), mağaza araçları (K5), uyandırma sözü, sormadan satış.
 
 ## Kasa asistanının ajanı (0.144.0, 1 Ocak 2027)
 
@@ -415,6 +481,10 @@ adisyonların çözülen adayları,
 ödenmiş QR siparişi, başarısız satışın boş adisyonunun kapanması, tükendinin yetkisi ve seçenekleri, kartın iki dilde
 metni, bitmiş görüşmenin sonucunun yenisine düşmemesi, kartının yalnız oturum kapanınca düşmesi ve sıradaki aracının
 çalışmaması, kapanışın nedeni),
+`tests/sesli-onay.test.ts` (basış, söz, iki aşama, geri sayım, yineleme; saf), `tests/asistan-sorusu.test.ts` (ekrandaki soru),
+`tests/kasa-asistan-ses.test.ts` (sahte ses istemcisiyle olay sırası: ajan "evet" uydurunca, aynı basışta iki evet gelince, döküm
+araçtan sonra gelince, soru okunmadan evet denince, kişi değişince ve görüşme kopunca para işi yapılmaz), `tests/asistan-izi.test.ts`
+(denetim kaydı), e2e "Kasa asistanı sesle" (gerçek paket, sahte mikrofon ve sahte bağlantı; beş boyut, iki tema),
 `tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: rol, şube ve opak kişi gider, ayar kapalıyken istek
 yok, anahtar ya da etkin ajan yoksa kapalı, eski kasa, imza, şube ve kişi başına günlük ve dakikalık sınır, sesin ayrı
 sayacı, şube etiketinin biçimi, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),

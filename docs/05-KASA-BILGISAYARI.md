@@ -378,7 +378,16 @@ koşusu pencereyi yazımdan 2 sn sonra kapattığı için "tutmadı" görünmü�
 | `--user-data-dir=…\LafPOS\chrome` | Kasaya ayrı Chrome profili: kişisel Chrome açık olsa da kiosk ayarları karışmaz |
 | `--disable-pinch`, `--overscroll-history-navigation=0` | Dokunmatik ekranda yanlışlıkla yakınlaşma ve kaydırarak geri gitme olmaz |
 | `--autoplay-policy=no-user-gesture-required` | Bar ve sipariş zil sesi ilk dokunuşu beklemeden çalar |
+| `--auto-accept-camera-and-microphone-capture` | Kasa asistanına sesle konuşurken mikrofon izni sorulmaz (aşağıda) |
 | `--no-first-run`, `--disable-session-crashed-bubble`, `--noerrdialogs` | Elektrik kesintisinden sonra "geri yükle" balonu çıkmaz |
+
+**Kasa asistanının mikrofonu (0.145.0):** kasa penceresi mikrofon iznini sormaz; bayrak yalnız kasa penceresinin kendi
+profilinde geçerlidir, kişisel Chrome ve müşteri ekranı etkilenmez. Mikrofonu sayfa yalnız konuşma düğmesi basılıyken açar. Bayrak
+pencerenin bir sonraki açılışında geçer (Alt+F4, masaüstünde AsilPOS Kasa); geçmediyse ya da tarayıcı bayrağı tanımıyorsa Chrome ilk
+basışta bir kez sorar, "İzin ver" deyince profil hatırlar. Windows'un kendi izni
+de açık olmalı: Ayarlar › Gizlilik ve güvenlik › Mikrofon › "Masaüstü uygulamalarının mikrofonunuza erişmesine izin verin". Mikrofon
+Windows'un varsayılan giriş aygıtıdır. Bayrak Linux'ta Chrome 159 ile denendi; Windows kasa penceresinde (Chrome ve Edge)
+**mağazada denenecek.**
 
 **Fiş yazıcısı (kablolu/USB, kendiliğinden):** yazıcıyı USB ile takın; Windows sürücüsünü kurar (kurmazsa
 üreticinin sürücüsü). Kasa programı (`app\kasa-yazici.ps1 -Ac`, oturumdaki kullanıcı) kasa penceresini açtıktan sonra
