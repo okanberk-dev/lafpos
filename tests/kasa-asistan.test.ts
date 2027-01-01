@@ -19,6 +19,8 @@ import {
   gecersizKilmaReddi,
   gorusmeKusagi,
   ISLEM_BEKLIYOR,
+  type IsSorusu,
+  isSorusuMetni,
   kalemiCoz,
   kapanisNedeni,
   geriAlCalistir,
@@ -36,6 +38,8 @@ import { type Harness, startApp } from './harness';
 
 const trT = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('tr', k, d);
 const enT = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('en', k, d);
+/** Ekrandaki sorunun başlığı ve "Adisyonda şu an" satırı */
+const soruMetni = (x: IsSorusu, t = trT) => ({ baslik: isSorusuMetni(x, t).baslik, simdi: isSorusuMetni(x, t).simdi });
 
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): araç tanımları ve ad eşleme saf; araçlar gerçek kasa
@@ -1080,6 +1084,68 @@ describe('iki aşamalı onay, söz ve geri alma (kasanın uçlarıyla)', () => {
     expect((await geriAlinan('B11')).a.status).toBe('acik');
   });
 
+  it('"yeniden eklensin mi" sorusu aynı ürünün adisyonda duranını yazar; iptal edilen ve başka ürün yazılmaz, hiç yoksa satır yok', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    const sorular: IsSorusu[] = [];
+    t.o.teyit = async (x) => (sorular.push(x), true);
+    const ekle = { adisyon: 'B3', kalemler: satis.kalemler };
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'B3', kalemler: [{ urun: 'zeytin kahve', adet: 1, secenekler: ['sade'] }] });
+    const ilk = (await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle)).kart!.geriAl!;
+    expect(sorular, 'ilk ekleme yineleme değil').toEqual([]);
+    const iki = (await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle)).kart!.geriAl!;
+    expect(soruMetni(sorular[0]!).simdi).toBe('Adisyonda şu an: 1× Zeytin Latte (Orta)');
+    // Aynı satırlar toplanır
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle);
+    expect(soruMetni(sorular[1]!).simdi).toBe('Adisyonda şu an: 2× Zeytin Latte (Orta)');
+    expect(soruMetni(sorular[1]!, enT).simdi).toBe('On the check now: 2× Zeytin Latte (Orta)');
+    expect(soruMetni(sorular[1]!, (k, d) => enT(magazaAnahtari(k, true), d)).simdi).toBe('In the sale now: 2× Zeytin Latte (Orta)');
+    for (const g of [ilk, iki]) await geriAlCalistir(t.o, g);
+    const a = (await h.ok<OrderDTO[]>('patron', 'GET', '/orders?status=acik&limit=500')).find((x) => x.tableName === 'B3')!;
+    for (const i of a.items.filter((x) => !x.voided && x.name === 'Zeytin Latte')) await h.ok('patron', 'POST', `/orders/${a.id}/items/${i.id}/void`, { reason: 'deneme' });
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle);
+    expect(sorular).toHaveLength(3);
+    expect(sorular[2]!.simdi).toBeUndefined();
+    await h.ok('patron', 'POST', `/orders/${a.id}/cancel`, { reason: 'deneme' });
+  });
+
+  it('sorudaki "Adisyonda şu an" satırı çok kalemli eklemede kırpılmaz, kendisi de dört satırda kesilir', () => {
+    const satirlar = ['a', 'b', 'c', 'd', 'e', 'f'].map((ham) => ({ ham }));
+    const soru: IsSorusu = { baslik: { ham: 'Soru' }, satirlar, simdi: ['1× a', '1× b', '1× c', '1× d', '1× e'] };
+    expect(isSorusuMetni(soru, trT)).toEqual({ baslik: 'Soru', satirlar: 'a · b · c · d · ve 2 kalem daha', simdi: 'Adisyonda şu an: 1× a · 1× b · 1× c · 1× d · ve 1 kalem daha' });
+    expect(isSorusuMetni({ ...soru, satirlar: [], simdi: [] }, trT)).toEqual({ baslik: 'Soru', satirlar: '', simdi: null });
+  });
+
+  it('geri almadan sonra boş kalan adisyon kapanmadıysa kart söyler: ikinci ekleme durdurulunca ya da o da geri alınınca', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    const acikKaldi = 'Boş adisyon açık kaldı';
+    const ekle = async (adet: number) => {
+      const r = await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'B4', kalemler: [{ urun: 'zeytin latte', adet }] });
+      return r.kart!.geriAl!;
+    };
+    const ilk = await ekle(1);
+    if (ilk.tur !== 'ekleme') throw new Error('tür');
+    t.o.isSirada = () => true;
+    const kart = await geriAlCalistir(t.o, ilk);
+    expect(kartMetinleri(kart, trT).satirlar).toEqual([acikKaldi]);
+    expect(kartMetinleri(kart, enT).satirlar).toEqual(['The empty check is still open']);
+    expect(kart.ac).toMatchObject({ tur: 'adisyon' });
+    t.o.isSirada = () => false;
+    // Adisyonu ikinci ekleme açmadı: o da geri alınınca kapanmaz
+    const iki = await ekle(2);
+    expect(kartMetinleri(await geriAlCalistir(t.o, iki), trT).satirlar).toEqual([acikKaldi]);
+    expect((await adisyon(ilk.adisyonId)).status).toBe('acik');
+    // Adisyonda başka kalem duruyorsa boş değildir
+    const uc = await ekle(3);
+    await ekle(1);
+    expect(kartMetinleri(await geriAlCalistir(t.o, uc), trT).satirlar).toEqual([]);
+    // Kişi adisyonu ekrandan iptal ettiyse açık kalan yok
+    const dort = await ekle(4);
+    await h.ok('patron', 'POST', `/orders/${ilk.adisyonId}/cancel`, { reason: 'deneme' });
+    expect(kartMetinleri(await geriAlCalistir(t.o, dort), trT).satirlar).not.toContain(acikKaldi);
+  });
+
   it('aynı masaya ikinci ekleme sıradayken ilki geri alınırsa adisyon kapanmaz: ikinci ekleme yapılır', async () => {
     const kuyruk = aracKuyrugu();
     const t = ortamOf('kasa', undefined, { isSirada: () => kuyruk.bekleyen() > 0 });
@@ -1090,7 +1156,7 @@ describe('iki aşamalı onay, söz ve geri alma (kasanın uçlarıyla)', () => {
     const kartlar: SonucKarti[] = [];
     t.o.geriSayim = async () => (kartlar.push(await geriAlCalistir(t.o, g)), true);
     expect((await ekle(2)).ajana).toMatchObject({ tamam: true });
-    expect(kartlar[0]).toMatchObject({ ton: 'bilgi', satirlar: [], ac: { tur: 'adisyon' } });
+    expect(kartlar[0]).toMatchObject({ ton: 'bilgi', satirlar: [{ anahtar: 'asistan.kart.bosAcik' }], ac: { tur: 'adisyon' } });
     const a = await adisyon(g.adisyonId);
     expect([a.status, a.items.filter((i) => !i.voided).map((i) => i.qty)]).toEqual(['acik', [2]]);
   });
@@ -1198,10 +1264,12 @@ describe('iki aşamalı onay, söz ve geri alma (kasanın uçlarıyla)', () => {
     const simdi = Date.now;
     const saat = vi.spyOn(Date, 'now').mockImplementation(() => simdi() + 10 * 60_000);
     try {
-      let baslik = '';
-      t.o.teyit = async (x) => ((baslik = kartMetinleri({ ton: 'bilgi', adisyon: x.adisyon, baslik: x.baslik, satirlar: [] }, trT).baslik), true);
+      let soru: IsSorusu | null = null;
+      t.o.teyit = async (x) => ((soru = x), true);
       const r = await aracCalistir(t.o, 'kasa_adisyona_ekle', s3);
-      expect(baslik).toMatch(/S3: önceki eklemenin yazıldığı belli değil, yeniden eklensin mi$/);
+      expect(soruMetni(soru!).baslik).toMatch(/S3: önceki eklemenin yazıldığı belli değil, yeniden eklensin mi$/);
+      // Öncekinin yazıldığı adisyonda görünüyor: kişi kararı ona bakarak verir
+      expect(soruMetni(soru!).simdi).toBe('Adisyonda şu an: 1× Zeytin Latte (Orta)');
       expect(r.ajana).toMatchObject({ tamam: true, durum: 'bara gönderildi' });
       expect(kartMetinleri(r.kart!, trT).satirlar).not.toContain('Önceki deneme zaten eklenmişti, yeniden eklenmedi');
     } finally {
@@ -1247,7 +1315,7 @@ describe('iki aşamalı onay, söz ve geri alma (kasanın uçlarıyla)', () => {
   });
 
   it('mağazada kafenin sözü çıkmaz (İngilizcede bar ve check denmez; Türkçesi aynı)', () => {
-    for (const k of ['asistan.kart.ekrandanIptal', 'asistan.kart.hesapDegisti', 'asistan.soru.tekrarAdisyon', 'asistan.kart.satisAcik', 'asistan.kart.ekleBelirsiz'] as const) {
+    for (const k of ['asistan.kart.ekrandanIptal', 'asistan.kart.hesapDegisti', 'asistan.soru.tekrarAdisyon', 'asistan.kart.satisAcik', 'asistan.kart.ekleBelirsiz', 'asistan.kart.bosKapandi', 'asistan.kart.bosAcik', 'asistan.soru.adisyonda'] as const) {
       const m = magazaAnahtari(k, true);
       expect(m, k).toBe(`magaza.${k}`);
       expect(enT(m), k).not.toMatch(/\b(bar|check|table)\b/i);

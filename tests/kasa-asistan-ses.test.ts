@@ -656,7 +656,8 @@ describe('düğme basılı değilken mikrofon göndermez (rastgele olay sırası
       else if (hemen || Date.now() - (kuyruktan ??= Date.now()) >= SUSMA_KUYRUGU_MS) throw hata('düğme basılı değilken mikrofon gönderiyor');
       if (gorunum().asama === 'kapali' && izler.some((x) => x.canli)) throw hata('görüşme kapalı, mikrofonun izi canlı');
       if (!gonderiyor()) acildi = null;
-      else if (Date.now() - (acildi ??= Date.now()) > BASIS_EN_COK_MS + 1000) throw hata('mikrofon 30 saniyeden uzun açık kaldı');
+      // Sınır elle yazılı (`BASIS_EN_COK_MS` değil): sabit büyütülürse tarama düşer
+      else if (Date.now() - (acildi ??= Date.now()) > 31_000) throw hata('mikrofon 30 saniyeden uzun açık kaldı');
     };
     const bekle = async (ms: number) => {
       for (let kalan = ms; kalan > 0; kalan -= 250) {

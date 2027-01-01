@@ -2,7 +2,7 @@ import { Hand, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { tl } from '@shared/money';
 import { asistanSorusu } from '@/lib/asistan-sorusu';
-import { type IsSorusu, kartMetinleri, type ParaSorusu } from '@/lib/kasa-asistan';
+import { type IsSorusu, isSorusuMetni, kartMetinleri, type ParaSorusu, soruSatirlari } from '@/lib/kasa-asistan';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { dugmeAcik, GERI_SAYIM_MS, geriSayimKalan, type OnayDurumu } from '@/lib/sesli-onay';
 import { Button } from './ui/Button';
@@ -13,9 +13,6 @@ import { Notice } from './ui/misc';
  * büyük, sunucunun adisyonundan. İkinci onayın düğmesi başka yerde ve ilk iki saniye kapalıdır: çift dokunuş para almaz,
  * ilk düğmenin yeri ikinci aşamada boştur. Ekleme kısa geri sayımla yapılır ("Dur"); Tükendi'de gerekirse tek dokunuş.
  */
-
-/** Soruda görünen en çok kalem satırı: düğmeler küçük telefonda da ekranda kalır */
-const SATIR = 4;
 
 export function AsistanSorusu() {
   const { acik, an } = asistanSorusu.depo();
@@ -63,7 +60,7 @@ function ParaOnayi({ soru, durum, sesli, an }: { soru: ParaSorusu; durum: OnayDu
         <p className="tabular font-headline text-4xl font-bold leading-tight tracking-[-0.03em] text-ink">{tutar}</p>
         <p className="text-sm font-medium text-ink">{t('asistan.soru.odemeAdisyon', { adisyon, tur: soru.tur })}</p>
         <p className="text-pretty text-[13px] text-muted">
-          {[...satirlar.slice(0, SATIR), ...(satirlar.length > SATIR ? [t('asistan.soru.dahaKalem', { n: satirlar.length - SATIR })] : []), ...(soru.verilen != null ? [t('asistan.soru.verilen', { tutar: tl(soru.verilen) })] : [])].join(' · ')}
+          {[...soruSatirlari(satirlar, t), ...(soru.verilen != null ? [t('asistan.soru.verilen', { tutar: tl(soru.verilen) })] : [])].join(' · ')}
         </p>
       </div>
       {asama === 'uyari' && soru.tekrar && (
@@ -103,13 +100,14 @@ function ParaOnayi({ soru, durum, sesli, an }: { soru: ParaSorusu; durum: OnayDu
 
 function Baslik({ is }: { is: IsSorusu }) {
   const t = useMagazaT();
-  const { baslik, satirlar } = kartMetinleri({ ton: 'bilgi', ...is }, t);
+  const { baslik, satirlar, simdi } = isSorusuMetni(is, t);
   return (
     <div>
       <h3 id="asistan-sorusu" className="text-base font-semibold leading-6 text-ink">
         {baslik}
       </h3>
-      {satirlar.length > 0 && <p className="text-pretty text-sm text-ink-2">{[...satirlar.slice(0, SATIR), ...(satirlar.length > SATIR ? [t('asistan.soru.dahaKalem', { n: satirlar.length - SATIR })] : [])].join(' · ')}</p>}
+      {satirlar && <p className="text-pretty text-sm text-ink-2">{satirlar}</p>}
+      {simdi && <p className="text-pretty text-sm font-medium text-ink">{simdi}</p>}
     </div>
   );
 }

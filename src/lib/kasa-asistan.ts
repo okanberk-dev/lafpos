@@ -73,6 +73,8 @@ export interface IsSorusu {
   adisyon?: KartMetni;
   baslik: KartMetni;
   satirlar: KartMetni[];
+  /** Yinelenen eklemede istenen ürünlerin adisyonda şu an duran satırları ("1× Zeytin Latte"); yoksa alan da yoktur */
+  simdi?: string[];
   /** Tek dokunuşluk sorunun onay düğmesi; verilmezse "Evet, yap" */
   onayla?: DilAnahtari;
 }
@@ -152,6 +154,24 @@ export function kartMetinleri(kart: SonucKarti, cevir: (anahtar: DilAnahtari, de
   const yaz = (m: KartMetni, ek?: Degerler): string => ('ham' in m ? m.ham : cevir(m.anahtar, { ...m.degerler, ...(m.adisyon ? { adisyon: yaz(m.adisyon) } : {}), ...ek }));
   const adisyon = kart.adisyon ? yaz(kart.adisyon) : null;
   return { baslik: yaz(kart.baslik, adisyon != null ? { adisyon } : undefined), satirlar: kart.satirlar.map((m) => yaz(m)) };
+}
+
+/** Soruda görünen en çok kalem satırı: düğmeler küçük telefonda da ekranda kalır */
+const SORU_SATIRI = 4;
+
+/** Sorunun kalem satırları; sığmayanlar sayıyla ("ve 2 kalem daha") */
+export function soruSatirlari(satirlar: string[], cevir: (anahtar: DilAnahtari, degerler?: Degerler) => string): string[] {
+  return satirlar.length > SORU_SATIRI ? [...satirlar.slice(0, SORU_SATIRI), cevir('asistan.soru.dahaKalem', { n: satirlar.length - SORU_SATIRI })] : satirlar;
+}
+
+/** Geri sayımın ve tek dokunuşluk sorunun ekrandaki metinleri; "Adisyonda şu an" kalemlerle kırpılmasın diye ayrı satırdır */
+export function isSorusuMetni(is: IsSorusu, cevir: (anahtar: DilAnahtari, degerler?: Degerler) => string): { baslik: string; satirlar: string; simdi: string | null } {
+  const { baslik, satirlar } = kartMetinleri({ ton: 'bilgi', adisyon: is.adisyon, baslik: is.baslik, satirlar: is.satirlar }, cevir);
+  return {
+    baslik,
+    satirlar: soruSatirlari(satirlar, cevir).join(' · '),
+    simdi: is.simdi?.length ? cevir('asistan.soru.adisyonda', { liste: soruSatirlari(is.simdi, cevir).join(' · ') }) : null,
+  };
 }
 
 const ham = (metin: string): KartMetni => ({ ham: metin });
@@ -800,6 +820,18 @@ function geriAlinir(o: AsistanOrtami, order: OrderDTO, i: OrderItemDTO): boolean
   return i.held || i.status === 'yeni' || (ekAcik('magazaSatis', boot.profil) && !i.stationId && !order.billPrintedAt && !order.payments.length);
 }
 
+/** Adisyonda iptal edilmeden duran bu ürünler, aynı satırlar toplanarak: "yeniden eklensin mi" sorusunda görünür */
+function adisyondakiler(boot: BootstrapDTO, order: OrderDTO, kalemler: CozulenKalem[]): string[] {
+  const istenen = new Set(kalemler.map((k) => k.productId));
+  const adet = new Map<string, number>();
+  for (const i of order.items) {
+    if (i.voided || !i.productId || !istenen.has(i.productId)) continue;
+    const ad = satirAdi(boot, i.name, i.size, i.optionsText);
+    adet.set(ad, (adet.get(ad) ?? 0) + i.qty);
+  }
+  return [...adet].map(([ad, n]) => `${n}× ${ad}`);
+}
+
 const adisyonaEkle: Arac = async (o, p) => {
   const boot = o.boot();
   if (!o.can('siparis.al')) return red('Bu kişinin sipariş alma yetkisi yok');
@@ -821,7 +853,14 @@ const adisyonaEkle: Arac = async (o, p) => {
   const belirsiz = 'adisyon' in b ? o.koruma.belirsizEkleme(hedefi, imza, b.adisyon.id) : null;
   const yarim = belirsiz?.kimlik ?? null;
   const tekrar = !yarim && (!!belirsiz || o.koruma.eklemeTekrari(hedefi, imza));
-  const soru: IsSorusu = { adisyon: hedefAdi, baslik: sozluk(!tekrar ? 'asistan.soru.ekle' : belirsiz ? 'asistan.soru.ekleBelirsiz' : 'asistan.soru.ekleTekrar'), satirlar: kalemSatirlari(satirlar), ...(tekrar ? { onayla: 'asistan.soru.ekleOnayla' as const } : {}) };
+  const simdi = tekrar && 'adisyon' in b ? adisyondakiler(boot, b.adisyon, k.kalemler) : [];
+  const soru: IsSorusu = {
+    adisyon: hedefAdi,
+    baslik: sozluk(!tekrar ? 'asistan.soru.ekle' : belirsiz ? 'asistan.soru.ekleBelirsiz' : 'asistan.soru.ekleTekrar'),
+    satirlar: kalemSatirlari(satirlar),
+    ...(simdi.length ? { simdi } : {}),
+    ...(tekrar ? { onayla: 'asistan.soru.ekleOnayla' as const } : {}),
+  };
   if (!(await (tekrar ? o.teyit(soru) : o.geriSayim(soru))))
     return { ajana: { tamam: false, hata: 'Eklenmedi (kişi durdurdu)' }, kart: { ton: 'uyari', adisyon: hedefAdi, baslik: sozluk('asistan.kart.eklenmedi'), satirlar: kalemSatirlari(satirlar) } };
   let hedef: OrderDTO;
@@ -1029,7 +1068,14 @@ async function eklemeyiGeriAl(o: AsistanOrtami, g: Extract<GeriAl, { tur: 'eklem
   // Bu cihazın sepetinde o adisyonun bekleyen kalemi varsa ya da sırada asistanın işi varsa (aynı masaya ikinci ekleme)
   // adisyon açık kalır
   const kapandi = bosKaldi && g.actik && !o.bekleyenKalem(g.adisyonId) && !o.isSirada() && (await bosuKapat(o, g.adisyonId));
-  return { ton: 'bilgi', adisyon: g.adisyon, baslik: sozluk('asistan.kart.eklemeGeriAlindi'), satirlar: kapandi ? [sozluk('asistan.kart.bosKapandi')] : [], ...(kapandi ? {} : { ac }) };
+  const bosAcik = bosKaldi && !kapandi && son.status === 'acik';
+  return {
+    ton: 'bilgi',
+    adisyon: g.adisyon,
+    baslik: sozluk('asistan.kart.eklemeGeriAlindi'),
+    satirlar: kapandi ? [sozluk('asistan.kart.bosKapandi')] : bosAcik ? [sozluk('asistan.kart.bosAcik')] : [],
+    ...(kapandi ? {} : { ac }),
+  };
 }
 
 /** Aracı başlatan kişinin oturumu kapandı (kilit, çıkış): araçtan kalan hiçbir yazma isteği gitmez */
