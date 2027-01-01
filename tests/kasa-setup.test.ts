@@ -14,7 +14,7 @@ describe('kasa bilgisayarı', () => {
 
   for (const [os, text] of Object.entries(launchers)) {
     it(`${os}: Chrome kiosk, sessiz fiş yazdırma, uygulama penceresi, ayrı profil`, () => {
-      for (const flag of ['--kiosk', '--kiosk-printing', '--app=', '--user-data-dir=', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required', '--auto-accept-camera-and-microphone-capture']) {
+      for (const flag of ['--kiosk', '--kiosk-printing', '--app=', '--user-data-dir=', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required']) {
         expect(text, flag).toContain(flag);
       }
       // Sunucu hazır olmadan Chrome açılırsa "bağlanılamadı" görünür: önce sağlık ucu beklenir
@@ -22,13 +22,10 @@ describe('kasa bilgisayarı', () => {
     });
   }
 
-  // Kasa asistanına sesle konuşma: kasa penceresi mikrofon iznini sormaz. Yalnız kendi profilindeki kasa penceresi; müşteri ekranı değil
-  it('kurulu kasa programı mikrofon bayrağını yalnız kasa penceresine verir', () => {
-    const ps = read('scripts/kasa/windows/kurulum/kasa-yazici.ps1');
-    expect(ps.match(/--auto-accept-camera-and-microphone-capture/g)).toHaveLength(1);
-    const kasa = ps.slice(ps.indexOf('function Open-KasaWindow'));
-    expect(kasa.slice(0, kasa.indexOf('Start-Process'))).toContain('--auto-accept-camera-and-microphone-capture');
-    expect(ps).not.toContain('--use-fake-ui-for-media-stream');
+  // Kasa asistanına sesle konuşma: izin bir kez sorulur. Bayrak izni o pencerede açılan her siteye ve kameraya da verirdi
+  it('hiçbir pencere mikrofon ve kamera iznini sormadan vermez', () => {
+    for (const yol of ['scripts/kasa/windows/AsilPOS-Kasa.bat', 'scripts/kasa/mac/LafPOS-Kasa.command', 'scripts/kasa/windows/kurulum/kasa-yazici.ps1'])
+      expect(read(yol), yol).not.toMatch(/auto-accept-camera|use-fake-ui-for-media-stream/);
   });
 
   it('Windows betikleri CRLF (cmd ve PowerShell)', () => {

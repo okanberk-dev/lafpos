@@ -7,11 +7,12 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.145.0 (1 Ocak 2027)
 
 - Kasa asistanıyla konuşabilirsiniz: asistan penceresindeki mikrofon düğmesini ya da F8'i basılı tutup söyleyin, bırakınca
-  yapar. Mikrofon yalnız siz basarken açıktır, ses kaydedilmez.
+  yapar. Sesiniz yalnız siz basarken ya da kısa dokunuştan sonra siz susana dek gönderilir; görüşme kapanınca mikrofon kapanır. Ses
+  kaydedilmez. İlk basışta tarayıcı mikrofon izni sorar: bir kez "İzin ver"e basın.
 - Asistanla yapılan satış ve ödeme, yazılı da sesli de olsa, artık ekranda tutarı görüp iki kez onaylamadan alınmaz. Son onay hep
   ekrana dokunarak verilir; bir sözle en çok bir satış yapılır, aynı tutar bir dakika içinde yinelenirse kasa ayrıca sorar.
 - Asistanın adisyona eklediği ürün birkaç saniye bekler, "Dur" diyebilirsiniz; eklenen ürün ve Tükendi kısa süre "Geri al" ile
-  döner. Asistanın yaptığı iş denetim kaydında ayrıca görünür.
+  döner (ürünü silmek yetkili istiyorsa düğme çıkmaz). Asistanın yaptığı iş denetim kaydında ayrıca görünür.
 - Sesi açmak için: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından kasa asistanını bir kez güncelleyin ve kasada
   otomatik kilidi 1 ile 10 dakika arasına ayarlayın. Yazarak kullanmak için bir şey yapmanız gerekmez.
 

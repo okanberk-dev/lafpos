@@ -11,4 +11,4 @@ done
 open -na "Google Chrome" --args --kiosk --kiosk-printing --app="$URL" \
   --user-data-dir="$HOME/Library/Application Support/LafPOS/chrome" \
   --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 \
-  --autoplay-policy=no-user-gesture-required --auto-accept-camera-and-microphone-capture --disable-session-crashed-bubble
+  --autoplay-policy=no-user-gesture-required --disable-session-crashed-bubble

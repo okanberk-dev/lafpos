@@ -19,8 +19,8 @@ Son güncelleme: 1 Ocak 2027.
 - **Kasa asistanıyla sesle konuşma ve iki aşamalı onay (0.145.0, K3, göç yok; docs/ASISTAN-SES.md "Sesle konuşma").** Yazılı
   asistanda da satış ve ödeme artık ekranda iki kez onaylanır. Ses, sahip Erişim › Asistan kartından kasa asistanını bir kez
   güncelleyince ve kasada otomatik kilit 1 ile 10 dakika arasındayken açılır. Mağazada denenecek, hiçbiri denenmedi: gerçek
-  mikrofonla ve gerçek ElevenLabs görüşmesiyle iki dilde konuşma, Windows kasa penceresinde iznin sorulmadan açılması (Chrome,
-  Edge), F8. Bilinen sınırlar: vazgeçilen satışın tezgâh adisyonu açık kalır; iki basış bir buçuk saniyeden sık gelirse ikinci söz
+  mikrofonla ve gerçek ElevenLabs görüşmesiyle iki dilde konuşma, Windows kasa penceresinde ilk basışta izin sorusunun görünmesi ve
+  hatırlanması (Chrome, Edge), F8. Bilinen sınırlar: vazgeçilen satışın tezgâh adisyonu açık kalır; iki basış bir buçuk saniyeden sık gelirse ikinci söz
   sayılmayabilir, asistan yeniden söylenmesini ister. Sıradaki dilimler: K4 (iptal, indirim, ikram), K5 (mağaza araçları).
 - **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** Düğmeye
   basılmadan ElevenLabs hesabında hiçbir şey değişmez; ama asistanı zaten kullanan kasa 0.144.0'a güncellenince Uzaktan'ın ajanına

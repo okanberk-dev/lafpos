@@ -356,10 +356,12 @@ sürümü (0.143 ve öncesi) bulutta bugünkü gibi Uzaktan'ın ajanını alır,
 ## Sesle konuşma (0.145.0, 1 Ocak 2027)
 
 Asistan penceresindeki büyük mikrofon düğmesi ya da kasa bilgisayarında **F8** basılı tutulur, söz bitince bırakılır. Kısa
-dokunuş dinlemeyi açar; ikinci dokunuş ya da bir buçuk saniyelik susma kapatır. Görüşme ilk basışta açılır ("basınca bağlan"), 60
-saniye sessizlikte ya da 10 dakikada kapanır. Basış dışında mikrofon susturulur: sürekli dinleme ve uyandırma sözü yoktur.
-ElevenLabs'in paketi (`@elevenlabs/client`) ayrı parçadadır ve ilk basışta iner; yazılı görüşme onu yüklemez. Açık yazılı görüşme
-varken basılırsa o kapanır, sesli olan açılır. Elle satış yolunun hiçbir yeri değişmedi.
+dokunuş dinlemeyi açar; ikinci dokunuş, bir buçuk saniyelik susma ya da başka pencereye geçmek kapatır. Görüşme ilk basışta açılır
+("basınca bağlan"), 60 saniye sessizlikte ya da 10 dakikada kapanır. Basış dışında ses gitmez: sürekli dinleme ve uyandırma sözü
+yoktur. Mikrofonun kendisi görüşme boyunca açıktır (susturulmuş), görüşme kapanınca kapanır; ElevenLabs 15 saniyede yanıt vermezse
+ya da bağlanırken vazgeçilirse de kapanır. ElevenLabs'in paketi (`@elevenlabs/client`) ayrı parçadadır ve ilk basışta iner; yazılı
+görüşme onu yüklemez. Açık yazılı görüşme, mikrofon izni ve sesli oturum alınınca kapanır: ses açılamazsa yazılı olan sürer; onun işi
+ya da sorusu sürerken ses açılmaz. Elle satış yolunun hiçbir yeri değişmedi.
 
 Kod: `src/lib/sesli-onay.ts` (basış, söz, iki aşama, yineleme; saf), `src/lib/asistan-sorusu.ts` (ekrandaki tek soru),
 `src/lib/kasa-asistan-ses.ts` (ses görüşmesi), `src/lib/mikrofon.ts` (izin ve cihazın durumu), `src/components/AsistanSorusu.tsx`
@@ -371,7 +373,7 @@ ajanın sözü onay koduna ulaşmaz.
 | İş | Ne olur |
 |---|---|
 | Okuma (adisyon, fiyat, özet) | Hemen |
-| Adisyona ekleme | 4 saniye bekler, "Dur" düğmesi ya da sözü durdurur; yapılınca kartta bir süre "Geri al" |
+| Adisyona ekleme | 4 saniye bekler, "Dur" düğmesi ya da sözü durdurur; yapılınca, bu kişi yetkili istemeden silebiliyorsa, kartta bir süre "Geri al" |
 | Tükendi, Satışa aç | Ürünün adı kişinin sözünde geçiyorsa hemen, kartta "Geri al"; geçmiyorsa ekranda bir kez sorulur |
 | Satış, ödeme | Ekranda iki kez sorulur. Sormadan alınan tutar yoktur |
 
@@ -381,11 +383,16 @@ ajanın sözü onay koduna ulaşmaz.
   bütünüyle tek bir onay sözüyse sayılır ("evet", "onaylıyorum", "yap", "kesin"; "evet ama bekle" sayılmaz).
 - **İkinci onay yalnız ekrana dokunarak** verilir; düğmesi iki saniye kapalı başlar (çift dokunuş geçmesin). "Hayır", "dur",
   "vazgeç" her aşamada geçerlidir.
-- Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır.
+- Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır. Ekrandaki soruya söylenen "evet" yeni
+  satışa hak vermez.
 - 60 saniye içinde aynı adisyondan ya da aynı tutarda ikinci ödeme istenirse ekran önce bunu söyler, sonra iki kez sorar. Aynı
   ekleme yinelenirse geri sayım yerine sorulur.
 - Kasada bir şey yazan araç kişinin sözünün bitmesini bekler: düğme bırakılmadan ve dökümü gelmeden istek gitmez; çağrıdan sonra söz
-  uzadıysa ("bir latte… yok, iki") o çağrı yapılmaz.
+  uzadıysa ("bir latte… yok, iki") o çağrı yapılmaz. Sırası gelen çağrı çalışmadan hemen önce söze bir daha bakılır.
+- Yanıtı gelmeyen eklemede kart "eklenmiş olabilir, adisyona bakın" der; aynısı yeniden istenirse aynı gönderim kimliğiyle gider,
+  kasa ikinci kez yazmaz. "Geri al" yarım kalırsa kart neyin silindiğini ve neyin durduğunu yazar; masanın adisyonunu ekleme açtıysa
+  ve kalem kalmadıysa adisyon kapanır.
+- Ödeme alma yetkisi olmayan kişide satış ve ödeme sorulmadan reddedilir, satış adisyonu açılmaz.
 - Soru açıkken hesap başka cihazda değişirse ödeme alınmaz. Görüşme koparsa soru ekranda kalır ve dokunarak biter, iş yinelenmez;
   yanıtı gelmeyen ödemede yukarıdaki kural (aynı istek kimliği) geçerlidir. Pencere kapanırsa, görüşme bitirilirse ya da oturum
   kapanırsa soru vazgeçilmiş sayılır. Vazgeçilen satışın tezgâh adisyonu açık kalır.
@@ -411,8 +418,8 @@ listesinin tutarları seste de ajana gitmez.
 **Kasa penceresinin mikrofon izni:** `docs/05-KASA-BILGISAYARI.md` ("Kasa asistanının mikrofonu").
 
 **Mağazada denenecek (burada denenemedi):** gerçek mikrofonla ve gerçek ElevenLabs görüşmesiyle Türkçe ve İngilizce konuşma, ürün
-adlarının gürültüde tanınması, yanıtın gecikmesi, sesin hoparlörden anlaşılması; Windows kasa penceresinde (Chrome ve Edge) iznin
-sorulmadan açılması; F8'in mağazanın klavyesinde çalışması.
+adlarının gürültüde tanınması, yanıtın gecikmesi, sesin hoparlörden anlaşılması; Windows kasa penceresinde (Chrome ve Edge) ilk basışta izin
+sorusunun görünmesi ve hatırlanması; F8'in mağazanın klavyesinde çalışması.
 
 **Yok:** iptal, indirim ve ikram (K4), mağaza araçları (K5), uyandırma sözü, sormadan satış.
 
@@ -484,7 +491,7 @@ metni, bitmiş görüşmenin sonucunun yenisine düşmemesi, kartının yalnız 
 `tests/sesli-onay.test.ts` (basış, söz, iki aşama, geri sayım, yineleme; saf), `tests/asistan-sorusu.test.ts` (ekrandaki soru),
 `tests/kasa-asistan-ses.test.ts` (sahte ses istemcisiyle olay sırası: ajan "evet" uydurunca, aynı basışta iki evet gelince, döküm
 araçtan sonra gelince, soru okunmadan evet denince, kişi değişince ve görüşme kopunca para işi yapılmaz), `tests/asistan-izi.test.ts`
-(denetim kaydı), e2e "Kasa asistanı sesle" (gerçek paket, sahte mikrofon ve sahte bağlantı; beş boyut, iki tema),
+(denetim kaydı), e2e "Kasa asistanı sesle" (gerçek paket, sahte mikrofon ve sahte bağlantı; altı boyut, iki tema),
 `tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: rol, şube ve opak kişi gider, ayar kapalıyken istek
 yok, anahtar ya da etkin ajan yoksa kapalı, eski kasa, imza, şube ve kişi başına günlük ve dakikalık sınır, sesin ayrı
 sayacı, şube etiketinin biçimi, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),

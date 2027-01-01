@@ -539,9 +539,7 @@ function Open-KasaWindow([bool]$SunucuGerek, [bool]$OneGetir = $false) {
     if ($SunucuGerek -and -not (Test-Server (($kasaUrl -replace '//localhost', '//127.0.0.1').TrimEnd('/')))) { return $true }
     $exe = Get-DisplayExe
     if (-not $exe) { return $false }
-    # Kasa asistanina sesle konusma (K3): kasa penceresi mikrofon iznini sormaz; yalniz bu pencere (kendi profili, kasanin
-    # adresi). Bayragi tanimayan tarayici bir kez sorar. Mikrofonu sayfa yalniz dugme basiliyken acar
-    $common = @('--no-first-run', '--no-default-browser-check', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required', '--auto-accept-camera-and-microphone-capture')
+    $common = @('--no-first-run', '--no-default-browser-check', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required')
     if ($exe -like '*msedge.exe') {
       # Edge pencere kipinde (27 Kas 2026): Edge'in kiosk kipi (--kiosk, tam ekran ya da tek uygulama) her zaman InPrivate acar; pencere
       # her yeniden acilista oturumu, gonderilmemis sepeti ve tercihleri kaybederdi. Uygulama penceresi (--app) tam ekran

@@ -45,10 +45,10 @@ exit /b 1
 
 :chrome
 rem Ayri profil: kasa penceresi kisisel Chrome'dan bagimsiz calisir, kiosk ayarlari karismaz
-start "" "%CHROME%" --kiosk --kiosk-printing --app=%ASILPOS_URL% --user-data-dir="%LocalAppData%\LafPOS\chrome" --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required --auto-accept-camera-and-microphone-capture --disable-session-crashed-bubble --disable-features=Translate --noerrdialogs
+start "" "%CHROME%" --kiosk --kiosk-printing --app=%ASILPOS_URL% --user-data-dir="%LocalAppData%\LafPOS\chrome" --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required --disable-session-crashed-bubble --disable-features=Translate --noerrdialogs
 exit /b 0
 
 :edge
 rem Edge'in kiosk kipi her zaman InPrivate acar (oturum ve sepet her acilista kaybolurdu): tam ekran uygulama penceresi
-start "" "%EDGE%" --app=%ASILPOS_URL% --start-fullscreen --kiosk-printing --user-data-dir="%LocalAppData%\LafPOS\edge" --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required --auto-accept-camera-and-microphone-capture --disable-session-crashed-bubble --disable-features=Translate --noerrdialogs
+start "" "%EDGE%" --app=%ASILPOS_URL% --start-fullscreen --kiosk-printing --user-data-dir="%LocalAppData%\LafPOS\edge" --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required --disable-session-crashed-bubble --disable-features=Translate --noerrdialogs
 exit /b 0
