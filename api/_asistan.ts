@@ -520,7 +520,7 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   for (const x of sinirlar) if ((await say(deps.redis, x.key, 2 * 86_400)) > x.sinir) return doldu(x);
   const bitis = new Date(nowMs + KASA_ADRES_OMRU_MS).toISOString();
   // Yeni kasa değişkenlerini kendisi kurar (kapalı listeler)
-  if (kisi) return json({ signedUrl, bitis } satisfies Omit<KasaAsistanOturumu, 'dinamikDegiskenler'>);
+  if (kisi) return json({ signedUrl, bitis, ...(kanal === 'sesli' ? { ses: true } : {}) } satisfies Omit<KasaAsistanOturumu, 'dinamikDegiskenler'>);
   // Eski kasa Uzaktan'ın ajanına bağlanır: araçlarının başlık değişkeni (belirteç değil; o araçlar kasada 403) verilmezse
   // ElevenLabs görüşmeyi başlatmaz
   const isletme = (env.ASISTAN_ISLETME_ADI ?? '').trim().slice(0, 60) || GENEL_ISLETME_ADI;

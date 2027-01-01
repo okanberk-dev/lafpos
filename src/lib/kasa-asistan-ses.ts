@@ -8,6 +8,8 @@
  * Soru ekrana gelince araç ajana hemen "onay bekliyor" der (soruyu ajan okusun diye, tutar gitmez); işin sonucu sonra
  * `[KASA]` önekli iletiyle söylenir. Görüşme koparsa soru ekranda kalır ve iş dokunarak biter, yinelenmez.
  *
+ * Yazılı görüşme açıkken basılırsa izin ve oturum alınana dek o sürer (`devral`): ses açılamazsa kişi yazmaya devam eder.
+ *
  * ElevenLabs'in paketi (`@elevenlabs/client`) yalnız ilk basışta yüklenir. Ağ, paket ve mikrofon dışarıdan verilir
  * (tests/kasa-asistan-ses.test.ts sahtesini verir); bu dosya DOM'a dokunmaz.
  */
@@ -15,7 +17,7 @@ import { type DilAnahtari, type Dil } from '@shared/dil';
 import { KASA_ARAC_ADLARI, KASA_BOSTA_MS, KASA_SESLI_KILIT_DK, KASA_YANIT_DILLERI, type KasaAsistanOturumu, TEK_ISLEM_ARACLARI } from '@shared/kasa-asistan';
 import type { AsistanSorulari } from './asistan-sorusu';
 import { type AracCalismasi, type AracKuyrugu, type AsistanOrtami, aracCagrisi, aracCalistir, type GorusmeKusagi, ISLEM_BEKLIYOR, type SonucKarti } from './kasa-asistan';
-import { type SozEngeli, sozuBekle } from './sesli-onay';
+import { type SozEngeli, sozDegisti, sozuBekle } from './sesli-onay';
 
 /** Bundan kısa basış dokunuştur: dinleme açık kalır, sonraki dokunuş kapatır */
 export const KISA_BASIS_MS = 350;
@@ -26,6 +28,8 @@ export const BASIS_EN_COK_MS = 30_000;
 /** Dokunarak açılan dinleme: söz dökülüp kişi bu kadar susunca kapanır; hiç konuşulmazsa daha geç */
 const SUSUNCA_MS = 1500;
 const SESSIZ_DOKUNUS_MS = 12_000;
+/** ElevenLabs bu süre içinde görüşmeyi başlatmazsa vazgeçilir: paket mikrofonu bağlanmadan önce açar, süre sınırı yoktur */
+export const BAGLANMA_MS = 15_000;
 /** Görüşme en çok bu kadar sürer (ses dakikayla ücretli) */
 export const GORUSME_EN_COK_MS = 10 * 60_000;
 /** Sessizlikte ElevenLabs'e etkinlik bildirimi: ajan boş durana kendiliğinden seslenmez */
@@ -109,6 +113,12 @@ export function sesEngeli(i: { guvenli: boolean; mikrofonVar: boolean; ornekleme
   return i.kilitDk >= 1 && i.kilitDk <= KASA_SESLI_KILIT_DK ? null : 'asistan.ses.kilit';
 }
 
+/**
+ * Düğmeye ya da F8'e basıldı. `pin`: yetkili PIN'i penceresi açık, hiçbir şey olmaz (pencere de açılmaz); `yazili`: açık
+ * görüşme yazılı, `mesgul`: işi ya da sorusu sürüyor, ses açılmaz, yalnız asistan penceresi görünür
+ */
+export const basisKarari = (i: { pin: boolean; yazili: boolean; mesgul: boolean }): 'yok' | 'pencere' | 'bas' => (i.pin ? 'yok' : i.yazili && i.mesgul ? 'pencere' : 'bas');
+
 // ─── Görüşme ─────────────────────────────────────────────────────────────────
 
 export interface SesGorunumu {
@@ -120,8 +130,19 @@ export interface SesGorunumu {
 }
 export type SesBitisi = 'sessizlik' | 'sure' | 'koptu' | 'bitti';
 
+/** Görüşme kurulurken paketin açtığı mikrofon akışları (aşağıda `mikrofonuTut`) */
+export interface MikrofonTutucu {
+  /** Açılanları ve kurulum bitene dek açılacakları kapatır */
+  durdur(): void;
+  /** Kurulum sonuçlandı: akışlar artık paketindir */
+  bitti(): void;
+}
+
 export interface SesBagi {
   mikrofon: () => Promise<void>;
+  tut: () => MikrofonTutucu;
+  /** Ses açılmak üzere: açık yazılı görüşmeyi kapatır; onun işi ya da sorusu sürüyorsa false (ses açılmaz) */
+  devral: () => boolean;
   yukle: () => Promise<SesPaketi>;
   /** Kasa sunucusundan sesli görüşmenin imzalı adresi */
   oturum: () => Promise<KasaAsistanOturumu>;
@@ -155,8 +176,11 @@ export function sesIstemcisi(b: SesBagi) {
   const defter = sorular.defter;
   const calistir = b.calistir ?? aracCalistir;
   let g: SesGorusmesi | null = null;
-  /** Bu görüşmenin kuşağı */
-  let benim = 0;
+  /** Bu görüşmenin kuşağı; hazırlanırken (izin, oturum) null: kuşak yazılı görüşmenin olabilir */
+  let benim: number | null = null;
+  /** Açma denemesi: kapatınca yenilenir, eskisi sürmez */
+  let deneme = 0;
+  let tutucu: MikrofonTutucu | null = null;
   let gorunum: SesGorunumu = { asama: 'kapali', dinliyor: false, konusuyor: false };
   /** Düğmenin üstündeki parmak (ya da basılı F8); `kapatir`: dokunarak açılmış dinlemeyi kapatan dokunuş */
   let parmak: { an: number; kapatir: boolean } | null = null;
@@ -177,7 +201,7 @@ export function sesIstemcisi(b: SesBagi) {
     gorunum = { ...gorunum, ...d };
     b.cikis.gorunum(gorunum);
   };
-  const gecerli = () => b.kusak.gecerli(benim);
+  const gecerli = () => benim != null && b.kusak.gecerli(benim);
 
   const dinle = () => {
     if (kuyruk) clearTimeout(kuyruk);
@@ -206,7 +230,11 @@ export function sesIstemcisi(b: SesBagi) {
     if (kuyruk) clearTimeout(kuyruk);
     if (saat) clearInterval(saat);
     kuyruk = saat = null;
-    b.kusak.yeni();
+    deneme++;
+    tutucu?.durdur();
+    tutucu = null;
+    if (benim != null) b.kusak.yeni();
+    benim = null;
     const eski = g;
     g = null;
     parmak = null;
@@ -248,8 +276,8 @@ export function sesIstemcisi(b: SesBagi) {
       };
       // Soru açıkken ajan hiçbir şey yapamaz: okuma da sıranın arkasında beklemez
       if (sorular.acikMi()) return yanitla({ tamam: false, hata: ISLEM_BEKLIYOR, bekleyenIslem: true });
-      const buGorusme = benim;
-      // Söz çağrı anında alınır: sırada beklerken uzayan söz de çağrıyı bayatlatır
+      const buGorusme = benim ?? -1;
+      // Söz çağrı anında alınır, sıra gelince bir daha bakılır: sırada beklerken uzayan ya da düzeltilen söz çağrıyı bayatlatır
       const soz = YAZAN_ARACLAR.includes(ad) ? sozuBekle(defter, () => b.kusak.gecerli(buGorusme)) : null;
       const ortam = b.ortam();
       const sesli: AsistanOrtami = {
@@ -270,7 +298,8 @@ export function sesIstemcisi(b: SesBagi) {
         { ad, cagriId: '' },
         async (): Promise<AracCalismasi> => {
           const s = await soz;
-          if (s && 'neden' in s) return { ajana: { tamam: false, hata: SOZ_ENGELI[s.neden] } };
+          const engel = s && ('neden' in s ? s.neden : sozDegisti(defter, s.soz));
+          if (engel) return { ajana: { tamam: false, hata: SOZ_ENGELI[engel] } };
           return calistir(sesli, ad, p);
         },
         {
@@ -301,17 +330,21 @@ export function sesIstemcisi(b: SesBagi) {
   };
 
   const baslat = async () => {
-    benim = b.kusak.yeni();
-    const bu = benim;
-    const surer = () => b.kusak.gecerli(bu);
+    const bu = ++deneme;
+    const surer = () => deneme === bu && (benim == null || gecerli());
     goster({ asama: 'baglaniyor', dinliyor: false, konusuyor: false });
     let kabul = false;
+    let sure: ReturnType<typeof setTimeout> | undefined;
     try {
       await b.mikrofon();
       if (!surer()) return;
       const [paket, oturum] = await Promise.all([b.yukle(), b.oturum()]);
       if (!surer()) return;
-      const gorusme = await paket.startSession({
+      if (!b.devral()) return kapat();
+      benim = b.kusak.yeni();
+      goster({ asama: 'baglaniyor' });
+      const tut = (tutucu = b.tut());
+      const kurulan = paket.startSession({
         signedUrl: oturum.signedUrl,
         connectionType: 'websocket',
         // İstem ve ses ajanda; buradan yalnız değişkenler gider (yanıt dili kişinin dili)
@@ -332,8 +365,18 @@ export function sesIstemcisi(b: SesBagi) {
           if (kabul && surer()) kapat(reason === 'error' ? 'koptu' : 'bitti');
         },
       });
-      if (!surer()) return birakildi(gorusme);
+      // Vazgeçildikten (kapatma, süre) sonra kurulan görüşme hemen bırakılır
+      void kurulan.then(
+        (y) => {
+          tut.bitti();
+          if (!surer()) birakildi(y);
+        },
+        () => tut.bitti(),
+      );
+      const gorusme = await Promise.race([kurulan, new Promise<never>((_, ret) => (sure = setTimeout(() => ret(new SesHatasi('asistan.ses.acilamadi')), BAGLANMA_MS)))]);
+      if (!surer()) return;
       kabul = true;
+      tutucu = null;
       g = gorusme;
       baslangic = etkinlik = bildirim = Date.now();
       saat = setInterval(tik, TIK_MS);
@@ -341,11 +384,10 @@ export function sesIstemcisi(b: SesBagi) {
       if (!engelli && (parmak || acikKaldi)) dinle();
     } catch (e) {
       if (!surer()) return;
-      parmak = null;
-      acikKaldi = false;
-      b.kusak.yeni();
-      goster({ asama: 'kapali', dinliyor: false, konusuyor: false });
+      kapat();
       b.cikis.hata(e);
+    } finally {
+      clearTimeout(sure);
     }
   };
 
@@ -354,7 +396,8 @@ export function sesIstemcisi(b: SesBagi) {
     /** Düğmeye ya da F8'e basıldı */
     bas() {
       if (engelli || parmak) return;
-      if (gorunum.dinliyor && acikKaldi) {
+      // Dokunarak açıldıysa ikinci dokunuş kapatır; bağlanırken de (bağlanınca dinlemez)
+      if (acikKaldi && gorunum.asama !== 'kapali') {
         parmak = { an: Date.now(), kapatir: true };
         sus();
         return;
@@ -370,6 +413,11 @@ export function sesIstemcisi(b: SesBagi) {
       if (!p || p.kapatir || engelli) return;
       if (Date.now() - p.an < KISA_BASIS_MS) acikKaldi = true;
       else sus();
+    },
+    /** Pencere odağı gitti: bırakılışı görülmez, dokunarak açılmış dinleme de sürmez */
+    odakGitti() {
+      parmak = null;
+      sus(true);
     },
     /** Kilit ya da yetkili PIN'i penceresi açık: mikrofon kapalı, basış işlemez */
     engelle(acik: boolean) {
@@ -392,3 +440,65 @@ export function sesIstemcisi(b: SesBagi) {
   };
 }
 export type SesIstemcisi = ReturnType<typeof sesIstemcisi>;
+
+// ─── Bağlanırken açılan mikrofon ───
+
+/** Tarayıcının `navigator.mediaDevices`'inden gereken kadarı (sunucu derlemesinde DOM türleri yok) */
+interface Akis {
+  getTracks(): { stop(): void }[];
+}
+interface Medya {
+  getUserMedia(kisit?: { audio?: unknown; video?: unknown }): Promise<Akis>;
+}
+interface Tutulan {
+  durdu: boolean;
+  akislar: Akis[];
+}
+const tutulanlar = new Map<Medya, { asil: PropertyDescriptor | undefined; liste: Tutulan[] }>();
+const sustur = (a: Akis) => {
+  for (const t of a.getTracks()) t.stop();
+};
+
+/**
+ * ElevenLabs'in paketi mikrofonu bağlanmadan önce kendisi açar; bağlantı yanıtsız kalırsa kapatmanın yolu yoktur. Kurulum
+ * sürerken `getUserMedia`'dan alınan akışlar burada tutulur: vazgeçilince (bitir, kilit, süre) hepsi, sonradan açılan da,
+ * kapatılır. Kurulum sonuçlanınca tarayıcının kendi işlevi geri gelir
+ */
+export function mikrofonuTut(medya: Medya): MikrofonTutucu {
+  let m = tutulanlar.get(medya);
+  if (!m) {
+    const yeni = { asil: Object.getOwnPropertyDescriptor(medya, 'getUserMedia'), liste: [] as Tutulan[] };
+    const ac = medya.getUserMedia.bind(medya);
+    m = yeni;
+    tutulanlar.set(medya, m);
+    medya.getUserMedia = async (kisit) => {
+      const akis = await ac(kisit);
+      // Kamera (barkod okuma) bu işin dışında
+      if (!kisit?.audio || kisit.video) return akis;
+      // Akış son denemenindir; vazgeçilmiş deneme yanıt beklerken yenisi açıldıysa yenisi kapanmaz
+      const sahibi = yeni.liste.at(-1);
+      if (sahibi?.durdu) sustur(akis);
+      else sahibi?.akislar.push(akis);
+      return akis;
+    };
+  }
+  const { asil, liste } = m;
+  const ben: Tutulan = { durdu: false, akislar: [] };
+  liste.push(ben);
+  return {
+    durdur() {
+      ben.durdu = true;
+      ben.akislar.splice(0).forEach(sustur);
+    },
+    bitti() {
+      ben.akislar.length = 0;
+      const i = liste.indexOf(ben);
+      if (i < 0) return;
+      liste.splice(i, 1);
+      if (liste.length) return;
+      tutulanlar.delete(medya);
+      if (asil) Object.defineProperty(medya, 'getUserMedia', asil);
+      else delete (medya as Partial<Medya>).getUserMedia;
+    },
+  };
+}

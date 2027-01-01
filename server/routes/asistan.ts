@@ -74,6 +74,8 @@ asistanRoutes.post('/oturum', async (c) => {
     throw new HttpError(429, neden, kod);
   }
   if (res.status !== 200 || !elevenLabsAdresiMi(b.signedUrl)) throw new HttpError(502, ASISTAN_METINLERI.bulut, 'asistan_bulut');
+  // Ses dakikayla ücretli: harcama sınırını denetlemeyen eski bulut sesli isteği de kabul eder, yanıtında `ses` yoktur
+  if (kanal === 'sesli' && b.ses !== true) throw new HttpError(409, ASISTAN_METINLERI.ses, 'asistan_ses');
   const out: KasaAsistanOturumu = {
     signedUrl: b.signedUrl,
     bitis: typeof b.bitis === 'string' && !Number.isNaN(Date.parse(b.bitis)) ? b.bitis : new Date(Date.now() + 15 * 60_000).toISOString(),

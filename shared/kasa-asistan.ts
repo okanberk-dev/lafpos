@@ -80,6 +80,8 @@ export function kasaTakvimi(ms: number): string {
 export interface KasaAsistanOturumu {
   signedUrl: string;
   bitis: string;
+  /** Yalnız bulutun sesli yanıtında: sesin harcama sınırı doğrulanmıştır (kasa sunucusu bakar, tarayıcıya gitmez) */
+  ses?: true;
   dinamikDegiskenler: Record<string, string>;
 }
 

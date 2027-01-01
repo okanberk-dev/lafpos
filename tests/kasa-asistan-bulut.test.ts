@@ -48,6 +48,8 @@ let h: Harness;
 const buluta: { path: string; body: string; status: number }[] = [];
 const elevenlabs: string[] = [];
 let elevenlabsYaniti: () => Response = () => Response.json({ signed_url: IMZALI });
+/** Bulut önceki sürümde: yanıtında `ses` alanı yok */
+let eskiBulut = false;
 
 beforeAll(async () => {
   h = await startApp();
@@ -70,7 +72,9 @@ beforeAll(async () => {
       const body = await req.clone().text();
       const res = await asVercel(() => (req.method === 'GET' ? api.GET(req) : api.POST(req)));
       buluta.push({ path: new URL(u).pathname, body, status: res.status });
-      return res;
+      if (!eskiBulut) return res;
+      const { ses: _ses, ...eski } = (await res.json()) as Record<string, unknown>;
+      return Response.json(eski, { status: res.status });
     }
     return realFetch(input, init);
   });
@@ -248,6 +252,7 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     expect(hataCevirisi(dolu.code, 429, dolu, 'en', dolu.error)).toMatch(/^Your limit/);
     const sesDolu = await gonder(SHARED, JSON.stringify({ rol: 'patron', kisi: KISI, kanal: 'sesli' }));
     expect(sesDolu.status).toBe(200);
+    expect(sesDolu.json.ses, 'sınırı doğrulanmış ses').toBe(true);
     store.set([...store.keys()].find((k) => k.includes('asistan:kasa-kisi-gun:') && k.includes(':sesli:'))!, String(KASA_GUNLUK_SINIR.sesli.kisi));
     expect((await gonder(SHARED, JSON.stringify({ rol: 'patron', kisi: KISI, kanal: 'sesli' }))).json).toMatchObject({ kural: 'kisi', error: `Sizin bugünkü sesli görüşme sınırınız doldu (${KASA_GUNLUK_SINIR.sesli.kisi}). Asistanı yazarak kullanabilirsiniz` });
     // Öbür kişi etkilenmez
@@ -310,6 +315,16 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
       }
       expect(elevenlabs).toEqual([]);
       expect((await oturum()).status).toBe(200);
+      // Eski bulut sesli isteği sınırı doğrulamadan kabul eder, yanıtında `ses` yoktur: kasa açmaz; yazılı etkilenmez
+      store.clear();
+      store.set(KAYIT_KEY, kayit());
+      eskiBulut = true;
+      try {
+        expect(await sesli()).toMatchObject({ status: 409, json: { code: 'asistan_ses' } });
+        expect((await oturum()).status).toBe(200);
+      } finally {
+        eskiBulut = false;
+      }
       // Sesin sınırı dolunca yazıya yönlendirir, iki dilde
       store.set(KAYIT_KEY, kayit());
       store.set([...store.keys()].find((x) => x.includes('asistan:kasa-ses-gun:'))!, String(KASA_GUNLUK_SINIR.sesli.sube));

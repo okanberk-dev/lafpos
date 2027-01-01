@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asistanSorulari } from '../src/lib/asistan-sorusu';
 import { type AracCalismasi, type AsistanOrtami, aracKuyrugu, gorusmeKusagi, type ParaSorusu } from '../src/lib/kasa-asistan';
 import {
+  BAGLANMA_MS,
   BASIS_EN_COK_MS,
+  basisKarari,
   GORUSME_EN_COK_MS,
   KASA_ILETISI,
   KISA_BASIS_MS,
   mikrofonHatasi,
+  mikrofonuTut,
   type SesGorunumu,
   SesHatasi,
   type SesSecenekleri,
@@ -28,7 +31,9 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 const gec = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-function kur(ek: { mikrofon?: () => Promise<void>; oturum?: () => Promise<unknown> } = {}) {
+type Calistir = NonNullable<Parameters<typeof sesIstemcisi>[0]['calistir']>;
+/** `yanit`: ElevenLabs'in ilk iletisi (gelmezse bağlantı kurulmaz); `yazi`: yazılı görüşmenin işi sürüyor mu */
+function kur(ek: { mikrofon?: () => Promise<void>; oturum?: () => Promise<unknown>; yanit?: () => Promise<void>; yaziMesgul?: () => boolean; calistir?: Calistir } = {}) {
   const k = {
     sira: [] as string[],
     secenek: null as SesSecenekleri | null,
@@ -41,6 +46,9 @@ function kur(ek: { mikrofon?: () => Promise<void>; oturum?: () => Promise<unknow
     neden: [] as string[],
     hata: [] as string[],
     kart: 0,
+    /** Bağlanırken açılan mikrofon akışları kapatıldı mı */
+    durdu: 0,
+    birakti: 0,
     gorunum: null as SesGorunumu | null,
   };
   const sorular = asistanSorulari(sozDefteri());
@@ -56,7 +64,9 @@ function kur(ek: { mikrofon?: () => Promise<void>; oturum?: () => Promise<unknow
       k.sira.push('yukle');
       return {
         startSession: async (o) => {
+          k.sira.push('baslat');
           k.secenek = o;
+          await ek.yanit?.();
           const g = {
             endSession: async () => void k.bitti++,
             setMicMuted: (b: boolean) => void (k.sessiz = b),
@@ -73,19 +83,24 @@ function kur(ek: { mikrofon?: () => Promise<void>; oturum?: () => Promise<unknow
       k.sira.push('oturum');
       return ((await ek.oturum?.()) ?? { signedUrl: 'wss://api.elevenlabs.io/x', bitis: '', dinamikDegiskenler: { kaynak: 'kasa' } }) as never;
     },
+    tut: () => ({ durdur: () => void k.durdu++, bitti: () => void k.birakti++ }),
+    devral: () => {
+      k.sira.push('devral');
+      return !ek.yaziMesgul?.();
+    },
     sorular,
     kuyruk: aracKuyrugu(),
     kusak,
     oturumKusagi,
     ortam: () => ortam,
     dil: () => 'tr',
-    calistir: async (o, ad): Promise<AracCalismasi> => {
+    calistir: ek.calistir ?? (async (o, ad): Promise<AracCalismasi> => {
       if (ad === 'kasa_urun_ara') return { ajana: { tamam: true, urunler: [] } };
       if (!o.koruma.paraHakki()) return { ajana: { tamam: false, hata: 'hak yok' } };
       if (!(await o.sor(SORU))) return { ajana: { tamam: false, hata: 'vazgeçildi' } };
       await o.post('/payments');
       return { ajana: { tamam: true, durum: 'ödendi, adisyon kapandı', tutar: '₺90,00', odemeTuru: 'Kredi kartı', kalemler: ['1× Latte'] }, kart: { ton: 'ok', baslik: { ham: 'x' }, satirlar: [] } };
-    },
+    }),
     hataMetni: String,
     cikis: {
       gorunum: (g) => void (k.gorunum = g),
@@ -124,7 +139,7 @@ describe('sesli görüşme: bas konuş', () => {
     expect(t.k.sira).toEqual([]);
     await t.ac();
     expect(t.k.sira[0]).toBe('mikrofon');
-    expect([...t.k.sira].sort()).toEqual(['mikrofon', 'oturum', 'yukle']);
+    expect([...t.k.sira].sort()).toEqual(['baslat', 'devral', 'mikrofon', 'oturum', 'yukle']);
     expect(t.k.gorunum).toMatchObject({ asama: 'acik', dinliyor: false });
     const r = kur({ mikrofon: () => Promise.reject(new SesHatasi('asistan.ses.izinYok')) });
     await r.ac();
@@ -193,6 +208,121 @@ describe('sesli görüşme: bas konuş', () => {
     await gec(50);
     expect(t.k.secenek).toBeNull();
     expect(t.k.gorunum).toMatchObject({ asama: 'kapali', dinliyor: false });
+  });
+
+  it('ElevenLabs yanıt vermezse: bitirince ve süre dolunca mikrofon kapanır, "açılamadı" yazar; geç gelen görüşme hemen kapatılır', async () => {
+    let yanitla!: () => void;
+    const yanit = () => new Promise<void>((r) => (yanitla = r));
+    const t = kur({ yanit });
+    t.s.bas();
+    await gec(500);
+    expect(t.k.gorunum).toMatchObject({ asama: 'baglaniyor' });
+    t.s.kapat();
+    expect(t.k.durdu, 'bitirince').toBeGreaterThan(0);
+    expect(t.k.gorunum).toMatchObject({ asama: 'kapali', dinliyor: false });
+    expect(t.k.birakti, 'kurulum sürüyor: geç açılan akış da kapatılır').toBe(0);
+    yanitla();
+    await gec(50);
+    expect(t.k.bitti).toBe(1);
+    expect(t.k.birakti).toBe(1);
+    expect(t.k.hata).toEqual([]);
+
+    const u = kur({ yanit });
+    u.s.bas();
+    await gec(BAGLANMA_MS - 1000);
+    expect(u.k.gorunum).toMatchObject({ asama: 'baglaniyor' });
+    await gec(1500);
+    expect(u.k.gorunum).toMatchObject({ asama: 'kapali' });
+    expect(u.k.durdu).toBeGreaterThan(0);
+    expect(u.k.hata).toEqual(['asistan.ses.acilamadi']);
+    yanitla();
+    await gec(50);
+    expect(u.k.bitti).toBe(1);
+    expect(u.k.gorunum).toMatchObject({ asama: 'kapali' });
+  });
+
+  it('bağlanırken ikinci kısa dokunuş vazgeçer: bağlanınca dinlemez', async () => {
+    let coz!: () => void;
+    const t = kur({ oturum: () => new Promise<void>((r) => (coz = r)) });
+    const dokun = async () => {
+      t.s.bas();
+      await gec(100);
+      t.s.birak();
+      await gec(200);
+    };
+    await dokun();
+    await dokun();
+    coz();
+    await gec(50);
+    expect(t.k.gorunum).toMatchObject({ asama: 'acik', dinliyor: false });
+    expect(t.k.sessiz).toBe(true);
+    // Üçüncü dokunuş yeniden açar
+    await dokun();
+    expect(t.k.gorunum).toMatchObject({ dinliyor: true });
+  });
+
+  it('pencere odağı gidince her durumda susar: kısa basışta, dokunarak açılmışken ve bağlanırken', async () => {
+    const t = kur();
+    await t.ac();
+    t.s.bas();
+    await gec(150);
+    t.s.odakGitti();
+    expect(t.k.sessiz).toBe(true);
+    t.s.birak();
+    await gec(1000);
+    expect(t.k.gorunum).toMatchObject({ dinliyor: false });
+    t.s.bas();
+    await gec(100);
+    t.s.birak();
+    await gec(500);
+    expect(t.k.sessiz).toBe(false);
+    t.s.odakGitti();
+    expect(t.k.sessiz).toBe(true);
+    let coz!: () => void;
+    const u = kur({ oturum: () => new Promise<void>((r) => (coz = r)) });
+    u.s.bas();
+    await gec(500);
+    u.s.odakGitti();
+    coz();
+    await gec(50);
+    expect(u.k.gorunum).toMatchObject({ asama: 'acik', dinliyor: false });
+  });
+
+  it('yazılı görüşme ancak ses gerçekten açılırken kapanır: izin ya da oturum alınamazsa sürer', async () => {
+    const t = kur();
+    await t.ac();
+    expect(t.k.sira.slice(-2)).toEqual(['devral', 'baslat']);
+    for (const ek of [{ mikrofon: () => Promise.reject(new SesHatasi('asistan.ses.mikrofonYok')) }, { oturum: () => Promise.reject(new Error('asistan_ses')) }]) {
+      const r = kur(ek);
+      const yazili = r.kusak.yeni();
+      await r.ac();
+      expect(r.k.sira).not.toContain('devral');
+      expect(r.kusak.gecerli(yazili), 'yazılı görüşmenin kuşağı').toBe(true);
+      expect(r.k.hata).toHaveLength(1);
+    }
+    // Hazırlanırken bitirilen ses de yazılı görüşmeye dokunmaz
+    const v = kur({ oturum: () => new Promise<void>(() => {}) });
+    const yazili = v.kusak.yeni();
+    v.s.bas();
+    await gec(500);
+    v.s.kapat();
+    expect(v.kusak.gecerli(yazili)).toBe(true);
+    // Bu arada yazılı görüşmede iş başladıysa ses açılmaz, hata da yazılmaz
+    const m = kur({ yaziMesgul: () => true });
+    await m.ac();
+    expect(m.k.sira).not.toContain('baslat');
+    expect(m.k.gorunum).toMatchObject({ asama: 'kapali' });
+    expect(m.k.hata).toEqual([]);
+  });
+
+  it('basışın kararı: PIN penceresi açıkken hiçbir şey; yazılı görüşmenin işi sürerken yalnız pencere', () => {
+    const bos = { pin: false, yazili: false, mesgul: false };
+    expect(basisKarari(bos)).toBe('bas');
+    expect(basisKarari({ ...bos, yazili: true })).toBe('bas');
+    expect(basisKarari({ ...bos, yazili: true, mesgul: true })).toBe('pencere');
+    // Sesli görüşmenin kendi sorusu açıkken basılır ("evet", "dur")
+    expect(basisKarari({ ...bos, mesgul: true })).toBe('bas');
+    for (const yazili of [false, true]) for (const mesgul of [false, true]) expect(basisKarari({ pin: true, yazili, mesgul })).toBe('yok');
   });
 
   it('yetkili PIN penceresi ya da kilit açıkken mikrofon kapalı: basılıysa hemen kapanır, basınca açılmaz', async () => {
@@ -345,6 +475,33 @@ describe('sesli görüşme: para işi', () => {
     expect(t.k.para).toEqual([]);
   });
 
+  it('sırada bekleyen araç, kişi sözünü düzeltince eski hâliyle çalışmaz', async () => {
+    let birak!: () => void;
+    const calisan: string[] = [];
+    const t = kur({
+      calistir: async (_o, ad) => {
+        calisan.push(ad);
+        if (ad === 'kasa_tukendi') await new Promise<void>((r) => (birak = r));
+        return { ajana: { tamam: true } };
+      },
+    });
+    await t.ac();
+    await t.soyle('kahve bitti, B2 masasına bir latte');
+    t.arac('kasa_tukendi');
+    const c = t.arac('kasa_adisyona_ekle');
+    await gec(SOZ_BITIS_MS + 500);
+    expect(calisan).toEqual(['kasa_tukendi']);
+    await t.soyle('latte iki olsun');
+    await gec(SOZ_BITIS_MS + 300);
+    birak();
+    await gec(300);
+    expect(calisan).toEqual(['kasa_tukendi']);
+    expect(c.v).toMatchObject({ tamam: false, hata: expect.stringContaining('konuşmayı sürdürdü') });
+    t.arac('kasa_adisyona_ekle');
+    await gec(300);
+    expect(calisan).toEqual(['kasa_tukendi', 'kasa_adisyona_ekle']);
+  });
+
   it('görüşme koparsa soru ekranda kalır ve dokunarak biter: para bir kez yazılır; yeni görüşme aynı sözle yinelemez', async () => {
     const t = kur();
     await t.ac();
@@ -403,6 +560,65 @@ describe('sesli görüşme: para işi', () => {
     t.s.birak();
     t.s.yaz(`${KASA_ILETISI} ödeme alındı`);
     expect(t.k.gonderilen.at(-1)).toBe('ödeme alındı');
+  });
+});
+
+describe('bağlanırken açılan mikrofon', () => {
+  const ortam = () => {
+    const izler: { durdu: boolean }[] = [];
+    const medya = {
+      getUserMedia: async (_kisit?: { audio?: unknown; video?: unknown }) => {
+        const iz = { durdu: false, stop: () => void (iz.durdu = true) };
+        izler.push(iz);
+        return { getTracks: () => [iz] };
+      },
+    };
+    const asil = medya.getUserMedia;
+    return { izler, medya, asil };
+  };
+
+  it('paketin aldığı akış durdurulunca kapanır, sonradan alınan da; kurulum bitince tarayıcının işlevi geri gelir', async () => {
+    const { izler, medya, asil } = ortam();
+    const t = mikrofonuTut(medya);
+    await medya.getUserMedia({ audio: true });
+    expect(izler[0]!.durdu).toBe(false);
+    t.durdur();
+    expect(izler[0]!.durdu).toBe(true);
+    await medya.getUserMedia({ audio: true });
+    expect(izler[1]!.durdu, 'görüşmeden vazgeçildikten sonra alınan akış').toBe(true);
+    t.bitti();
+    expect(medya.getUserMedia).toBe(asil);
+    const k = mikrofonuTut(medya);
+    await medya.getUserMedia({ audio: true });
+    k.bitti();
+    k.durdur();
+    expect(izler[2]!.durdu, 'kurulan görüşmenin akışı paketindir').toBe(false);
+  });
+
+  it('bağlanırken açılan kameraya (barkod okuma) dokunulmaz', async () => {
+    const { izler, medya } = ortam();
+    const t = mikrofonuTut(medya);
+    await medya.getUserMedia({ video: true });
+    t.durdur();
+    await medya.getUserMedia({ video: true, audio: false });
+    expect(izler.map((x) => x.durdu)).toEqual([false, false]);
+    t.bitti();
+  });
+
+  it('eski deneme yanıt beklerken yenisi açılırsa yenisinin mikrofonu kapanmaz', async () => {
+    const { izler, medya, asil } = ortam();
+    const eski = mikrofonuTut(medya);
+    await medya.getUserMedia({ audio: true });
+    eski.durdur();
+    const yeni = mikrofonuTut(medya);
+    await medya.getUserMedia({ audio: true });
+    expect(izler.map((x) => x.durdu)).toEqual([true, false]);
+    eski.bitti();
+    await medya.getUserMedia({ audio: true });
+    yeni.durdur();
+    expect(izler.map((x) => x.durdu)).toEqual([true, true, true]);
+    yeni.bitti();
+    expect(medya.getUserMedia).toBe(asil);
   });
 });
 
