@@ -376,7 +376,7 @@ ajanın sözü onay koduna ulaşmaz.
 | Satış, ödeme | Ekranda iki kez sorulur. Sormadan alınan tutar yoktur |
 
 - Tutar her zaman sunucunun adisyon yanıtından gelir ve ekranda büyük yazar. Ajan yalnız "Ekrandaki ödemeyi alayım mı?" diye
-  sorar; tutarı onaydan önce bilmez.
+  sorar; soruyla birlikte ona tutar gitmez, sonuçla gider.
 - **Birinci onay** dokunarak ya da sesle verilir. Sesli "evet" ancak soru okunduktan sonra başlayan **yeni** bir basışta ve söz
   bütünüyle tek bir onay sözüyse sayılır ("evet", "onaylıyorum", "yap", "kesin"; "evet ama bekle" sayılmaz).
 - **İkinci onay yalnız ekrana dokunarak** verilir; düğmesi iki saniye kapalı başlar (çift dokunuş geçmesin). "Hayır", "dur",
