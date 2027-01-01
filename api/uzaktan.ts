@@ -1688,7 +1688,7 @@ export function remoteComparison(r: Range, nowMs: number, today: string): { rang
   let range: Range;
   let label: string;
   let shiftMs: number;
-  if (fd === 1 && len <= 31 && r.to.slice(0, 7) === r.from.slice(0, 7)) {
+  if (fd === 1 && len > 1 && len <= 31 && r.to.slice(0, 7) === r.from.slice(0, 7)) {
     const prevMonthStart = new Date(Date.UTC(fy, fm - 2, 1)).toISOString().slice(0, 10);
     const prevMonthDays = new Date(Date.UTC(fy, fm - 1, 0)).getUTCDate();
     range = { from: prevMonthStart, to: addDays(prevMonthStart, Math.min(len, prevMonthDays) - 1) };

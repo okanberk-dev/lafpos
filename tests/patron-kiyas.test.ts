@@ -156,11 +156,8 @@ describe('patron "Bugün" kıyasları', () => {
       netSales: d.compare.lastWeek.netSales,
       receipts: d.compare.lastWeek.orders,
     });
-    // Raporlar'ın tek günlük kıyası ayın 1'inde önceki ayın 1'idir (`comparison`: ayın 1'inden başlayan dönem önceki ayın
-    // aynı günleriyle); öteki günlerde geçen haftanın aynı günü, panelin kıyasıyla aynı
     const todayPrev = rep.summaryReport({ from: today, to: today }, d.now).previous;
-    if (today.endsWith('-01')) expect(todayPrev.range).toEqual({ from: `${addDays(today, -1).slice(0, 7)}-01`, to: `${addDays(today, -1).slice(0, 7)}-01` });
-    else expect(hafta!.value).toEqual({ netSales: todayPrev.netSales, receipts: todayPrev.receipts });
+    expect(hafta!.value).toEqual({ netSales: todayPrev.netSales, receipts: todayPrev.receipts });
     expect(hafta!.value!.netSales).toBeLessThan(hafta!.full!.netSales);
     if (lastMonth && lastMonth < addDays(today, -9)) expect(ay!.full).toEqual(full(lastMonth));
 

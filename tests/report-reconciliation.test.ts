@@ -193,4 +193,18 @@ describe('rapor mutabakatı', () => {
     expect(comparison({ from: '2026-03-01', to: '2026-03-31' }, wed).range).toEqual({ from: '2026-02-01', to: '2026-02-28' });
     expect(comparison({ from: '2026-10-05', to: '2026-10-18' }, wed)).toMatchObject({ range: { from: '2026-09-21', to: '2026-10-04' }, cutoffMs: null });
   });
+
+  it('tek gün ayın 1’i de olsa geçen haftanın aynı günüyle: cuma cumayla, önceki ayın salısıyla değil (kasada ve Uzaktan’da)', async () => {
+    const kasa = (await import('../server/services/reports')).comparison;
+    const uzaktan = (await import('../api/uzaktan')).remoteComparison;
+    const ilk = Date.parse('2027-01-01T14:00:00+03:00');
+    const bugun = { from: '2027-01-01', to: '2027-01-01' };
+    for (const comparison of [kasa, uzaktan]) {
+      expect(comparison(bugun, ilk, '2027-01-01')).toEqual({ range: { from: '2026-12-25', to: '2026-12-25' }, label: 'geçen haftanın aynı günleri, aynı saate kadar', cutoffMs: Date.parse('2026-12-25T14:00:00+03:00') });
+      // Ayın 2'sinde "Dün"
+      expect(comparison(bugun, ilk + 86400_000, '2027-01-02')).toEqual({ range: { from: '2026-12-25', to: '2026-12-25' }, label: 'geçen haftanın aynı günleri', cutoffMs: null });
+      // Ayın 2'sinde "Bu ay": iki gün, önceki ayın aynı günleri
+      expect(comparison({ from: '2027-01-01', to: '2027-01-02' }, ilk + 86400_000, '2027-01-02').range).toEqual({ from: '2026-12-01', to: '2026-12-02' });
+    }
+  });
 });
