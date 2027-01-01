@@ -17,9 +17,13 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
 ## 0. Şu anki durum (31 Aralık 2026)
 
 - **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** Düğmeye
-  basılmadan hiçbir şey değişmez. Gerçek ElevenLabs'e karşı denenmedi. Sahibin işi: ElevenLabs anahtarına Agents yazma izni verip
-  (önizleme eksikse söyler) Erişim › Asistan kartından kurmak, kasada bir deneme görüşmesi açmak. Sıradaki dilim kasada ses:
-  bulutun sesli sınırı, tek kullanımlık adres ve ajanın ses ayarları hazır; mikrofonlu ekran ve sesin seçimi yapılmadı.
+  basılmadan ElevenLabs hesabında hiçbir şey değişmez; ama asistanı zaten kullanan kasa 0.144.0'a güncellenince Uzaktan'ın ajanına
+  artık bağlanmaz: düğmeyle bir kez kurulana kadar "Asistan henüz kurulmadı" der (satış ve öbür ekranlar etkilenmez). Gerçek
+  ElevenLabs'e karşı denenmedi. Sahibin işi: ElevenLabs anahtarına Agents yazma izni verip (önizleme eksikse söyler) Erişim ›
+  Asistan kartından kurmak, kasada bir deneme görüşmesi açmak. Sıradaki dilim kasada ses (K3): bulutun sesli sayacı, tek
+  kullanımlık adres ve ajanın ses ayarları hazır; mikrofonlu ekran ve sesin seçimi yapılmadı. **Ses açılmadan önce** ElevenLabs'in
+  kendi günlük görüşme sınırı zorunlu ayar olmalı: bugün yazılır ve önizlemede görünür, ama ElevenLabs reddederse ajan yine
+  etkinleşir; AsilPOS'un ses sayacı tek başına maliyet sınırı değildir.
 - **Ağa bağlı fiş yazıcısına ulaşılamayınca kasa söyler (0.143.0, göç yok; docs/04-YAZARKASA.md §4.1).** Yarım kasa işi kalmadı;
   adres işinin sahip isterse yapılacak dilimleri panel deposunda `docs/planlar/kalan/devir/kasa-adres.md`'de. Mağazada denenecek:
   ağdaki yazıcıyı kapatıp kartlı ödeme al: ödeme ekranında nüshanın basılamadığı yazar, yazıcı açılınca nüsha bir kez kendiliğinden

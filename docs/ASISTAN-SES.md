@@ -25,7 +25,9 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
   satanlar, saatlik yoğunluk, şube karşılaştırma, dönem kıyası, platformlar). Hiçbir şeyi değiştiremez. Maliyet ve kâr
   hiçbir rolde söylenmez; personel ve müşteri bilgisi asistana gitmez.
 - **Kasadaki asistan ayrıdır** ve yalnız `ELEVENLABS_API_KEY` ister: aynı kartın altındaki "Kasa asistanını kur" düğmesi onun
-  ajanını oluşturur (önce önizleme, sonra onay). Düğmeye basılmadan kasada ve ElevenLabs hesabında hiçbir şey değişmez.
+  ajanını oluşturur (önce önizleme, sonra onay). Düğmeye basılmadan ElevenLabs hesabında hiçbir şey değişmez. **Kasa asistanını
+  0.143 ve öncesinde kullanan kasa güncellendikten sonra bu düğmeyle bir kez kurulmalıdır:** kurulana kadar kasa "Asistan henüz
+  kurulmadı" der; satış ve öbür ekranlar etkilenmez.
 
 ## Ortam değişkenleri (adlar; değerler hiçbir yere yazılmaz)
 
@@ -313,8 +315,10 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
   sorulur; fiş basılır. Bölünmüş, kısmen ödenmiş, online ya da platform siparişi, oda sayacı, açık hesap, mobil para ve
   online türü asistanla ödenmez: kartın "Ödeme için adisyonu aç" düğmesi adisyonu açar, ödeme oradan alınır.
 - İptal, iade, indirim, ikram, fiyat değişikliği, gün sonu ve kasa hareketi asistanla yapılmaz.
-- Gün özetinin rakamları ve açık adisyonların tutarları **ajana (ElevenLabs'e) hiç gitmez**: yalnız ekrandaki kartta görünür,
-  ajan "özet ekranda" der. Açık adisyonların adı, dakikası ve kalem sayısı gider (hangisini kastettiğini sorabilsin).
+- Gün özetinin ve açık adisyon listesinin tutarları **ajana (ElevenLabs'e) gitmez**: yalnız ekrandaki kartta görünür, ajan "özet
+  ekranda" der. Listedeki adisyonların adı, dakikası ve kalem sayısı gider (hangisini kastettiğini sorabilsin). Tek adisyonun
+  kalemleri ve tutarı sorulunca **gider** ("masa 5 ne kadar"; `kasa_adisyon_detay`), satışın ve ödemenin tutarı da: ajan
+  sonucu söyleyebilsin.
 - Her işlemin sonucu ajanın yanıtından ayrı bir kartla ekranda görünür (ne satıldı, tutar, ödeme türü, para üstü). Kartın
   metinleri sözlükten (`asistan.kart.*`, kasanın dilinde); ürün, masa ve ödeme türü adları kasanın kaydı olduğu gibi. Ajana
   giden yanıt Türkçedir.
@@ -325,8 +329,16 @@ PIN'i ve okuma araçları dahil, boşta sayılmaz: süre yeniden kurulur, araç 
 başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede "Yeniden bağlan" ile yenisi açılır. **Sınırlar**
 (`KASA_GUNLUK_SINIR`): günde şube başına 200, kişi başına 60 yazılı görüşme; dakikada şube başına 10, kişi başına 4 oturum.
 Sesin sayacı ayrı ve düşüktür (şube 40, kişi 15; boşta 60 sn): kasada ses henüz yok, bulut hazır. Hepsinin arkasında ajanın
-ElevenLabs'teki kendi günlük sınırı durur (`shared/asistan-model.ts`). Sınır dolunca kasa Türkçe nedeni
-gösterir. Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
+ElevenLabs'teki kendi günlük sınırı durur (bütün kasalar için 600; `shared/asistan-model.ts` `gunlukGorusme`, kurulum yazar ve
+önizlemede "Bütün kasaların günlük görüşmesi" diye görünür). Sınır dolunca kasa nedeni ekranın dilinde
+söyler: kişinin kendi sınırı ("Sizin bugünkü…"), şubenin sınırı ve dakikalık sınır ayrı cümledir.
+
+**Ses sayacı güvenlik sınırı değildir:** kanalı kasa bildirir, sayaç olağan kullanımda maliyeti tutar. Asıl tavan
+ElevenLabs'in kendi günlük sınırıdır. K3'te (kasada ses) bu sınır **zorunlu** olacak: bugün yazılır ve önizlemede görünür, ama
+ElevenLabs reddederse ajan yine etkinleşir ve kart yalnız söyler. Ses açılırken `sinir` `GUVENLIK_KODLARI`'na girer ve sayı
+sesin ücretine göre yeniden seçilir.
+
+Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
 etiketinden (`subeEtiketi`; o biçimde değilse 400) okunur, ikisi de yoksa `kafe`: ortak anahtarı paylaşan şubeler
 birbirinin sınırını doldurmaz. Buluta yalnız kişinin rolü ve opak kimliği (kullanıcı kimliğinin kafe anahtarıyla HMAC'i) ile
 kasanın şube etiketi gider (ad, PIN ve adisyon gitmez); imzalı adres tek görüşmeliktir.
@@ -346,17 +358,28 @@ döneceğini ve anahtarın ajanlara yazıp yazamadığını gösterir; **onay** 
 yeni önizleme ister). Vercel'in önizleme dağıtımından kurulmaz.
 
 - **Yazabildiği yerler bir izin listesidir** (`YazmaKapisi`, `kasaKur`): Redis kaydındaki ajan ve araç kimlikleri, yeni ajan ve
-  yeni araç oluşturma. Kayıt boşken `ELEVENLABS_POS_AGENT_ID` doluysa ve ajan boşsa (aracı yok) o kullanılır; Uzaktan'ın
-  asistanı kuruluysa ya da ajan başka araç taşıyorsa ona dokunulmaz. Korunan ajanlar (telefon ajanı dahil) kimliklerinin
+  yeni araç oluşturma. Kayıtta ajan yokken `ELEVENLABS_POS_AGENT_ID` doluysa ve o ajan **boşsa** o kullanılır. Boş ajanın istemi,
+  ilk iletisi, aracı, ElevenLabs'in hazır aracı, MCP sunucusu, bilgi tabanı, iş akışı ve bağlı numarası yoktur
+  (`kasayaUygun`). Biri doluysa, ajan başka bir kurulumun işaretini (`asilpos-kasa-<işaret>`) taşıyorsa ya da Uzaktan'ın
+  asistanı kuruluysa ona dokunulmaz, ayrı ajan açılır. Korunan ajanlar (telefon ajanı dahil) kimliklerinin
   özetiyle tanınır; onlara yazma hem kapıda hem ağ katmanında durur.
 - **İkinci basış yeni ajan açmaz.** Rastgele bir işaret ajandan önce, ajanın kimliği araçlardan önce, her aracın kimliği
   sonrakinden önce kaydedilir. Ajan oluşup kimliği kaydedilemediyse sonraki kurulum onu etiketindeki işaretle bulur; işareti
   taşımayan aynı adlı ajan alınmaz.
-- **Yazılan geri okunur.** Tutmayan ayar ekranda söylenir. Giriş zorunluluğu (`enable_auth`), geçersiz kılma izinleri, istem ya da
-  araç listesi tutmazsa ajan etkinleşmez, kasaya adres verilmez. ElevenLabs'in reddettiği model ya da ses ayarı kurulumu
-  durdurmaz: öbürleri yazılır, reddedilen söylenir.
+- **Kurulu ajan ElevenLabs'te silindiyse** etiket aranmaz: silinenin kopyası etiketi de taşır ve üstüne yazılırdı. Önizleme
+  ajanın bulunamadığını söyler, onaylanınca yeni ajan yeni işaretle oluşur; kopyaya dokunulmaz.
+- **Önizlemeden sonraki değişiklik görülür.** Onay yalnız ekrandaki satırları değil, ajanın bütün yönetilen alanlarının o anki
+  değerini (istem dahil) özetler: biri bu arada değiştiyse hiçbir şey yazılmaz, yeni önizleme istenir.
+- **Elle eklenen hazır araç, MCP sunucusu ve bilgi tabanı** kasanın ajanında olmaz: önizlemede "Kaldırılır" diye görünür,
+  onaylanınca boşaltılır. Ajanın adı, etiketleri ve yönetilmeyen öbür alanları kalır.
+- **Yazılan geri okunur.** Tutmayan ayar ekranda söylenir. Giriş zorunluluğu (`enable_auth`), geçersiz kılma izinleri, istem, araç
+  listesi, elle eklenenlerin kalkması, kasaya giden olaylar ya da ses kaydının kapalı olması tutmazsa (`GUVENLIK_KODLARI`) ajan
+  etkinleşmez, kasaya adres verilmez. ElevenLabs'in reddettiği model, ses ya da sınır ayarı kurulumu durdurmaz: öbürleri yazılır,
+  reddedilen söylenir.
 - **Tarayıcı yalnız dili ve "yalnız metin"i değiştirebilir.** İstemin, modelin ve araçların izni kapalıdır: imzalı adresi alan
-  kişi ajana kendi istemini veremez.
+  kişi görüşmeyi kendi istemiyle başlatamaz. Bu, ajana başka iş yaptırmayı zorlaştırır, kesin engel değildir: kişinin
+  yazdığı ileti ve görüşmenin değişkenleri de modele gider. Kesin sınırlar araçların kasada kişinin yetkisiyle denetlenmesi,
+  görüşmenin süresi ve günlük sayısıdır.
 - **Kafe ve mağaza tek ajandır.** Fark tek paragraftır; iki ajan iki kurulum, iki güncelleme ve iki güvenlik ayarı demekti. Şube
   türü (`sube_turu`), rol ve yanıt dili kasanın kapalı listelerinden, bugünün tarihi (`takvim`) kasanın saatinden değişken
   olarak her görüşmede gider; işletme adı gibi serbest metin isteme girmez.

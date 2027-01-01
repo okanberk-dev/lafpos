@@ -7,8 +7,10 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.144.0 (1 Ocak 2027)
 
 - Kasa asistanı AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından tek düğmeyle kurulur: önce ne oluşacağını ve
-  hangi ayarın değişeceğini görür, sonra onaylarsınız. Gün özetinin ve açık adisyonların tutarları artık yalnız kasanın
-  ekranında görünür.
+  hangi ayarın değişeceğini görür, sonra onaylarsınız. Kasa asistanını kullanıyorsanız güncellemeden sonra bu düğmeyle bir kez
+  kurun; kurulana kadar asistan kasada çalışmaz.
+- Gün özetinin ve açık adisyon listesinin tutarları artık yalnız kasanın ekranında görünür. Tek bir adisyonun tutarını
+  sorarsanız ("masa 5 ne kadar") asistan yine söyler.
 
 ## 0.143.2 (31 Aralık 2026)
 
