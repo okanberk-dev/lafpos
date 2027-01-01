@@ -14,13 +14,22 @@ describe('kasa bilgisayarı', () => {
 
   for (const [os, text] of Object.entries(launchers)) {
     it(`${os}: Chrome kiosk, sessiz fiş yazdırma, uygulama penceresi, ayrı profil`, () => {
-      for (const flag of ['--kiosk', '--kiosk-printing', '--app=', '--user-data-dir=', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required']) {
+      for (const flag of ['--kiosk', '--kiosk-printing', '--app=', '--user-data-dir=', '--disable-pinch', '--overscroll-history-navigation=0', '--autoplay-policy=no-user-gesture-required', '--auto-accept-camera-and-microphone-capture']) {
         expect(text, flag).toContain(flag);
       }
       // Sunucu hazır olmadan Chrome açılırsa "bağlanılamadı" görünür: önce sağlık ucu beklenir
       expect(text).toContain('api/health');
     });
   }
+
+  // Kasa asistanına sesle konuşma: kasa penceresi mikrofon iznini sormaz. Yalnız kendi profilindeki kasa penceresi; müşteri ekranı değil
+  it('kurulu kasa programı mikrofon bayrağını yalnız kasa penceresine verir', () => {
+    const ps = read('scripts/kasa/windows/kurulum/kasa-yazici.ps1');
+    expect(ps.match(/--auto-accept-camera-and-microphone-capture/g)).toHaveLength(1);
+    const kasa = ps.slice(ps.indexOf('function Open-KasaWindow'));
+    expect(kasa.slice(0, kasa.indexOf('Start-Process'))).toContain('--auto-accept-camera-and-microphone-capture');
+    expect(ps).not.toContain('--use-fake-ui-for-media-stream');
+  });
 
   it('Windows betikleri CRLF (cmd ve PowerShell)', () => {
     expect(read('scripts/kasa/windows/AsilPOS-Kasa.bat')).toMatch(/\r\n/);
