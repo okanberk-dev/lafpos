@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { create } from 'zustand';
 import { aracSonucuIletisi, elevenLabsAdresiMi, gelenOlay, KULLANICI_EN_COK, kullaniciIletisi, pongIletisi } from '@shared/asistan-istemci';
-import { KASA_ASISTAN_OTURUM_YOLU, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
+import { KASA_ASISTAN_OTURUM_YOLU, KASA_BOSTA_MS, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
 import type { BootstrapDTO } from '@shared/types';
 import { deviceCopyHere, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
@@ -36,7 +36,6 @@ import { Modal } from './ui/Modal';
  * yetkisi yokken düğme de kısayol (Ctrl J) da yoktur; AsilPOS Uzaktan'da hiç yoktur.
  */
 
-const BOSTA_BITIR_MS = 5 * 60_000;
 const SATIR_EN_COK = 80;
 
 type Durum = 'kapali' | 'baglaniyor' | 'acik';
@@ -117,7 +116,7 @@ export function KasaAsistaniKoku() {
    * kasiyerin listesine düşer (onayladığı satışın yapıldığını görür); oturum kapandıysa sonraki kasiyerinkine düşmez
    */
   const oturum = useRef(gorusmeKusagi());
-  /** Kişi bu görüşmede yazdı mı: ajanın kendiliğinden ilk iletisi (Uzaktan'la ortak ajanın karşılaması) kasada gösterilmez */
+  /** Kişi bu görüşmede yazdı mı: ajanın kendiliğinden ilk iletisi (karşılama) kasada gösterilmez */
   const yazdi = useRef(false);
   const boot = useBoot();
   const can = useCan();
@@ -145,7 +144,7 @@ export function KasaAsistaniKoku() {
     if (bosta.current) clearTimeout(bosta.current);
     // Bu görüşmenin bir aracı çalışırken ya da sırada beklerken (onay penceresi, yetkili PIN'i, okuma araçları dahil)
     // görüşme boşta sayılmaz: sonuç ajana gitmeden görüşme bitmesin. Süre yeniden kurulur; araç bitince baştan başlar
-    bosta.current = setTimeout(() => (useKasaAsistani.getState().calisiyor > 0 ? bostaKur() : bitir()), BOSTA_BITIR_MS);
+    bosta.current = setTimeout(() => (useKasaAsistani.getState().calisiyor > 0 ? bostaKur() : bitir()), KASA_BOSTA_MS.yazili);
   };
 
   // Oturum kapanınca (kilit, çıkış) görüşme ve satırlar biter: sonraki kasiyer öncekinin sohbetini görmez
@@ -234,7 +233,7 @@ export function KasaAsistaniKoku() {
       if (ws.current !== s) return;
       acildi = true;
       yazdi.current = false;
-      // Yanıtların dili kişinin dili (görüşme başındaki; Türkçede ileti bugünküyle aynı)
+      // İstem ajanda; buradan yalnız "yalnız metin" ve değişkenler gider (yanıt dili kişinin dili, görüşme başındaki)
       s.send(kasaBaslangicIletisi(o.dinamikDegiskenler, guncel.current.dil));
       useKasaAsistani.setState({ durum: 'acik' });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.hazir') });
@@ -247,7 +246,7 @@ export function KasaAsistaniKoku() {
       else if (olay.tur === 'yok' && !basladi && gecersizKilmaReddi(ev.data)) reddedildi = true;
       else if (olay.tur === 'ping') s.send(pongIletisi(olay.id));
       else if (olay.tur === 'yanit') {
-        // Ajan Uzaktan'la ortak: ayarlarındaki karşılama cümlesi Uzaktan içindir; kasada önerilerle başlanır
+        // Kasada karşılama cümlesi yok (ajanda da boş): önerilerle başlanır
         if (!yazdi.current) return;
         ekle({ kim: 'asistan', metin: olay.metin });
         bostaKur();
@@ -277,8 +276,8 @@ export function KasaAsistaniKoku() {
       ws.current = null;
       kusak.current.yeni();
       if (bosta.current) clearTimeout(bosta.current);
-      // ElevenLabs görüşmeyi kabul etmeden kapattı: geçersiz kılma reddiyse kurulum betiği bu sürümle çalıştırılmadı
-      // (docs/ASISTAN-SES.md "Kasa içi asistan"), başka nedense (kota, hizmet hatası) yeniden denenir. Hiç açılmadıysa ağ
+      // ElevenLabs görüşmeyi kabul etmeden kapattı: geçersiz kılma reddiyse ajan bu sürümün ayarlarıyla kurulmamış
+      // (docs/ASISTAN-SES.md "Kasa asistanının ajanı"), başka nedense (kota, hizmet hatası) yeniden denenir. Hiç açılmadıysa ağ
       const neden = kapanisNedeni({ acildi, basladi, reddedildi, neden: ev.reason });
       useKasaAsistani.setState({ durum: 'kapali', calisiyor: 0, ...(neden ? { hata: guncel.current.t(neden) } : {}) });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.bitti') });
@@ -419,13 +418,15 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
   );
 }
 
+const KART_TONU = { ok: 'success', bekliyor: 'blue', uyari: 'warning', bilgi: 'neutral' } as const satisfies Record<SonucKarti['ton'], string>;
+
 function SonucKartiGorunumu({ kart, ac }: { kart: SonucKarti; ac: (yol: string) => void }) {
   const t = useMagazaT();
   const { baslik, satirlar } = kartMetinleri(kart, t);
   return (
     <div className="rounded-[var(--r-tile)] border border-line bg-surface px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={kart.ton === 'ok' ? 'success' : kart.ton === 'bekliyor' ? 'blue' : 'warning'}>{kart.ton === 'ok' ? t('asistan.kart.ok') : kart.ton === 'bekliyor' ? t('asistan.kart.bekliyor') : t('asistan.kart.uyari')}</Badge>
+        <Badge tone={KART_TONU[kart.ton]}>{t(`asistan.kart.${kart.ton}`)}</Badge>
         <span className="min-w-0 flex-1 text-sm font-semibold text-ink">{baslik}</span>
       </div>
       {satirlar.length > 0 && (

@@ -340,6 +340,67 @@ export const REMOTE_STATES = [
     },
   },
   {
+    // Kasa asistanının kurulumu (docs/ASISTAN-SES.md "Kasa asistanının ajanı"): Erişim'deki Asistan kartından önizleme, onay
+    // ve sonuç. Üç uç da taklit: ElevenLabs'e istek gitmez. Önizleme penceresi taranır; onay planın özetiyle gider
+    route: '/uzaktan-yonetim?sekme=erisim',
+    name: 'kasa-asistani-kurulum',
+    run: async (page) => {
+      const durum = { demo: false, anahtar: true, onizlemeDagitimi: false, etkin: false, guncel: false, yarim: false, at: null };
+      const ayar = (kod, yeni, eski = null) => ({ kod, eski, yeni });
+      const plan = {
+        ajan: 'yeni',
+        ajanAdi: 'AsilPOS Kasa Asistanı',
+        oncekiYok: true,
+        ortamAtlandi: true,
+        yeniAraclar: 10,
+        degisenAraclar: 0,
+        ayniAraclar: 0,
+        ayarlar: [ayar('giris', true), ayar('izinler', null), ayar('istem', null), ayar('ekler', false, true), ayar('sesKaydi', false), ayar('saklama', 7), ayar('sure', 600), ayar('sinir', 600), ayar('model', 'claude-opus-5-5'), ayar('dusunme', 'medium'), ayar('sabir', 'patient')],
+        izin: 'bilinmiyor',
+        degisiklikVar: true,
+        onay: 'e2e-onay',
+      };
+      const onaylar = [];
+      const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      await page.route('**/api/asistan-ses/kasa-kurulum/onizle', (r) => r.fulfill(json(plan)));
+      await page.route('**/api/asistan-ses/kasa-kurulum', (r) => {
+        if (r.request().method() === 'GET') return r.fulfill(json(durum));
+        onaylar.push(r.request().postDataJSON());
+        return r.fulfill(json({ ...durum, etkin: true, guncel: true, at: Date.now(), tutmayan: ['dinleme'] }));
+      });
+      const ac = async (satir = '10 kasa aracı eklenir') => {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: 'Kasa asistanını kur', exact: true }).click({ timeout: 15_000 });
+        const pencere = page.getByRole('dialog', { name: 'Kasa asistanı' });
+        await pencere.getByText(satir, { exact: false }).waitFor({ timeout: 8000 });
+        return pencere;
+      };
+      let pencere = await ac();
+      if (onaylar.length) throw new Error('kasa asistanı: önizleme kurulumu başlattı');
+      await pencere.getByText('Yanıttan önce düşünme').waitFor({ timeout: 5000 });
+      await pencere.getByText('Daha önce kurulan ajan ElevenLabs hesabınızda bulunamadı', { exact: false }).waitFor({ timeout: 5000 });
+      await pencere.getByText('Kaldırılır', { exact: true }).waitFor({ timeout: 5000 });
+      await pencere.getByText('600 görüşme', { exact: true }).waitFor({ timeout: 5000 });
+      await pencere.getByRole('button', { name: 'Onayla ve kur', exact: true }).click();
+      await pencere.getByText('Kasa asistanı hazır').waitFor({ timeout: 8000 });
+      await pencere.getByText('ElevenLabs şu ayarları almadı: Dinleme modeli').waitFor({ timeout: 5000 });
+      if (JSON.stringify(onaylar) !== '[{"onay":"e2e-onay"}]') throw new Error(`kasa asistanı: onay beklenen gibi değil ${JSON.stringify(onaylar)}`);
+      // Ajan zaten yeni sürümün ayarlarında: onay yine verilebilir, pencere yalnız kaydın yenileneceğini söyler
+      const ilkPlan = { ...plan };
+      Object.assign(plan, { ajan: 'var', oncekiYok: false, ortamAtlandi: false, yeniAraclar: 0, ayniAraclar: 10, ayarlar: [], izin: 'var' });
+      pencere = await ac('10 kasa aracı aynı kalır');
+      await pencere.getByText('yalnız kurulum kaydı yenilenir', { exact: false }).waitFor({ timeout: 5000 });
+      await pencere.getByRole('button', { name: 'Onayla ve güncelle', exact: true }).waitFor({ timeout: 5000 });
+      Object.assign(plan, ilkPlan);
+      // Taranan durum önizlemedir (en uzun içerik)
+      pencere = await ac();
+      return async () => {
+        await page.unroute('**/api/asistan-ses/kasa-kurulum/onizle');
+        await page.unroute('**/api/asistan-ses/kasa-kurulum');
+      };
+    },
+  },
+  {
     // Kasa Asistanı (KEL-2): bulut ortamı tamken kart görünür. Oturum ucu ve ElevenLabs'in WebSocket'i taklit: dışarıya
     // hiçbir istek gitmez. Ajan yanıt yazar, servis modu taslağı ve adı tutmayan bir Tükendi isteği gelir; taslak kartı
     // (Uygula, Vazgeç) taranır, Vazgeç'le hiçbir komut gönderilmez

@@ -101,3 +101,89 @@ export interface AsistanGecmisYaniti {
 
 export const GECMIS_GOSTERILEN = 20;
 export const ASISTAN_GECMIS_YOLU = '/asistan-ses/gecmis';
+
+// ─── Kasa asistanının kurulumu (yalnız sahip; api/_asistan-kurulum.ts) ───────
+
+/** GET: durum; POST: önizlemesi onaylanan kurulumu yapar */
+export const KASA_KURULUM_YOLU = '/asistan-ses/kasa-kurulum';
+/** POST: kuru çalıştırma, hiçbir şey yazmaz */
+export const KASA_KURULUM_ONIZLE_YOLU = '/asistan-ses/kasa-kurulum/onizle';
+
+/** Ajanın yönetilen ayarları (ekranda `asistanKurulum.ayar.<kod>`) */
+export const KASA_AYAR_KODLARI = [
+  'giris',
+  'izinler',
+  'istem',
+  'araclar',
+  'ekler',
+  'olaylar',
+  'temel',
+  'sesKaydi',
+  'saklama',
+  'sure',
+  'sinir',
+  'esZamanli',
+  'realtime',
+  'model',
+  'dusunme',
+  'yedek',
+  'ses',
+  'dinleme',
+  'sira',
+  'sabir',
+  'erken',
+  'arkaPlan',
+  'ingilizce',
+] as const;
+export type KasaAyarKodu = (typeof KASA_AYAR_KODLARI)[number];
+export type KasaAyarDegeri = string | number | boolean | null;
+
+/** Önizlemenin bir satırı: ayar neydi, ne olacak. `eski` null: ajanda yoktu; `yeni` null: değeri ekranda yazılmaz (istem) */
+export interface KasaAyarDegisikligi {
+  kod: KasaAyarKodu;
+  eski: KasaAyarDegeri;
+  yeni: KasaAyarDegeri;
+}
+
+/** Kurulumun önizlemesi (kuru çalıştırma): ne oluşacak, hangi ayar neye dönecek, anahtar yazabiliyor mu */
+export interface KasaKurulumPlani {
+  /** `yeni`: ayrı ajan oluşur; `var`: kurulu ajan; `bulundu`: yarıda kalan kurulumun ajanı; `ortam`: Vercel'e girilen boş ajan */
+  ajan: 'yeni' | 'var' | 'bulundu' | 'ortam';
+  ajanAdi: string;
+  /** Daha önce kurulan ajan ElevenLabs'te bulunamadı (silinmiş): kopyasına ve eski araçlara dokunulmaz, kasa başka ajana geçer */
+  oncekiYok: boolean;
+  /** Vercel'deki ajan kimliği bu işe uygun değil (boş değil, başka bir kurulumun ya da bulunamadı): ona dokunulmaz */
+  ortamAtlandi: boolean;
+  yeniAraclar: number;
+  degisenAraclar: number;
+  ayniAraclar: number;
+  ayarlar: KasaAyarDegisikligi[];
+  /** ElevenLabs anahtarının ajan yazma izni (yan etkisiz yoklama) */
+  izin: 'var' | 'yok' | 'bilinmiyor';
+  /** Onaylanacak bir şey var mı; `ayarlar` boş ve araçlar aynıysa ajana yazılmaz, yalnız kurulum kaydı yenilenir */
+  degisiklikVar: boolean;
+  /** Önizlemenin özeti: kurulum yalnız bununla ve plan hâlâ aynıysa yapılır */
+  onay: string;
+}
+
+/** GET asistan-ses/kasa-kurulum yanıtı (ajan kimliği ve anahtar hiçbir yanıtta yok) */
+export interface KasaKurulumDurumu {
+  demo: boolean;
+  /** ELEVENLABS_API_KEY var mı (Uzaktan'ın asistanının öbür değerleri gerekmez) */
+  anahtar: boolean;
+  /** Vercel önizleme dağıtımı: canlı hesaba oradan yazılmaz */
+  onizlemeDagitimi: boolean;
+  /** Kasa asistanı kullanılabiliyor mu (kuruldu ve güvenlik ayarları geri okundu) */
+  etkin: boolean;
+  /** Ajan bu sürümün ayarlarıyla mı kuruldu */
+  guncel: boolean;
+  /** Kurulum başladı ama etkinleşmedi */
+  yarim: boolean;
+  at: number | null;
+}
+
+/** POST asistan-ses/kasa-kurulum yanıtı */
+export interface KasaKurulumSonucu extends KasaKurulumDurumu {
+  /** Yazıldığı hâlde geri okununca tutmayan ayarlar */
+  tutmayan: KasaAyarKodu[];
+}

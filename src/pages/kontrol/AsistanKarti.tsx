@@ -13,13 +13,15 @@ import { asistanAyarSorgusu, asistanAyarYaz, asistanGecmisSorgusu } from '@/lib/
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { etiketMetni } from '@/lib/uzaktan-metni';
+import { KasaAsistaniKurulumu } from './KasaAsistaniKurulumu';
 import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
 
 /**
  * Uzaktan yönetim › Erişim'in "Asistan" kartı (yalnız sahip; docs/ASISTAN-SES.md): Kasa Asistanını aç/kapat, deneme modu
  * (yalnız sahip kullanır, isteğe bağlı tek şube), kişi başı günlük görüşme sınırı ve ortamın hazır olup olmadığı (her
  * değişken için yalnız var/yok; değer asla). Ortam hazır değilse kart "Ortam hazır değil" der ve düğmeler kapalıdır:
- * asistan anahtarlar Vercel'e girilince açılır. Ortam hazırken altta son görüşmeler (KEL-3). Kart açılınca bir kez okunur,
+ * asistan anahtarlar Vercel'e girilince açılır. Altında kasa asistanının kurulumu (`KasaAsistaniKurulumu`; ayrı ajan, yalnız
+ * ElevenLabs anahtarını ister), ortam hazırken son görüşmeler (KEL-3). Kart açılınca bir kez okunur,
  * yoklanmaz. Metinler hesabın dilinde (`HesapDilinde` içinde çizilir); görüşme özeti ve hatası veridir, çevrilmez
  */
 export function AsistanKarti() {
@@ -135,6 +137,7 @@ export function AsistanKarti() {
             </ul>
             {!d.hazir && ASISTAN_ORTAM.every((ad) => d.ortam[ad]) && <p className={cn('mt-2', NOT)}>{t('asistanKarti.uyumsuz')}</p>}
           </section>
+          <KasaAsistaniKurulumu />
           {d.hazir && !d.demo && <SonGorusmeler />}
         </>
       ) : null}

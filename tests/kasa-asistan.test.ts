@@ -28,6 +28,9 @@ import {
 } from '../src/lib/kasa-asistan';
 import { type Harness, startApp } from './harness';
 
+const trT = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('tr', k, d);
+const enT = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('en', k, d);
+
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): araç tanımları ve ad eşleme saf; araçlar gerçek kasa
  * sunucusuyla (geçici veritabanı) çalışır. Asıl söz: "1 latte kredi kartı" tezgâh satışını açar ve ödemeyi alır; ad,
@@ -44,8 +47,7 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
       for (const p of Object.values(a.parameters.properties)) if (p.type === 'array') expect(p.items).toBeTruthy();
     }
     expect(KASA_ARAC_ADLARI).toEqual(expect.arrayContaining(['kasa_satis_yap', 'kasa_adisyonu_ode', 'kasa_adisyona_ekle', 'kasa_urun_ara', 'kasa_tukendi']));
-    expect(KASA_SISTEM_ISTEMI).toContain('{{isletme}}');
-    expect(KASA_SISTEM_ISTEMI).not.toMatch(/affogato|tuzla|marina/i);
+    expect(KASA_SISTEM_ISTEMI).not.toMatch(/affogato|tuzla|marina|\{\{isletme\}\}/i);
     // Satış ve ödeme ödeme türü olmadan çağrılmaz (ajan sorar)
     for (const ad of ['kasa_satis_yap', 'kasa_adisyonu_ode']) expect(KASA_ARACLARI.find((a) => a.name === ad)!.parameters.required).toContain('odeme_turu');
   });
@@ -867,6 +869,13 @@ describe('okuma araçları', () => {
     await aracCalistir(o, 'kasa_adisyona_ekle', { adisyon: 'B3', kalemler: [{ urun: 'zeytin latte', adet: 1, not: 'az köpük' }] });
     const liste = await aracCalistir(o, 'kasa_acik_adisyonlar', {});
     expect((liste.ajana.adisyonlar as { adisyon: string }[]).some((x) => x.adisyon.endsWith('B3'))).toBe(true);
+    // G19: listenin tutarları ajana gitmez, kartta görünür; tek adisyonunki (detay, aşağıda) gider
+    expect(JSON.stringify(liste.ajana)).not.toMatch(/₺|tutar"|kalan"/);
+    expect(liste.ajana.not).toContain('ekran');
+    const acikKart = kartMetinleri(liste.kart!, trT);
+    expect(liste.kart).toMatchObject({ ton: 'bilgi' });
+    expect(acikKart.satirlar.some((x) => /^#\d+ B3 · /.test(x) && x.includes(tl(9000)))).toBe(true);
+    expect(kartMetinleri(liste.kart!, enT).satirlar.join(' ')).not.toMatch(/dk|adisyon|açık/);
     const detay = await aracCalistir(o, 'kasa_adisyon_detay', { adisyon: 'B3' });
     expect(detay.ajana).toMatchObject({ tamam: true, tutar: tl(9000), kalan: tl(9000) });
     expect(String((detay.ajana.kalemler as string[])[0])).toContain('Zeytin Latte');
@@ -879,8 +888,32 @@ describe('okuma araçları', () => {
     const patron = ortamOf('patron');
     await patron.tazele();
     const r = await aracCalistir(patron.o, 'kasa_gun_ozeti', {});
-    expect(r.ajana).toMatchObject({ tamam: true, fisSayisi: expect.any(Number), ciro: expect.any(String) });
-    expect(JSON.stringify(r.ajana)).not.toMatch(/cost|margin|maliyet|kar\b|kâr/i);
+    // G19: rakam ajana (ve ElevenLabs'e) hiç gitmez, yalnız ekrandaki karta
+    expect(r.ajana).toEqual({ tamam: true, ekranda: true, not: expect.stringContaining('ekran') });
+    expect(JSON.stringify(r.ajana)).not.toMatch(/₺|\d/);
+    expect(r.kart).toMatchObject({ ton: 'bilgi' });
+    const kart = kartMetinleri(r.kart!, trT);
+    const ozet = await h.ok<{ netSales: number; receipts: number }>('patron', 'GET', '/reports/summary');
+    expect(kart.satirlar).toContain(`Ciro ${tl(ozet.netSales)}`);
+    expect(kart.satirlar.some((x) => x.startsWith(`${ozet.receipts} fiş`))).toBe(true);
+    expect(JSON.stringify([r.ajana, r.kart])).not.toMatch(/cost|margin|maliyet|kâr/i);
+    expect(kartMetinleri(r.kart!, enT).baslik).toBe('Today so far');
+  });
+
+  it('çok sayıda açık adisyonda kart kısalır; açık adisyon yoksa kart yok', async () => {
+    const { o, tazele } = ortamOf('kasa');
+    await tazele();
+    const bir = (await h.ok<OrderDTO[]>('patron', 'GET', '/orders?status=acik&limit=500'))[0]!;
+    const sahte = (n: number) => ({ ...o, get: async () => Array.from({ length: n }, (_, i) => ({ ...bir, id: `x${i}`, no: 100 + i })) }) as unknown as typeof o;
+    const cok = await aracCalistir(sahte(40), 'kasa_acik_adisyonlar', {});
+    expect(cok.ajana.sayi).toBe(40);
+    const satirlar = kartMetinleri(cok.kart!, trT).satirlar;
+    expect(satirlar.length).toBeLessThanOrEqual(17);
+    expect(satirlar.at(-2)).toContain('25 adisyon daha');
+    expect(satirlar.at(-1)).toBe(`Kalan toplam ${tl(40 * (bir.total - bir.paid))}`);
+    const yok = await aracCalistir(sahte(0), 'kasa_acik_adisyonlar', {});
+    expect(yok.kart).toBeUndefined();
+    expect(yok.ajana).toMatchObject({ tamam: true, sayi: 0 });
   });
 
   it('ekran açma yalnız bilinen ekranlar; bilinmeyen araç hata, görüşme sürer', async () => {
@@ -1037,14 +1070,14 @@ describe('okuma araçları', () => {
     for (const ham of [JSON.stringify({ type: 'error', error_event: { code: 1002, error_type: 'llm_error' } }), JSON.stringify({ type: 'ping' }), 'null', '{bozuk']) expect(gecersizKilmaReddi(ham), ham).toBe(false);
     expect(kapanisNedeni({ acildi: true, basladi: false, reddedildi: true })).toBe('asistan.kurulumYenile');
     expect(kapanisNedeni({ acildi: true, basladi: false, reddedildi: false, neden: "Override for field 'prompt' is not allowed by config." })).toBe('asistan.kurulumYenile');
-    // Kota, ElevenLabs'in hatası, kopan ağ: kurulum söylenmez (sahip boşuna betik çalıştırmaz), yeniden denenir
+    // Kota, ElevenLabs'in hatası, kopan ağ: kurulum söylenmez (sahip boşuna güncellemez), yeniden denenir
     for (const neden of ['', 'Quota exceeded', 'Internal server error', undefined])
       expect(kapanisNedeni({ acildi: true, basladi: false, reddedildi: false, neden }), String(neden)).toBe('asistan.baslamadi');
     expect(kapanisNedeni({ acildi: false, basladi: false, reddedildi: false })).toBe('asistan.koptu');
     expect(kapanisNedeni({ acildi: true, basladi: true, reddedildi: false, neden: 'override' })).toBeNull();
-    // Kurulum bir betiktir (Uzaktan'da düğme yok); genel ileti kurulum demez
-    expect(cevir('tr', 'asistan.kurulumYenile')).toMatch(/kurulum betiği/);
-    expect(cevir('en', 'asistan.kurulumYenile')).toMatch(/setup script/);
+    // Kurulum Uzaktan'daki karttan yenilenir; genel ileti kurulum demez
+    expect(cevir('tr', 'asistan.kurulumYenile')).toMatch(/Asistan kartından günceller/);
+    expect(cevir('en', 'asistan.kurulumYenile')).toMatch(/on the Assistant card/);
     expect(cevir('tr', 'asistan.baslamadi')).not.toMatch(/kurulum/);
   });
 

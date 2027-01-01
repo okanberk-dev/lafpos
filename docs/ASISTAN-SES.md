@@ -2,14 +2,16 @@
 
 EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) ve KEL-2'yi (yazılı sohbet kartı, Tükendi ve servis modu
 taslakları) anlatır; bas-konuş KEL-2b'de, telaffuz sözlüğü KEL-3'te (ikisi de yapılmadı); görüşme geçmişi (KEL-3'ün ilk
-yarısı) "Görüşme geçmişi"nde, kasanın içindeki yazılı asistan (KEL-4) "Kasa içi asistan"da. Asil yönetim panelinin
+yarısı) "Görüşme geçmişi"nde, kasanın içindeki yazılı asistan (KEL-4) "Kasa içi asistan"da, onun ayrı ajanı ve kurulum
+düğmesi "Kasa asistanının ajanı"nda. Asil yönetim panelinin
 asistanından (lafmaliyet
 `docs/ASISTAN-SES.md`) bağımsızdır: iki depo birbirini çağırmaz, ortak paket yoktur; belirteç biçimi ve araç başlıkları
 aynıdır.
 
 Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook imzası, ortam), `api/_asistan-araclar.ts`
 (okuma araçları ve ElevenLabs araç tanımı), `shared/asistan.ts` (ekranla ortak sözleşme), `src/pages/kontrol/AsistanKarti.tsx`
-(Uzaktan yönetim › Erişim'deki kart), `scripts/elevenlabs-setup.ts` (kurulum betiği). Yönlendirme `api/uzaktan.ts`
+(Uzaktan yönetim › Erişim'deki kart), `api/_asistan-kurulum.ts` (ElevenLabs kurulumunun çekirdeği), `scripts/elevenlabs-setup.ts`
+(Uzaktan'ın asistanının kurulum betiği). Yönlendirme `api/uzaktan.ts`
 (`asistan-ses/*`).
 
 ## Sahibe kısaca
@@ -22,17 +24,22 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
 - Asistan yalnız **okur** (ciro, fiş sayısı, ortalama sepet, ödeme türleri, açık adisyon, indirim/ikram/iptal, en çok
   satanlar, saatlik yoğunluk, şube karşılaştırma, dönem kıyası, platformlar). Hiçbir şeyi değiştiremez. Maliyet ve kâr
   hiçbir rolde söylenmez; personel ve müşteri bilgisi asistana gitmez.
+- **Kasadaki asistan ayrıdır** ve yalnız `ELEVENLABS_API_KEY` ister: aynı kartın altındaki "Kasa asistanını kur" düğmesi onun
+  ajanını oluşturur (önce önizleme, sonra onay). Düğmeye basılmadan ElevenLabs hesabında hiçbir şey değişmez. **Kasa asistanını
+  0.143 ve öncesinde kullanan kasa güncellendikten sonra bu düğmeyle bir kez kurulmalıdır:** kurulana kadar kasa "Asistan henüz
+  kurulmadı" der; satış ve öbür ekranlar etkilenmez.
 
 ## Ortam değişkenleri (adlar; değerler hiçbir yere yazılmaz)
 
 | Ad | Ne |
 |---|---|
-| `ELEVENLABS_API_KEY` | ElevenLabs anahtarı; yalnız sunucuda (imzalı adres ve kurulum betiği) |
-| `ELEVENLABS_POS_AGENT_ID` | Asistanın ajanı (telefon ajanınınkinden ayrı); Uzaktan'daki asistan da kasa içi asistan da bunu kullanır |
+| `ELEVENLABS_API_KEY` | ElevenLabs anahtarı; yalnız sunucuda (imzalı adres ve kurulum). Kasa asistanını kurmak için ajanlara yazma izni (`convai_write`) olmalı |
+| `ELEVENLABS_POS_AGENT_ID` | Uzaktan'daki rapor asistanının ajanı (telefon ajanınınkinden ayrı). Kasa içi asistan bunu kullanmaz: kendi ajanının kimliği Redis'tedir |
+| `ELEVENLABS_KORUNAN_AJANLAR` | İsteğe bağlı, virgülle: kurulumun asla yazmayacağı başka ajanlar (telefon ajanı zaten korunur) |
 | `AGENT_TOOL_SECRET` | Araç başlığının (`X-Agent-Secret`) gizli değeri, en az 32; ElevenLabs'te "secret" olarak durur |
 | `AGENT_SESSION_SECRET` | Oturum belirtecinin imza anahtarı, en az 32; `AGENT_TOOL_SECRET`'tan farklı olmalı |
 | `ELEVENLABS_WEBHOOK_SECRET` | Görüşme sonrası webhook'un HMAC gizli değeri |
-| `ASISTAN_ISLETME_ADI` | İsteğe bağlı: ajanın andığı işletme adı (yoksa "işletmeniz"; kodda işletme adı yok). Mağaza kasasının kendi asistanı bunu değil kasanın bildiği adı söyler |
+| `ASISTAN_ISLETME_ADI` | İsteğe bağlı: Uzaktan'daki asistanın andığı işletme adı (yoksa "işletmeniz"; kodda işletme adı yok). Kasa içi asistan işletme adı söylemez |
 
 Biri eksik ya da kısaysa (`shared/asistan.ts` `ORTAM_EN_KISA`), ajan kimliği biçimsizse ya da iki gizli değer aynıysa
 ortam "hazır değil" sayılır.
@@ -58,7 +65,10 @@ ortam "hazır değil" sayılır.
 | `POST asistan-ses/oturum` | Uzaktan üyesi, aynı köken | `{ kanal?: "yazili" \| "sesli" }` → imzalı adres, belirteç, dinamik değişkenler |
 | `POST asistan-ses/arac/<ad>` | ElevenLabs | başlıklar `X-Agent-Secret`, `X-Asistan-Oturum`; gövde aracın şeması |
 | `POST asistan-ses/webhook` | ElevenLabs | `ElevenLabs-Signature`; yalnız `post_call_transcription` |
-| `POST asistan-ses/kasa-oturum` | kasa sunucusu, kafe anahtarıyla imzalı | `{ rol }` → kasa ajanının imzalı adresi, dinamik değişkenler |
+| `GET asistan-ses/kasa-kurulum` | sahip | `{ demo, anahtar, onizlemeDagitimi, etkin, guncel, yarim, at }`; ajan kimliği yok |
+| `POST asistan-ses/kasa-kurulum/onizle` | sahip, aynı köken | Kuru çalıştırma: plan ve `onay` (planın özeti); hiçbir şey yazmaz |
+| `POST asistan-ses/kasa-kurulum` | sahip, aynı köken | `{ onay }`: plan hâlâ aynıysa kurar ya da günceller; `{ …durum, tutmayan }` |
+| `POST asistan-ses/kasa-oturum` | kasa sunucusu, kafe anahtarıyla imzalı | `{ rol, sube?, kisi, kanal }` → kasa ajanının tek kullanımlık imzalı adresi ve bitişi |
 
 ## Güvenlik akışı
 
@@ -158,10 +168,14 @@ satışın ayrı aracı da yok (tutar `reports/summary` › `offDevice`'ta var).
 | `lafpos:asistan:gorusme:<id özeti>` | Görüşme özeti (tekilleştirme, SET NX), EX 30 gün |
 | `lafpos:asistan:gorusmeler` | LIST: görüşme özeti anahtarları, en çok 200, EX 30 gün |
 | `lafpos:asistan:kasa-sayac:<dakika>:<şube>` | Kasa içi asistanın oturum hız sayacı (şube başına: başlıktaki ya da gövdedeki şube etiketi; şubesiz kasada `kafe`), EX 2 dk |
-| `lafpos:asistan:kasa-gun:<tarih>:<şube>` | Kasa içi asistanın günlük görüşme sayacı (imzalı adres alınınca artar), EX 2 gün |
+| `lafpos:asistan:kasa-kisi-sayac:<dakika>:<kişi>` | Aynı sayaç kişi başına (opak kimlik), EX 2 dk |
+| `lafpos:asistan:kasa-gun:<tarih>:<şube>` | Kasa içi asistanın yazılı günlük görüşme sayacı (imzalı adres alınınca artar), EX 2 gün |
+| `lafpos:asistan:kasa-ses-gun:<tarih>:<şube>` | Sesli görüşmenin ayrı günlük sayacı (kasada ses henüz yok), EX 2 gün |
+| `lafpos:asistan:kasa-kisi-gun:<tarih>:<kanal>:<kişi>` | Kişinin günlük görüşme sayacı, EX 2 gün |
+| `lafpos:asistan:kasa-ajan` | Kasa asistanının ajanı ve araçları: `{ isaret, ajan, araclar, etkin, surum, at, kim }`. Kurulumun yazabildiği kimliklerin listesi budur; kalıcı |
+| `lafpos:asistan:kasa-kurulum-kilit` | Aynı anda tek kurulum, EX 90 sn |
 
-Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz (kasa anahtarları için: `ELEVENLABS_API_KEY` ve
-`ELEVENLABS_POS_AGENT_ID`).
+Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz (kasa anahtarları için yalnız `ELEVENLABS_API_KEY`).
 
 ## Görüşme geçmişi
 
@@ -187,25 +201,26 @@ görüşme özetinin anahtar biçimi okunur, süresi dolmuş ya da bozuk kayıt 
 boş liste döner, Redis'e gidilmez. Asistan kapatılsa da geçmiş görünür. Kart açılınca bir kez okunur, "Yenile" ile
 yeniden sorulur; yoklanmaz.
 
-## Kurulum betiği
+## Kurulum betiği (Uzaktan'ın asistanı)
 
 `npx tsx --env-file=<depo dışı dosya> scripts/elevenlabs-setup.ts --kuru` önce; sonra `--kok https://<Uzaktan adresi>`.
 Ajan ElevenLabs'te önceden oluşturulur, kimliği `ELEVENLABS_POS_AGENT_ID`'ye girilir; betik ajan oluşturmaz. Tekrar
 çalıştırılabilir: araç gizli değeri (`asilpos_asistani_arac_gizli`) yoksa oluşturur, varsa yalnız `--gizli-yenile` ile
 günceller; araçları ajanın kendi araçları arasında adıyla bulur, fark varsa günceller, yoksa oluşturur; ajanın yalnız
 yönetilen alanlarını (Türkçe, istem, araç listesi, `enable_auth`, ses kaydı kapalı, en çok 10 dakika, "yalnız metin"
-ve istem geçersiz kılma izni, tarayıcıya giden olaylar) farklıysa yazar. Araç listesinde kasa içi asistanın 10 `kasa_`
-önekli istemci aracı da vardır (aşağıda "Kasa içi asistan"; aynı ajan). **Geçersiz kılma izinleri:** yazılı sohbet her
-görüşmenin başında `conversation_config_override.conversation.text_only` gönderir, kasa görüşmesi ayrıca
-`agent.prompt.prompt` (kasanın istemi); ElevenLabs geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış
-alanı görüşme başında reddeder (ajanın Security sekmesi). Betik yalnız bu iki alanın iznini açar
-(`platform_settings.overrides.conversation_config_override`, `GECERSIZ_KILMA_IZINLERI`); tarayıcılar başka bir alan
-gönderirse izni de oraya eklenir (test iki istemcinin iletisini izinlerle karşılaştırır). İstem izni yetki genişletmez:
-Uzaktan'ın araçları belirteçle, kasanın araçları kasadaki kişinin oturumuyla denetlenir. **Olaylar:** ajanın `client_events` listesinde
+ve istem geçersiz kılma izni, tarayıcıya giden olaylar) farklıysa yazar. Kasanın araçları bu ajana eklenmez (0.144.0'dan
+önce eklenenler ajanda kalır, zararsızdır: yalnız kasanın tarayıcısında çalışırlar). Betiğin çekirdeği (`kur`, yazma kapısı,
+ağ istemcisi) kasa asistanının düğmesiyle ortaktır: `api/_asistan-kurulum.ts`. **Geçersiz kılma izinleri:** yazılı sohbet her
+görüşmenin başında `conversation_config_override.conversation.text_only`, İngilizcede ayrıca `agent.prompt.prompt` gönderir;
+ElevenLabs geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış alanı görüşme başında reddeder (ajanın Security sekmesi). Betik yalnız bu iki alanın iznini açar
+(`platform_settings.overrides.conversation_config_override`, `GECERSIZ_KILMA_IZINLERI`); tarayıcı başka bir alan
+gönderirse izni de oraya eklenir (test iki istemcinin iletisini kendi ajanının izinleriyle karşılaştırır). İstem izni yetki genişletmez:
+Uzaktan'ın araçları belirteçle denetlenir. **Olaylar:** ajanın `client_events` listesinde
 `agent_response` ve `client_tool_call` yoksa eklenir, listedeki öbür olaylar kalır; liste hiç yoksa yazılmaz. Bu iki alan
 ElevenLabs'in belgesinden yazıldı, gerçek ajana karşı denenmedi: ilk kurulumda `--kuru` çıktısında `platform_settings.overrides`
 satırı görülmeli, sonra bir deneme görüşmesi açılmalı.
-Telefon ajanının kimliği (ve `ELEVENLABS_KORUNAN_AJANLAR`) hedefte, yolda ya da gövdede görülürse durur. Gizli değer
+Telefon ajanının kimliği (ve `ELEVENLABS_KORUNAN_AJANLAR`) hedefte, yolda ya da gövdede görülürse, hedef kasa asistanının
+ajanıysa da durur. Gizli değer
 çıktıya yazılmaz. Webhook'u betik oluşturmaz (gizli değeri yalnız oluşturulurken bir kez verilir): ElevenLabs › Settings ›
 Webhooks'ta HMAC'li webhook oluşturulur (adres `<kök>/api/asistan-ses/webhook`), gizli değeri Vercel'e girilir, betik
 `--webhook <kimlik>` ile yeniden çalıştırılınca ajana bağlanır (yalnız döküm, ses kapalı). Düz `fetch`; yeni paket yok.
@@ -215,36 +230,31 @@ Webhooks'ta HMAC'li webhook oluşturulur (adres `<kök>/api/asistan-ses/webhook`
 Kasanın kendi ekranında yazılı asistan: personel soru sorar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ve iş
 yaptırır. "1 latte kredi kartı" yeni tezgâh satışını açar, ürünü ekler ve ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara
 gönderir; "B3'ü nakit kapat, 500 verdi" adisyonu öder ve para üstünü söyler; "yulaf sütü bitti" seçeneği Tükendi yapar.
-Ajan Uzaktan'daki asistanla **aynıdır** (`ELEVENLABS_POS_AGENT_ID`): ayrı ajan ve yeni Vercel değişkeni yoktur. Kasa
-görüşmesi başta istemi kendi istemiyle geçersiz kılar (`kasaBaslangicIletisi`) ve yalnız `kasa_` önekli araçları kullanır;
-Uzaktan'ın araçlarında bu önek yoktur, adlar karışmaz. Kasa araçları **istemci aracıdır**: kasanın tarayıcısında çalışır,
-kasanın kendi uçlarını oturumdaki kişinin yetkisiyle çağırır. Sunucu her uçta yetkiyi, günü ve tutarı kendisi denetler;
-asistan için yeni para hesabı ve yeni yazma ucu yoktur. Uzaktan'ın sunucu araçları kasa görüşmesinde çalışmaz (başlıktaki
-oturum değişkeni belirteç taşımaz, bulut 403 döner); kasa araçları da Uzaktan'da çalışmaz ("Bu araç bu ekranda yok").
+Ajanı **ayrıdır** (0.144.0; aşağıda "Kasa asistanının ajanı"): Uzaktan'ın rapor araçlarını taşımaz, yalnız `kasa_` önekli
+araçları vardır. Kasa araçları **istemci aracıdır**: kasanın tarayıcısında çalışır, kasanın kendi uçlarını oturumdaki
+kişinin yetkisiyle çağırır. Sunucu her uçta yetkiyi, günü ve tutarı kendisi denetler; asistan için yeni para hesabı ve yeni
+yazma ucu yoktur. İstem ajanda durur; kasa görüşme başında yalnız "yalnız metin" bayrağını ve değişkenleri gönderir
+(`kasaBaslangicIletisi`).
 
-Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, ad eşleme), `src/lib/kasa-asistan.ts` (araçların kasadaki işi),
-`src/components/KasaAsistani.tsx` (pencere ve görüşme), `server/routes/asistan.ts` (kasanın oturum ucu),
-`api/_asistan.ts` `kasaOturumUcu` (bulut), `scripts/elevenlabs-setup.ts` (Uzaktan'la ortak kurulum betiği).
+Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, sınırlar, ad eşleme), `shared/asistan-model.ts` (model ve ses ayarları),
+`src/lib/kasa-asistan.ts` (araçların kasadaki işi), `src/components/KasaAsistani.tsx` (pencere ve görüşme),
+`server/routes/asistan.ts` (kasanın oturum ucu), `api/_asistan.ts` `kasaOturumUcu` ve `kurulumUcu` (bulut),
+`api/_asistan-kurulum.ts` `kasaKur` (kurulum), `src/pages/kontrol/KasaAsistaniKurulumu.tsx` (kurulum düğmesi).
 
-**Açmak:** Vercel'de (AsilPOS Uzaktan'ın projesi) `ELEVENLABS_API_KEY` ve `ELEVENLABS_POS_AGENT_ID` zaten varsa yeni değer
-girilmez. (1) Kurulum betiğini bu sürümle bir kez yeniden çalıştırın (yukarıda "Kurulum betiği"; önce `--kuru`): kasanın
-10 aracını aynı ajana ekler ve görüşme başında istemin geçersiz kılınmasına izin verir; Uzaktan'ın araçlarına ve istemine
-başka dokunmaz. (2) Kasada Yönetim › Ayarlar › Kasa ve gün › **Kasa asistanı**'nı açın (varsayılan kapalı; şube başına).
-Kasa AsilPOS Uzaktan'a bağlı olmalı. Betik bu sürümle çalışmadan ayar açılırsa asistan **hiç çalışmaz**: ajanın istemi
-geçersiz kılma izni yoktur, ElevenLabs kasanın ilk iletisini (kasanın istemi) reddeder ve görüşmeyi başlatmadan bağlantıyı
-kapatır (`error` olayı `override_error`, kapanış 1008). Kasa bunu genel bir hatayla değil, "Asistan görüşmeyi başlatmadı:
-ajanın ayarı bu sürümün istemine izin vermiyor, asistanın kurulum betiği yeniden çalıştırılmalı (işletme sahibi yapar)"
-diye söyler: bu ileti yalnız ElevenLabs'in geçersiz kılma reddinde (`override_error` olayı ya da kapanışın nedeninde
-"override") çıkar. Bağlantı açılıp görüşme başka bir nedenle başlamadan kapanırsa (kota, ElevenLabs'in hatası, kopan ağ)
-kurulum söylenmez: "Asistan görüşmeyi başlatmadı. Biraz sonra yeniden bağlanmayı deneyin; sürerse işletme sahibine
-bildirin". Hiç açılmayan bağlantı "bağlantı koptu" der.
-Çözüm (1)'deki betiği çalıştırmaktır; kasada değişecek bir şey yoktur.
+**Açmak:** (1) Vercel'de (AsilPOS Uzaktan'ın projesi) `ELEVENLABS_API_KEY` olmalı; öbür değerler gerekmez. (2) AsilPOS Uzaktan ›
+Uzaktan yönetim › Erişim › Asistan kartında **Kasa asistanını kur**: önizlemeye bakıp onaylayın. (3) Kasada Yönetim › Ayarlar
+ve yedek › Kasa ve gün › **Kasa asistanı**'nı açın (varsayılan kapalı; şube başına). Kasa AsilPOS Uzaktan'a bağlı olmalı.
+Kurulmadan ayar açılırsa kasa "Asistan henüz kurulmadı" der. Ajanın ayarı bu sürümle uyuşmazsa ElevenLabs görüşmeyi
+başlatmadan kapatır (`error` olayı `override_error`); kasa bunu yalnız o rette "ajanın ayarları bu sürümle uyuşmuyor" diye
+söyler ve sahibi aynı karttan günceller. Görüşme başka bir nedenle başlamadan kapanırsa (kota, ElevenLabs'in hatası, kopan ağ)
+kurulum söylenmez, yeniden denenmesi istenir. Hiç açılmayan bağlantı "bağlantı koptu" der.
 
-**Yanıtın dili (0.99.0).** Asistan, ekranını Türkçe görene Türkçe, İngilizce görene İngilizce yanıt verir. Türkçede iki
-görüşmenin ilk iletisi önceki sürümle bayt bayt aynıdır. İngilizcede kasa aynı istemin sonuna İngilizce kuralını ekler
-(`shared/kasa-asistan.ts` `KASA_INGILIZCE_KURALI`); Uzaktan'ın görüşmesi de o zaman istemi (betiğin ajana yazdığı aynı metin,
-`shared/asistan-istemci.ts` `UZAKTAN_SISTEM_ISTEMI`, artı `UZAKTAN_INGILIZCE_KURALI`) görüşme başında geçersiz kılar, bunun için yukarıdaki
-istem izni gerekir. İzin yazılmamışsa yalnız İngilizce görüşme başlamaz ve panel kurulumun yenilenmesi gerektiğini söyler. Araçlar,
+**Yanıtın dili (0.99.0).** Asistan, ekranını Türkçe görene Türkçe, İngilizce görene İngilizce yanıt verir. Kasada İngilizce
+kuralı ajanın isteminin içindedir; görüşme yalnız `yanit_dili` değişkenini verir ("Türkçe" ya da "İngilizce", kapalı liste).
+Kasada kişinin son iletisinin dili önce gelir (Türkçe ekranda İngilizce yazana İngilizce), anlaşılmıyorsa ekranın dili.
+Uzaktan'ın görüşmesi İngilizcede istemi (betiğin ajana yazdığı aynı metin, `shared/asistan-istemci.ts` `UZAKTAN_SISTEM_ISTEMI`,
+artı `UZAKTAN_INGILIZCE_KURALI`) görüşme başında geçersiz kılar, bunun için yukarıdaki istem izni gerekir. İzin yazılmamışsa
+yalnız İngilizce görüşme başlamaz ve panel kurulumun yenilenmesi gerektiğini söyler. Araçlar,
 parametreleri ve ajana dönen iletiler iki dilde de Türkçedir; ajan kişiye çevirerek anlatır, ürün ve masa adlarını çevirmez
 (`tests/asistan-dil.test.ts`).
 
@@ -305,6 +315,10 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
   sorulur; fiş basılır. Bölünmüş, kısmen ödenmiş, online ya da platform siparişi, oda sayacı, açık hesap, mobil para ve
   online türü asistanla ödenmez: kartın "Ödeme için adisyonu aç" düğmesi adisyonu açar, ödeme oradan alınır.
 - İptal, iade, indirim, ikram, fiyat değişikliği, gün sonu ve kasa hareketi asistanla yapılmaz.
+- Gün özetinin ve açık adisyon listesinin tutarları **ajana (ElevenLabs'e) gitmez**: yalnız ekrandaki kartta görünür, ajan "özet
+  ekranda" der. Listedeki adisyonların adı, dakikası ve kalem sayısı gider (hangisini kastettiğini sorabilsin). Tek adisyonun
+  kalemleri ve tutarı sorulunca **gider** ("masa 5 ne kadar"; `kasa_adisyon_detay`), satışın ve ödemenin tutarı da: ajan
+  sonucu söyleyebilsin.
 - Her işlemin sonucu ajanın yanıtından ayrı bir kartla ekranda görünür (ne satıldı, tutar, ödeme türü, para üstü). Kartın
   metinleri sözlükten (`asistan.kart.*`, kasanın dilinde); ürün, masa ve ödeme türü adları kasanın kaydı olduğu gibi. Ajana
   giden yanıt Türkçedir.
@@ -312,17 +326,72 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
 **Görüşme:** yalnız yazılı (metin kipi; ses yok, ElevenLabs'in ses ücreti yok). Pencere kapansa da görüşme sürer;
 5 dakika boşta kalınca kasa kapatır (o görüşmenin bir aracı çalışırken ya da sırada beklerken, onay penceresi, yetkili
 PIN'i ve okuma araçları dahil, boşta sayılmaz: süre yeniden kurulur, araç bitince baştan başlar), ajanın görüşme
-başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede "Yeniden bağlan" ile yenisi açılır. Bulut şube başına
-günde en çok 200 görüşme (`KASA_GUNLUK_GORUSME`) ve dakikada 10 oturum verir; sınır dolunca kasa Türkçe nedeni
-gösterir. Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
+başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede "Yeniden bağlan" ile yenisi açılır. **Sınırlar**
+(`KASA_GUNLUK_SINIR`): günde şube başına 200, kişi başına 60 yazılı görüşme; dakikada şube başına 10, kişi başına 4 oturum.
+Sesin sayacı ayrı ve düşüktür (şube 40, kişi 15; boşta 60 sn): kasada ses henüz yok, bulut hazır. Hepsinin arkasında ajanın
+ElevenLabs'teki kendi günlük sınırı durur (bütün kasalar için 600; `shared/asistan-model.ts` `gunlukGorusme`, kurulum yazar ve
+önizlemede "Bütün kasaların günlük görüşmesi" diye görünür). Sınır dolunca kasa nedeni ekranın dilinde
+söyler: kişinin kendi sınırı ("Sizin bugünkü…"), şubenin sınırı ve dakikalık sınır ayrı cümledir.
+
+**Ses sayacı güvenlik sınırı değildir:** kanalı kasa bildirir, sayaç olağan kullanımda maliyeti tutar. Asıl tavan
+ElevenLabs'in kendi günlük sınırıdır. K3'te (kasada ses) bu sınır **zorunlu** olacak: bugün yazılır ve önizlemede görünür, ama
+ElevenLabs reddederse ajan yine etkinleşir ve kart yalnız söyler. Ses açılırken `sinir` `GUVENLIK_KODLARI`'na girer ve sayı
+sesin ücretine göre yeniden seçilir.
+
+Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
 etiketinden (`subeEtiketi`; o biçimde değilse 400) okunur, ikisi de yoksa `kafe`: ortak anahtarı paylaşan şubeler
-birbirinin sınırını doldurmaz. Buluta yalnız kişinin rolü ve kasanın şube etiketi gider (ad, PIN ve adisyon gitmez);
+birbirinin sınırını doldurmaz. Buluta yalnız kişinin rolü ve opak kimliği (kullanıcı kimliğinin kafe anahtarıyla HMAC'i) ile
+kasanın şube etiketi gider (ad, PIN ve adisyon gitmez); imzalı adres tek görüşmeliktir.
 ElevenLabs anahtarı kasaya ve tarayıcıya gelmez. Kasa görüşmeleri AsilPOS'ta saklanmaz: kasa görüşmesi `kaynak: kasa`
 dinamik değişkenini taşır, webhook onu Uzaktan'ın görüşme geçmişine yazmaz; dökümü ElevenLabs'in kendi panelinde durur.
 
-**Kapalıyken:** ayar kapalıysa kasa buluta istek göndermez, düğme görünmez. Vercel'de ElevenLabs anahtarı ya da ajan
-kimliği yoksa (ya da biçimsizse) bulut ucu 404 döner, Redis'e ve ElevenLabs'e gitmez; kasa "Asistan henüz kurulmadı" der.
-Kasa için Uzaktan'ın öbür değişkenleri (araç ve oturum gizlisi, webhook) gerekmez.
+**Kapalıyken:** ayar kapalıysa kasa buluta istek göndermez, düğme görünmez. Vercel'de ElevenLabs anahtarı yoksa bulut ucu
+404 döner, Redis'e ve ElevenLabs'e gitmez. Kasa asistanı kurulmadıysa ya da kurulum güvenlik ayarlarını doğrulayamadıysa da 404
+döner; kasa "Asistan henüz kurulmadı" der. Uzaktan'ın ajanı kasaya yedek olarak verilmez. İstemi kendisi gönderen eski kasa
+sürümü (0.143 ve öncesi) bulutta bugünkü gibi Uzaktan'ın ajanını alır, güncellenince yeni ajana geçer.
+
+## Kasa asistanının ajanı (0.144.0, 1 Ocak 2027)
+
+AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartının altındaki **Kasa asistanı** bölümü (yalnız sahip) kasanın ajanını
+kurar, günceller ya da ayarlarını denetler. İki adım: **önizleme** hiçbir şey yazmaz ve ne oluşacağını, hangi ayarın neye
+döneceğini ve anahtarın ajanlara yazıp yazamadığını gösterir; **onay** yalnız o planı yazar (arada bir şey değiştiyse yazmadan
+yeni önizleme ister). Vercel'in önizleme dağıtımından kurulmaz.
+
+- **Yazabildiği yerler bir izin listesidir** (`YazmaKapisi`, `kasaKur`): Redis kaydındaki ajan ve araç kimlikleri, yeni ajan ve
+  yeni araç oluşturma. Kayıtta ajan yokken `ELEVENLABS_POS_AGENT_ID` doluysa ve o ajan **boşsa** o kullanılır. Boş ajanın istemi,
+  ilk iletisi, aracı, ElevenLabs'in hazır aracı, MCP sunucusu, bilgi tabanı, kendi dil modeli, topladığı veri, başarı ölçütü,
+  iş akışı ve bağlı numarası yoktur (`kasayaUygun`). ElevenLabs'in panelinden hazır ilk iletiyle açılan ajan da dolu sayılır. Biri doluysa, ajan başka bir kurulumun işaretini (`asilpos-kasa-<işaret>`) taşıyorsa ya da Uzaktan'ın
+  asistanı kuruluysa ona dokunulmaz, ayrı ajan açılır. Korunan ajanlar (telefon ajanı dahil) kimliklerinin
+  özetiyle tanınır; onlara yazma hem kapıda hem ağ katmanında durur.
+- **İkinci basış yeni ajan açmaz.** Rastgele bir işaret ajandan önce, ajanın kimliği araçlardan önce, her aracın kimliği
+  sonrakinden önce kaydedilir. Ajan oluşup kimliği kaydedilemediyse sonraki kurulum onu etiketindeki işaretle bulur; işareti
+  taşımayan aynı adlı ajan alınmaz.
+- **Kurulu ajan ElevenLabs'te silindiyse** etiket aranmaz: silinenin kopyası etiketi de taşır ve üstüne yazılırdı. Önizleme
+  ajanın bulunamadığını söyler, onaylanınca yeni ajan yeni işaretle ve kendi araçlarıyla oluşur. Kopyaya ve onun da kullandığı
+  eski araç kayıtlarına dokunulmaz; eski araçlar ElevenLabs'te kalır, isterseniz oradan silersiniz.
+- **Önizlemeden sonraki değişiklik görülür.** Onay yalnız ekrandaki satırları değil, ajanın bütün yönetilen alanlarının o anki
+  değerini (istem dahil) özetler: biri bu arada değiştiyse hiçbir şey yazılmaz, yeni önizleme istenir.
+- **Elle eklenen hazır araç, MCP sunucusu ve bilgi tabanı** kasanın ajanında olmaz: önizlemede "Kaldırılır" diye görünür,
+  onaylanınca boşaltılır. Elle açılan başka geçersiz kılma izinleri de adıyla kapatılır: tek basış yeter. Ajanın adı,
+  etiketleri ve yönetilmeyen öbür alanları kalır.
+- **Ajan zaten yeni sürümün ayarlarındaysa** onay ajana yazmaz, yalnız kurulum kaydını yeniler; pencere bunu söyler.
+- **Yazılan geri okunur.** Tutmayan ayar ekranda söylenir. Giriş zorunluluğu (`enable_auth`), geçersiz kılma izinleri, istem, araç
+  listesi, elle eklenenlerin kalkması, kasaya giden olaylar ya da ses kaydının kapalı olması tutmazsa (`GUVENLIK_KODLARI`) ajan
+  etkinleşmez, kasaya adres verilmez. ElevenLabs'in reddettiği model, ses ya da sınır ayarı kurulumu durdurmaz: öbürleri yazılır,
+  reddedilen söylenir.
+- **Tarayıcı yalnız dili ve "yalnız metin"i değiştirebilir.** İstemin, modelin ve araçların izni kapalıdır: imzalı adresi alan
+  kişi görüşmeyi kendi istemiyle başlatamaz. Bu, ajana başka iş yaptırmayı zorlaştırır, kesin engel değildir: kişinin
+  yazdığı ileti ve görüşmenin değişkenleri de modele gider. Kesin sınırlar araçların kasada kişinin yetkisiyle denetlenmesi,
+  görüşmenin süresi ve günlük sayısıdır.
+- **Kafe ve mağaza tek ajandır.** Fark tek paragraftır; iki ajan iki kurulum, iki güncelleme ve iki güvenlik ayarı demekti. Şube
+  türü (`sube_turu`), rol ve yanıt dili kasanın kapalı listelerinden, bugünün tarihi (`takvim`) kasanın saatinden değişken
+  olarak her görüşmede gider; işletme adı gibi serbest metin isteme girmez.
+- **Model ve ses ayarları** tek yerdedir: `shared/asistan-model.ts` `KASA_AJAN_AYARI` (dil modeli ve yedeği, ses, dinleme, söz
+  sırası, süre, saklama, sınırlar; `realtime` doluysa tek parça ses modeli kullanılır). Seçim 1 Ocak 2027'deki yazılı
+  denemeye dayanır (uydurma veriyle panel asistanının soruları; kasanın kendi araçlarıyla ve canlı sesle ölçülmedi). Oradan
+  gelen istem kuralları: birden çok okunabilen sayıyı sormak ("on beş elli"), aracın sonucu gelmeden "yaptım" dememek,
+  kişinin dilinde yanıt vermek. İstem, araç ya da bu değerler değişince
+  kart "Güncelleme var" der. Ses kaydı kapalıdır, döküm ElevenLabs'te 7 gün durur.
 
 ## Testler
 
@@ -346,8 +415,11 @@ adisyonların çözülen adayları,
 ödenmiş QR siparişi, başarısız satışın boş adisyonunun kapanması, tükendinin yetkisi ve seçenekleri, kartın iki dilde
 metni, bitmiş görüşmenin sonucunun yenisine düşmemesi, kartının yalnız oturum kapanınca düşmesi ve sıradaki aracının
 çalışmaması, kapanışın nedeni),
-`tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: yalnız rol ve şube gider, ayar kapalıyken istek
-yok, anahtar ya da ajan yoksa kapalı, Uzaktan araçlarının başlık değişkeni belirteç taşımaz, imza, günlük ve dakikalık
-sınır, şubelerin ayrı sınırı ve şube etiketinin biçimi, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),
-`tests/asistan-kurulum.test.ts` (kasa araçları aynı ajana, `kasa_` öneki, adlar çakışmaz, istem izni), e2e `kasa-asistan`
-akışı (sahte ElevenLabs bağlantısıyla pencereden satış; ilk iletide istem ve metin kipi).
+`tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: rol, şube ve opak kişi gider, ayar kapalıyken istek
+yok, anahtar ya da etkin ajan yoksa kapalı, eski kasa, imza, şube ve kişi başına günlük ve dakikalık sınır, sesin ayrı
+sayacı, şube etiketinin biçimi, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),
+`tests/asistan-kurulum.test.ts` (`kasa_` öneki, adlar çakışmaz, iki istemcinin gönderdiği alanlar kendi ajanının izinlerinde),
+`tests/kasa-asistan-kurulum.test.ts` (kurulumun çekirdeği sahte ElevenLabs'le, `tests/fake-elevenlabs.ts`: kuru çalıştırma,
+ikinci basış, yarıda kalma, geri okuma, izin listesi, korunan ajanlar), `tests/kasa-asistan-kurulum-bulut.test.ts` (kurulum
+uçları: yalnız sahip, onay, kilit, anahtar ve izin), e2e `kasa-asistan` akışı (sahte ElevenLabs bağlantısıyla pencereden
+satış; ilk iletide istem yok) ve Uzaktan'da `kasa-asistani-kurulum` (önizleme, onay, sonuç).

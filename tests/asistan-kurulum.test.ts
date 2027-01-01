@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { baslangicIletisi, ISTEMCI_ARACLARI } from '../shared/asistan-istemci';
-import { ARAC_ADLARI, elevenLabsAraci, ARACLAR, OTURUM_DEGISKENI } from '../api/_asistan-araclar';
-import { KASA_ARAC_ONEKI, KASA_ARACLARI, KASA_SABIT_DEGISKENLER, KASA_SISTEM_ISTEMI, kasaBaslangicIletisi } from '../shared/kasa-asistan';
-import { ARAC_GIZLI_ADI, fetchIstemcisi, GECERSIZ_KILMA_IZINLERI, ISTEMCI_OLAYLARI, type Json, kur, type KurulumIstemcisi, type KurulumSecenekleri, SISTEM_ISTEMI, TELEFON_AJANI } from '../scripts/elevenlabs-setup';
+import { ARAC_ADLARI, elevenLabsAraci, ARACLAR } from '../api/_asistan-araclar';
+import { KASA_ARAC_ONEKI, KASA_ARACLARI, KASA_DEGISKEN_ORNEKLERI, KASA_SISTEM_ISTEMI, kasaBaslangicIletisi, kasaTakvimi, TEK_ISLEM_ARACLARI } from '../shared/kasa-asistan';
+import { ARAC_GIZLI_ADI, fetchIstemcisi, GECERSIZ_KILMA_IZINLERI, ISTEMCI_OLAYLARI, type Json, KASA_ETIKETI, KASA_IZINLERI, kur, type KurulumIstemcisi, type KurulumSecenekleri, SISTEM_ISTEMI, TELEFON_AJANI } from '../api/_asistan-kurulum';
 
 /**
- * Kasa Asistanının ElevenLabs kurulum betiği (scripts/elevenlabs-setup.ts; docs/ASISTAN-SES.md › Kurulum betiği): sahte
- * istemciyle (ağ yok) ilk çalıştırma kurar, ikinci çalıştırma yazmaz, --kuru hiçbir yazma çağrısı yapmaz, telefon ajanını
- * görünce durur, gizli değer hiçbir çıktıda yok, çekirdekte işletme adı geçmez. Kasa içi asistanın araçları aynı ajana
- * eklenir (ayrı ajan yok): `kasa_` önekli, adlar Uzaktan'ınkilerle çakışmaz.
+ * AsilPOS Uzaktan'ın asistanının ElevenLabs kurulumu (scripts/elevenlabs-setup.ts'in çağırdığı `kur`,
+ * api/_asistan-kurulum.ts; docs/ASISTAN-SES.md › Kurulum betiği): sahte istemciyle (ağ yok) ilk çalıştırma kurar, ikinci
+ * çalıştırma yazmaz, --kuru hiçbir yazma çağrısı yapmaz, telefon ajanını görünce durur, gizli değer hiçbir çıktıda yok,
+ * çekirdekte işletme adı geçmez. Kasa içi asistanın araçları bu ajana EKLENMEZ: kasanın ajanı ayrı
+ * (tests/kasa-asistan-kurulum.test.ts).
  */
 const KOK = 'https://uzaktan.ornek.test';
 const AJAN = 'agent_kasa_test_123';
 const GIZLI = 'g'.repeat(40);
+/** 1 Ocak 2027 Cuma öğlen (İstanbul) */
+const OGLEN = Date.parse('2027-01-01T09:00:00Z');
 
 function sahte() {
   const ajanlar = new Map<string, Json>([[AJAN, { agent_id: AJAN, name: 'Kasa Asistanı', conversation_config: { agent: { prompt: { prompt: 'eski', tool_ids: ['tool_yabanci'] } } }, platform_settings: {} }]]);
@@ -65,20 +68,19 @@ describe('kurulum betiği', () => {
     const { s, satirlar } = secenek();
     const ilk = await kur(f.istemci, s);
     expect(ilk.kod).toBe(0);
-    expect(f.cagrilar.filter((c) => c.startsWith('aracOlustur'))).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length + KASA_ARACLARI.length);
+    expect(f.cagrilar.filter((c) => c.startsWith('aracOlustur'))).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length);
     expect(f.cagrilar).toContain(`gizliOlustur ${ARAC_GIZLI_ADI} ${GIZLI.length}`);
     const ajan = f.ajanlar.get(AJAN)! as { conversation_config: { agent: { language: string; prompt: { prompt: string; tool_ids: string[] } } }; platform_settings: Json };
     expect(ajan.conversation_config.agent.language).toBe('tr');
     expect(ajan.conversation_config.agent.prompt.prompt).toBe(SISTEM_ISTEMI);
     // Ajanın bizim olmayan aracı kalır
     expect(ajan.conversation_config.agent.prompt.tool_ids).toContain('tool_yabanci');
-    expect(ajan.conversation_config.agent.prompt.tool_ids).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length + KASA_ARACLARI.length + 1);
+    expect(ajan.conversation_config.agent.prompt.tool_ids).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length + 1);
     expect(ajan.platform_settings).toMatchObject({ auth: { enable_auth: true }, privacy: { record_voice: false } });
-    // Yazılı sohbetin görüşme başında gönderdiği "yalnız metin" ve kasa görüşmesinin istem geçersiz kılmasına izin
-    // (ElevenLabs'te varsayılan kapalı)
+    // Yazılı sohbetin görüşme başında gönderdiği "yalnız metin" ve İngilizce istemin izni (ElevenLabs'te varsayılan kapalı)
     expect(ajan.platform_settings).toMatchObject({ overrides: { conversation_config_override: { agent: { prompt: { prompt: true } }, conversation: { text_only: true } } } });
-    // Kasa araçları aynı ajanda, istemci aracı olarak
-    for (const a of KASA_ARACLARI) expect(f.araclar.find((x) => x.tool_config.name === a.name)?.tool_config).toMatchObject({ type: 'client', name: a.name });
+    // Kasa araçları bu ajana eklenmez
+    expect(f.araclar.some((x) => String(x.tool_config.name).startsWith(KASA_ARAC_ONEKI))).toBe(false);
     // Ajanın olay listesi yoksa ElevenLabs'in varsayılanı kalır: betik liste yazmaz
     expect((ajan.conversation_config as Json).conversation).toEqual({ max_duration_seconds: 600 });
     // Araç tanımı: başlıkta gizli değerin kimliği ve oturum değişkeni, değer yok
@@ -94,36 +96,59 @@ describe('kurulum betiği', () => {
     expect(f.cagrilar).toEqual([]);
   });
 
-  it('iki tarayıcının (Uzaktan ve kasa) gönderdiği her geçersiz kılma alanının izni betikte açılır, fazlası açılmaz', () => {
-    // İstemci yeni bir alan gönderirse (ör. dil) izni de betiğe eklenmeli: yoksa ElevenLabs görüşmeyi başlatmaz
+  it('iki tarayıcının (Uzaktan ve kasa) gönderdiği her geçersiz kılma alanının izni kendi ajanında açık; kasada istem kapalı', () => {
+    // İstemci yeni bir alan gönderirse (ör. dil) izni de ajana eklenmeli: yoksa ElevenLabs görüşmeyi başlatmaz
     const yapraklar = (v: unknown, yol = ''): string[] =>
-      v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => yapraklar(x, yol ? `${yol}.${k}` : k)) : [yol];
+      v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => yapraklar(x, yol ? `${yol}.${k}` : k)) : v === false ? [] : [yol];
     const gonderilen = (ileti: string) => yapraklar((JSON.parse(ileti) as { conversation_config_override: unknown }).conversation_config_override);
+    // Uzaktan: Türkçede yalnız "yalnız metin", İngilizcede istem de; izin tam bu kadar
     expect(gonderilen(baslangicIletisi({}))).toEqual(['conversation.text_only']);
-    expect(gonderilen(kasaBaslangicIletisi({})).sort()).toEqual(['agent.prompt.prompt', 'conversation.text_only']);
-    const izinli = yapraklar(GECERSIZ_KILMA_IZINLERI).sort();
-    expect(izinli).toEqual([...new Set([...gonderilen(baslangicIletisi({})), ...gonderilen(kasaBaslangicIletisi({}))])].sort());
-    // Kişinin dili İngilizceyken Uzaktan da istemi gönderir: aynı izinle, yeni alan yok
-    expect(gonderilen(baslangicIletisi({}, 'en')).sort()).toEqual(izinli);
-    expect(gonderilen(kasaBaslangicIletisi({}, 'en')).sort()).toEqual(izinli);
-    // Uzaktan Türkçede istemi geçersiz kılmaz; kasa kendi istemini gönderir (işletme adı ve rol yerine yazılmış)
-    const kasa = JSON.parse(kasaBaslangicIletisi({ isletme: 'Deneme {{x}}', kullanici_rolu: 'Kasiyer' })) as { conversation_config_override: { agent: { prompt: { prompt: string } } } };
-    expect(kasa.conversation_config_override.agent.prompt.prompt).toContain('Deneme  x');
-    expect(kasa.conversation_config_override.agent.prompt.prompt).not.toContain('{{');
-    expect(KASA_SISTEM_ISTEMI).toContain('{{isletme}}');
+    expect(gonderilen(baslangicIletisi({}, 'en')).sort()).toEqual(yapraklar(GECERSIZ_KILMA_IZINLERI).sort());
+    // Kasa: iki dilde de yalnız "yalnız metin"; istem ajanda durur ve izni kapalıdır (dil izni ses için hazır)
+    const kasaIzinli = yapraklar(KASA_IZINLERI).sort();
+    expect(kasaIzinli).toEqual(['agent.language', 'conversation.text_only']);
+    for (const dil of ['tr', 'en'] as const) {
+      expect(gonderilen(kasaBaslangicIletisi({}, dil))).toEqual(['conversation.text_only']);
+      expect(kasaBaslangicIletisi({}, dil)).not.toContain('kasasının asistanısın');
+    }
   });
 
-  it('kasa araçları kasa_ önekli; Uzaktan’ın araçlarında önek yok, aynı ajanda adlar çakışmaz; iki istem birbirini anar', () => {
+  it('kasa isteminin her değişkeni kapalı listeden ve görüşmede verilir; serbest metin (işletme adı) girmez', () => {
+    const degiskenler = [...new Set([...KASA_SISTEM_ISTEMI.matchAll(/\{\{([a-z_]+)\}\}/g)].map((m) => m[1]!))].sort();
+    expect(degiskenler).toEqual(['kullanici_rolu', 'sube_turu', 'takvim', 'yanit_dili']);
+    for (const d of degiskenler) expect(KASA_DEGISKEN_ORNEKLERI).toHaveProperty(d);
+    const ileti = (dil: 'tr' | 'en') => (JSON.parse(kasaBaslangicIletisi({ sube_turu: 'kafe', kullanici_rolu: 'Patron', takvim: kasaTakvimi(OGLEN), kaynak: 'kasa' }, dil)) as { dynamic_variables: Record<string, string> }).dynamic_variables;
+    expect(ileti('tr')).toEqual({ sube_turu: 'kafe', kullanici_rolu: 'Patron', takvim: 'bugün = Cuma 1 Ocak 2027; dün = Perşembe 31 Aralık 2026; yarın = Cumartesi 2 Ocak 2027', kaynak: 'kasa', yanit_dili: 'Türkçe' });
+    expect(ileti('en').yanit_dili).toBe('İngilizce');
+    expect(Object.keys(ileti('en')).sort()).toEqual(Object.keys(KASA_DEGISKEN_ORNEKLERI).sort());
+  });
+
+  it('takvim kasanın saatinden, İstanbul günüyle; ajandaki örnek tarih taşımaz (eski tarih doğru sanılmasın)', () => {
+    // UTC'de 31 Aralık, İstanbul'da 1 Ocak
+    expect(kasaTakvimi(Date.parse('2026-12-31T21:30:00Z'))).toBe(kasaTakvimi(OGLEN));
+    expect(kasaTakvimi(Date.parse('2026-12-31T20:30:00Z'))).toMatch(/^bugün = Perşembe 31 Aralık 2026; /);
+    expect(KASA_DEGISKEN_ORNEKLERI.takvim).toBe('bilinmiyor');
+    expect(KASA_SISTEM_ISTEMI).toContain('"bilinmiyor"');
+  });
+
+  it('kasanın istemi: belirsiz sayı sorulur, sonuç gelmeden yapıldı denmez, İngilizceye İngilizce yanıt', () => {
+    expect(KASA_SISTEM_ISTEMI).toMatch(/"on beş elli"[^\n]*(sor|hangisi)/);
+    expect(KASA_SISTEM_ISTEMI).toMatch(/sonucu gelmeden "yaptım"/);
+    expect(KASA_SISTEM_ISTEMI).toMatch(/English message → answer only in English/);
+    for (const ad of TEK_ISLEM_ARACLARI) expect(KASA_ARACLARI.find((a) => a.name === ad)!.description, ad).toMatch(/Sonucu gelmeden yapıldı deme/);
+    const satis = JSON.stringify(KASA_ARACLARI.find((a) => a.name === 'kasa_satis_yap')!.parameters);
+    expect(satis).toContain('iki yüz elli');
+  });
+
+  it('kasa araçları kasa_ önekli; Uzaktan’ın araçlarında önek yok, adlar çakışmaz', () => {
     const uzaktan = [...ARAC_ADLARI, ...ISTEMCI_ARACLARI.map((a) => a.name)];
     const kasa = KASA_ARACLARI.map((a) => a.name);
     for (const ad of kasa) expect(ad.startsWith(KASA_ARAC_ONEKI)).toBe(true);
     for (const ad of uzaktan) expect(ad.startsWith(KASA_ARAC_ONEKI)).toBe(false);
     expect(new Set([...uzaktan, ...kasa]).size).toBe(uzaktan.length + kasa.length);
+    // Eski kurulumun Uzaktan'ın ajanına eklediği kasa araçları orada kalmış olabilir: istemi onları kullanmamasını söyler
     expect(SISTEM_ISTEMI).toContain(`"${KASA_ARAC_ONEKI}"`);
-    expect(KASA_SISTEM_ISTEMI).toContain(`"${KASA_ARAC_ONEKI}"`);
     for (const a of KASA_ARACLARI) expect(a.type).toBe('client');
-    // Uzaktan araçlarının başlık değişkeni kasa görüşmesinde de verilir (yoksa ElevenLabs başlatmaz), değeri belirteç değil
-    expect(KASA_SABIT_DEGISKENLER[OTURUM_DEGISKENI]).toBe('kasa');
   });
 
   it('ajanın olay listesine metin ve istemci aracı olayları eklenir; var olan olaylar kalır, ikinci çalıştırma yazmaz', async () => {
@@ -146,7 +171,7 @@ describe('kurulum betiği', () => {
     const r = await kur(f.istemci, s);
     expect(r.kod).toBe(0);
     expect(f.cagrilar).toEqual([]);
-    expect(r.yazmalar.length).toBe(ARACLAR.length + ISTEMCI_ARACLARI.length + KASA_ARACLARI.length + 2);
+    expect(r.yazmalar.length).toBe(ARACLAR.length + ISTEMCI_ARACLARI.length + 2);
     expect(satirlar.join('\n')).toContain('YAPILMADI');
     expect(satirlar.join('\n')).not.toContain(GIZLI);
   });
@@ -159,6 +184,15 @@ describe('kurulum betiği', () => {
     const korunan = await kur(f.istemci, secenek({ korunan: [AJAN] }).s);
     expect(korunan.kod).toBe(1);
     expect(f.cagrilar).toEqual([]);
+  });
+
+  it('kasa asistanının ajanında durur: raporlar ve istem izni kasanın ajanına yazılmaz', async () => {
+    const f = sahte();
+    f.ajanlar.set(AJAN, { ...f.ajanlar.get(AJAN)!, tags: [KASA_ETIKETI] });
+    const { s, satirlar } = secenek();
+    expect((await kur(f.istemci, s)).kod).toBe(1);
+    expect(f.cagrilar).toEqual([]);
+    expect(satirlar.at(-2)).toMatch(/kasa asistanının ajanı/);
   });
 
   it('gövdede telefon ajanının kimliği geçerse yazma kapısı durdurur (ör. kök adresinde)', async () => {
@@ -190,6 +224,18 @@ describe('kurulum betiği', () => {
     const hata = await i.araclar().catch((e: Error) => e);
     expect(String(hata)).not.toContain(ANAHTAR);
     expect(istekler.every((x) => !x.url.includes(ANAHTAR) && x.key === ANAHTAR)).toBe(true);
+  });
+
+  it('araç listesi sayfa sayfa okunur: hesapta başka araçlar çoksa kendi aracımız gözden kaçıp yinelenmez', async () => {
+    const adresler: string[] = [];
+    const f = (async (input: string | URL | Request) => {
+      const u = new URL(String(input));
+      adresler.push(u.search);
+      const ikinci = u.searchParams.get('cursor') === 's2';
+      return Response.json(ikinci ? { tools: [{ id: 'tool_b', tool_config: { name: 'b' } }], has_more: false, next_cursor: null } : { tools: [{ id: 'tool_a', tool_config: { name: 'a' } }], has_more: true, next_cursor: 's2' });
+    }) as typeof fetch;
+    expect((await fetchIstemcisi('k'.repeat(30), f).araclar()).map((x) => x.id)).toEqual(['tool_a', 'tool_b']);
+    expect(adresler).toEqual(['?page_size=100', '?page_size=100&cursor=s2']);
   });
 
   it('araç tanımları: her araç https kökle, POST ve gövde şemasıyla; çekirdekte işletme adı yok', () => {
