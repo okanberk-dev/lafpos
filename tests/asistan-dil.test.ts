@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ASISTAN_ORTAM, ORTAM_ETIKET } from '../shared/asistan';
 import { aracCagrisi, baslangicIletisi, type Taslak, UZAKTAN_SISTEM_ISTEMI } from '../shared/asistan-istemci';
 import { cevir, type Degerler, type DilAnahtari, en, tr } from '../shared/dil';
-import { KASA_INGILIZCE_KURALI, KASA_SISTEM_ISTEMI, kasaBaslangicIletisi } from '../shared/kasa-asistan';
-import { SISTEM_ISTEMI } from '../scripts/elevenlabs-setup';
+import { KASA_SISTEM_ISTEMI, kasaBaslangicIletisi } from '../shared/kasa-asistan';
+import { SISTEM_ISTEMI } from '../api/_asistan-kurulum';
 
 type Ceviri = (k: DilAnahtari, d?: Degerler) => string;
 // Değişkenle: testlerin tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
@@ -26,23 +26,20 @@ describe('asistanın yanıt dili', () => {
     expect(baslangicIletisi(D)).toBe(JSON.stringify({ type: 'conversation_initiation_client_data', conversation_config_override: { conversation: { text_only: true } }, dynamic_variables: D }));
     expect(baslangicIletisi(D, 'tr')).toBe(baslangicIletisi(D));
     expect(kasaBaslangicIletisi(D, 'tr')).toBe(kasaBaslangicIletisi(D));
-    expect(istemi(kasaBaslangicIletisi(D))).toBe(KASA_SISTEM_ISTEMI.replaceAll('{{isletme}}', D.isletme).replaceAll('{{kullanici_rolu}}', D.kullanici_rolu));
-    expect(istemi(kasaBaslangicIletisi(D))).not.toContain('İngilizce');
-    // Ajana yazılı istem (kurulum betiği) ve kasanın istemi: önceki sürümün parmak izi
+    // Kasa istem göndermez (ajanda durur): yalnız metin ve değişkenler
+    expect(kasaBaslangicIletisi(D)).toBe(JSON.stringify({ type: 'conversation_initiation_client_data', conversation_config_override: { conversation: { text_only: true } }, dynamic_variables: { ...D, yanit_dili: 'Türkçe' } }));
+    // İki ajanın istemi: metin değişirse bilerek değişir (Uzaktan'ınki betikle, kasanınki karttaki "Güncelle" ile yazılır)
     expect(SISTEM_ISTEMI).toBe(UZAKTAN_SISTEM_ISTEMI);
-    expect([ozet(SISTEM_ISTEMI), ozet(KASA_SISTEM_ISTEMI)]).toEqual(['2a7c42814ac8778c', '885850ff1c5379c2']);
+    expect([ozet(SISTEM_ISTEMI), ozet(KASA_SISTEM_ISTEMI)]).toEqual(['2a7c42814ac8778c', 'f6fd089076e9b7f6']);
   });
 
-  it('İngilizcede aynı istem dil kuralıyla gider: kurallar kalır, yanıt İngilizce istenir', () => {
-    const kasa = istemi(kasaBaslangicIletisi(D, 'en'))!;
+  it('İngilizcede Uzaktan aynı istemi dil kuralıyla gönderir; kasada kural ajanın istemindedir, görüşme yalnız dili söyler', () => {
     const uzak = istemi(baslangicIletisi(D, 'en'))!;
-    expect(kasa.startsWith(istemi(kasaBaslangicIletisi(D))!)).toBe(true);
-    expect(kasa).toContain(KASA_INGILIZCE_KURALI);
-    for (const s of [kasa, uzak]) {
-      expect(s).toMatch(/YALNIZ sade Birleşik Krallık İngilizcesiyle/);
-      expect(s).toContain('Örnek İşletme');
-      expect(s).not.toContain('{{');
-    }
+    for (const s of [KASA_SISTEM_ISTEMI, uzak]) expect(s).toMatch(/YALNIZ sade Birleşik Krallık İngilizcesiyle/);
+    expect(uzak).toContain('Örnek İşletme');
+    expect(uzak).not.toContain('{{');
+    expect(istemi(kasaBaslangicIletisi(D, 'en'))).toBeUndefined();
+    expect(JSON.parse(kasaBaslangicIletisi(D, 'en')).dynamic_variables.yanit_dili).toBe('İngilizce');
     // İstemin andığı ekran adları sözlüktekilerle aynı
     for (const [anahtar, ad] of [['uzAsistan.uygula', 'Apply'], ['hesap.sekme.gecmis', 'History'], ['hesap.sekme.ekip', 'Staff'], ['kontrol.sekme.kasa', 'Till'], ['kontrol.sekme.menu', 'Menu']] as const) {
       expect(en[anahtar]).toBe(ad);
@@ -84,7 +81,7 @@ describe('asistanın ekranları', () => {
   });
 
   it('İngilizcede Türkçe harf kalmaz', () => {
-    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(uzAsistan|asistanKarti|asistan)\./.test(k));
+    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(uzAsistan|asistanKarti|asistanKurulum|asistan)\./.test(k));
     expect(anahtarlar.length).toBeGreaterThan(100);
     for (const k of anahtarlar) {
       expect(en[k], k).toBeTruthy();

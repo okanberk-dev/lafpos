@@ -1,7 +1,9 @@
+import { createHmac } from 'node:crypto';
 import { Hono } from 'hono';
 import { elevenLabsAdresiMi } from '@shared/asistan-istemci';
 import { subeEtiketi } from '@shared/baglanti';
-import { KASA_OTURUM_BULUT_YOLU, KASA_SABIT_DEGISKENLER, type KasaAsistanOturumu, type KasaOturumIstegi } from '@shared/kasa-asistan';
+import { KASA_KAYNAGI, KASA_OTURUM_BULUT_YOLU, KASA_SUBE_TURLERI, KAYNAK_DEGISKENI, type KasaAsistanOturumu, type KasaOturumIstegi, kasaTakvimi } from '@shared/kasa-asistan';
+import { ROLE_LABELS } from '@shared/permissions';
 import { profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
@@ -13,8 +15,10 @@ import { getSettings } from '../lib/settings';
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): tarayıcı ElevenLabs'e doğrudan bağlanır, ama imzalı
  * adresi kasa sunucusu AsilPOS Uzaktan'dan alır (ElevenLabs anahtarı kasada ve tarayıcıda yok). Buluta kafe anahtarıyla
- * imzalı istekte yalnız kişinin rolü ve kasanın şube etiketi gider (bulut sınırı şube başına sayar; ortak anahtarla
- * imzalayan kasalar tek kovaya düşmesin): ad, PIN ve adisyon gitmez. Asistanın araçları tarayıcıda çalışır ve kasanın
+ * imzalı istekte yalnız kişinin rolü ve opak kimliği (kullanıcı kimliğinin kafe anahtarıyla HMAC'i) ile kasanın şube
+ * etiketi gider (bulut sınırı kişi ve şube başına sayar; ortak anahtarla imzalayan kasalar tek kovaya düşmesin): ad, PIN
+ * ve adisyon gitmez. Ajanın istemindeki değişkenleri (şube türü, rol, takvim) kasa kendi listelerinden ve saatinden kurar; bulutun
+ * yanıtından yalnız adres ve bitişi alınır. Asistanın araçları tarayıcıda çalışır ve kasanın
  * öteki uçlarını kişinin yetkisiyle çağırır (src/lib/kasa-asistan.ts); bu uç hiçbir şey yazmaz.
  *
  * Kapılar: ayar kapalıysa (Yönetim › Ayarlar, varsayılan kapalı) 409; sipariş alma yetkisi; Uzaktan tanımlı değilse 409.
@@ -29,7 +33,7 @@ export const ASISTAN_METINLERI = {
   kapali: 'Asistan kapalı: Yönetim › Ayarlar › Kasa ve gün’den açılır',
   uzaktanYok: 'Asistan için AsilPOS Uzaktan bağlantısı gerekir (Yönetim › Bağlantı bilgileri)',
   ag: 'Asistana ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin',
-  kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan’da asistanın ElevenLabs ajanı tanımlı değil',
+  kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından panelin sahibi kurar',
   bulut: 'Asistan şu an başlatılamadı; biraz sonra yeniden deneyin',
 } as const;
 
@@ -39,7 +43,8 @@ asistanRoutes.post('/oturum', async (c) => {
   if (!getSettings().asistan) throw new HttpError(409, ASISTAN_METINLERI.kapali, 'asistan_kapali');
   if (!uzaktanKurulu()) throw new HttpError(409, ASISTAN_METINLERI.uzaktanYok, 'asistan_uzaktan');
   const sube = subeEtiketi(getSettings().branchId);
-  const govde: KasaOturumIstegi = { rol: user.role, ...(sube ? { sube } : {}) };
+  const kisi = createHmac('sha256', env.cloudSecret || env.cloudSubeSecret).update(`asistan-kasa:${user.id}`).digest('base64url').slice(0, 22);
+  const govde: KasaOturumIstegi = { rol: user.role, ...(sube ? { sube } : {}), kisi, kanal: 'yazili' };
   let res: { status: number; json: unknown };
   try {
     res = await kafeFetch(env.cloudSecret, 'POST', new URL(`${env.cloudUrl}/api/${KASA_OTURUM_BULUT_YOLU}`), govde, BULUT_SURESI_MS);
@@ -51,17 +56,10 @@ asistanRoutes.post('/oturum', async (c) => {
   if (res.status === 404) throw new HttpError(409, ASISTAN_METINLERI.kurulmadi, 'asistan_kurulmadi');
   if (res.status === 429) throw new HttpError(429, typeof b.error === 'string' ? b.error.slice(0, 200) : ASISTAN_METINLERI.bulut, 'asistan_sinir');
   if (res.status !== 200 || !elevenLabsAdresiMi(b.signedUrl)) throw new HttpError(502, ASISTAN_METINLERI.bulut, 'asistan_bulut');
-  // Dinamik değişkenler yalnız bilinen iki ad, kısa metin (bulutun yanıtı ajana olduğu gibi gitmez); sabitleri kasa koyar
-  const d = b.dinamikDegiskenler && typeof b.dinamikDegiskenler === 'object' ? (b.dinamikDegiskenler as Record<string, unknown>) : {};
-  const metin = (v: unknown, yedek: string) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : yedek);
-  // Bulutun adı bütün şubelerin ortak ayarıdır: mağazada kasanın kendi adı geçer (yazılan ya da şubeden gelen), kafede önce
-  // bulutunki
-  const kendiAdi = getSettings().businessName || 'işletmeniz';
-  const isletme = profilKafedenFarkli(kasaProfili()) ? metin(kendiAdi, kendiAdi) : metin(d.isletme, kendiAdi);
   const out: KasaAsistanOturumu = {
     signedUrl: b.signedUrl,
     bitis: typeof b.bitis === 'string' && !Number.isNaN(Date.parse(b.bitis)) ? b.bitis : new Date(Date.now() + 15 * 60_000).toISOString(),
-    dinamikDegiskenler: { isletme, kullanici_rolu: metin(d.kullanici_rolu, user.role), ...KASA_SABIT_DEGISKENLER },
+    dinamikDegiskenler: { sube_turu: KASA_SUBE_TURLERI[profilKafedenFarkli(kasaProfili()) ? 'magaza' : 'kafe'], kullanici_rolu: ROLE_LABELS[user.role], takvim: kasaTakvimi(Date.now()), [KAYNAK_DEGISKENI]: KASA_KAYNAGI },
   };
   return c.json(out);
 });
