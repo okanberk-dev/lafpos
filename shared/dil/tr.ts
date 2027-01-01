@@ -399,6 +399,7 @@ export const tr = {
   'asistan.kart.duran': 'Duruyor: {liste}',
   'asistan.kart.bosKapandi': 'Boş adisyon kapatıldı',
   'asistan.kart.ekrandanIptal': 'Geri alma süresi geçti ya da bar hazırlamaya başladı: ekrandan iptal edin',
+  'asistan.kart.sonradanDegisti': 'Bu ürün sonradan değişti; ekrandan iptal edin',
   // Ekrandaki soru: iki aşamalı ödeme onayı, eklemenin geri sayımı, tek dokunuşluk sorular
   'asistan.soru.baslik': 'Onay',
   'asistan.soru.odeme': 'Bu ödeme alınsın mı',
@@ -415,6 +416,7 @@ export const tr = {
   'asistan.soru.sesliIpucu': 'Dokunun ya da soru bitince mikrofona basıp “evet” deyin. Son onay hep ekrandan verilir',
   'asistan.soru.ekle': '{adisyon} · ekleniyor',
   'asistan.soru.ekleTekrar': '{adisyon}: az önce aynısı eklendi, yeniden eklensin mi',
+  'asistan.soru.ekleBelirsiz': '{adisyon}: önceki eklemenin yazıldığı belli değil, yeniden eklensin mi',
   'asistan.soru.ekleOnayla': 'Yine ekle',
   'asistan.soru.dur': 'Dur',
   'asistan.soru.saniye': '{n} sn',

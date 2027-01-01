@@ -40,6 +40,15 @@ const RET: ReadonlySet<string> = new Set(['hayir', 'vazgec', 'vazgectim', 'dur',
 
 /** Söz bütünüyle tek bir onay sözü mü: cümlenin içindeki, yinelenen ya da soru olan ("Evet?") onay değildir */
 export const evetMi = (s: string): boolean => !s.includes('?') && EVET.has(anahtar(s));
+const ONAY_SOZCUKLERI: ReadonlySet<string> = new Set([...EVET, 'tamam', 'olur', 'al', 'tabii', 'tabi', 'lutfen', 'ok', 'okay', 'sure', 'please']);
+/**
+ * Söz yalnız onay sözcüklerinden mi oluşuyor ("tamam", "evet al", "Evet?"): onay adımını ilerletmez (`evetMi`) ama sorunun
+ * yanıtıdır, yeni iş istemez. İçinde başka sözcük varsa ("iki olsun") düzeltmedir, hakkı sürer
+ */
+export const onaySozuMu = (s: string): boolean => {
+  const k = anahtar(s);
+  return !!k && k.split(' ').every((w) => ONAY_SOZCUKLERI.has(w));
+};
 /** Açık soruda ret: ilk sözcük yeter ("hayır yanlış masa"). Fazla geniş olması zararsızdır, iş yapılmaz */
 export const retMi = (s: string): boolean => RET.has(anahtar(s).split(' ')[0]!);
 /** Söz yalnız retten mi oluşuyor ("dur", "yok dur"): "hayır, iki latte" düzeltmedir, ret değil */
@@ -259,11 +268,11 @@ export interface Yineleme {
 /** Araçların sorduğu koruma (src/lib/kasa-asistan.ts). Yineleme kaydı görüşmeler arasında da sürer */
 export function asistanKorumasi(defter: SozDefteri) {
   let paraSozu: number | null = null;
-  /** Ekrandaki soru açıkken başlayan son söz: "evet" ise o sorunun onayıdır */
+  /** Ekrandaki soru açıkken başlayan son söz: yalnız onay sözüyse ("evet", "tamam") o sorunundur */
   let onaySozu: number | null = null;
   const odemeler: { adisyonId: string; tutar: number; an: number }[] = [];
   const eklemeler = new Map<string, number>();
-  const belirsizler = new Map<string, { adisyonId: string; kimlik: string }>();
+  const belirsizler = new Map<string, { adisyonId: string; kimlik: string; an: number }>();
   const ekAnahtari = (hedef: string, imza: string) => JSON.stringify([hedef, imza]);
   const istendi = (hedef: string, imza: string) => {
     if (eklemeler.size > 50) eklemeler.delete(eklemeler.keys().next().value!);
@@ -272,11 +281,11 @@ export function asistanKorumasi(defter: SozDefteri) {
   return {
     /**
      * Kişinin son sözüyle bir para işi yapılabilir mi; yapılabilirse hak kullanılır (bir söz en çok bir satış ya da ödeme).
-     * Ekrandaki soruya söylenen "evet" o sorunundur: yeni satışa hak vermez ("hayır, iki latte kart" verir)
+     * Ekrandaki soruya söylenen "evet" ya da "tamam" o sorunundur: yeni satışa hak vermez ("hayır, iki latte kart" verir)
      */
     paraHakki(): boolean {
       const s = defter.son();
-      if (!s || s.id === paraSozu || (s.id === onaySozu && evetMi(s.metin))) return false;
+      if (!s || s.id === paraSozu || (s.id === onaySozu && onaySozuMu(s.metin))) return false;
       paraSozu = s.id;
       return true;
     },
@@ -310,18 +319,21 @@ export function asistanKorumasi(defter: SozDefteri) {
       belirsizler.delete(ekAnahtari(hedef, imza));
     },
     /**
-     * Eklemenin yanıtı gelmedi: kasa yazmış olabilir. Gönderim kimliği saklanır; aynı adisyona aynı içerik yeniden
-     * istenirse aynı kimlikle gider, kasa ikinci kez yazmaz (server/routes/pos.ts `firstSend`)
+     * Eklemenin yanıtı gelmedi: kasa yazmış olabilir. Gönderim kimliği saklanır; aynı adisyona aynı içerik bir dakika içinde
+     * yeniden istenirse aynı kimlikle gider, kasa ikinci kez yazmaz (server/routes/pos.ts `firstSend`)
      */
     eklemeBelirsiz(hedef: string, imza: string, i: { adisyonId: string; kimlik: string }) {
       istendi(hedef, imza);
       if (belirsizler.size > 50) belirsizler.delete(belirsizler.keys().next().value!);
-      belirsizler.set(ekAnahtari(hedef, imza), i);
+      belirsizler.set(ekAnahtari(hedef, imza), { ...i, an: Date.now() });
     },
-    /** Yanıtı gelmeyen eklemenin kimliği; masada artık başka adisyon varsa yok (o adisyona yazılmamıştır) */
-    belirsizEkleme(hedef: string, imza: string, adisyonId: string): string | null {
+    /**
+     * Yanıtı gelmeyen ekleme; masada artık başka adisyon varsa null (o adisyona yazılmamıştır). `kimlik` bir dakikadan sonra
+     * null: aynı söz artık yineleme değil yeni istek olabilir, eski kimlikle gitseydi kasa eklemezdi; kişiye sorulur
+     */
+    belirsizEkleme(hedef: string, imza: string, adisyonId: string): { kimlik: string | null } | null {
       const i = belirsizler.get(ekAnahtari(hedef, imza));
-      return i?.adisyonId === adisyonId ? i.kimlik : null;
+      return i?.adisyonId === adisyonId ? { kimlik: Date.now() - i.an <= YINELEME_MS ? i.kimlik : null } : null;
     },
   };
 }

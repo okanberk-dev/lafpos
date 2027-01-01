@@ -235,6 +235,7 @@ export function KasaAsistaniKoku() {
     teyit: asistanSorusu.teyit,
     koruma: asistanSorusu.koruma,
     bekleyenKalem: (orderId) => sepetteBekleyen(useCart.getState(), orderId),
+    isSirada: () => kuyruk.current.bekleyen() > 0,
     yazdir: (order, payment) => printAfterPayment({ key: `odeme:${payment.id}`, boot: ortam.boot(), order, payments: [payment] }),
     nushaBurada: () => deviceCopyHere(ortam.boot()),
     ac: (yol) => {

@@ -124,6 +124,33 @@ describe('asistanın ekrandaki sorusu', () => {
     expect(s.koruma.paraHakki()).toBe(true);
   });
 
+  it('soruya söylenen "tamam", "olur", "al", "evet al", "evet evet" onay adımını ilerletmez ama yeni satışa da hak vermez; düzeltme verir', async () => {
+    for (const soz of ['tamam', 'olur', 'al', 'evet al', 'evet evet', 'Evet, lütfen.', 'evet?', 'ok', 'yes please']) {
+      const { s, soyle, izle } = kur();
+      await soyle('bir latte kredi kartı');
+      expect(s.koruma.paraHakki(), soz).toBe(true);
+      const k = izle(s.para(SORU, true));
+      await gec(OKUMA_YEDEK_MS + 500);
+      await soyle(soz);
+      expect(s.depo.getState().acik, soz).toMatchObject({ durum: { asama: 'birinci' } });
+      s.dokun('birinci');
+      await gec(IKINCI_ACILIS_MS);
+      s.dokun('ikinci');
+      await gec(0);
+      expect(k.v, soz).toBe(true);
+      expect(s.koruma.paraHakki(), soz).toBe(false);
+    }
+    for (const soz of ['iki olsun', 'evet ama iki latte', 'tamam bir de su al']) {
+      const { s, soyle } = kur();
+      await soyle('bir latte kredi kartı');
+      void s.para(SORU, true);
+      await gec(OKUMA_YEDEK_MS + 500);
+      await soyle(soz);
+      s.vazgec();
+      expect(s.koruma.paraHakki(), soz).toBe(true);
+    }
+  });
+
   it('kişi değişince (kilit, çıkış) soru vazgeçilmiş olur ve önceki kişinin sözü silinir', async () => {
     const { s, soyle, izle, defter } = kur();
     await soyle('bir latte kredi kartı');

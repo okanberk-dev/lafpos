@@ -283,6 +283,7 @@ describe('Asistanın ödemesi: yanıtı kaybolan istek', () => {
       teyit: async () => true,
       koruma: { ...asistanKorumasi(sozDefteri()), paraHakki: () => true, sozdeGecer: () => true },
       bekleyenKalem: () => false,
+      isSirada: () => false,
       yazdir: () => {},
       nushaBurada: () => false,
       ac: () => {},

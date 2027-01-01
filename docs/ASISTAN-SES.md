@@ -383,15 +383,17 @@ ajanın sözü onay koduna ulaşmaz.
   bütünüyle tek bir onay sözüyse sayılır ("evet", "onaylıyorum", "yap", "kesin"; "evet ama bekle" sayılmaz).
 - **İkinci onay yalnız ekrana dokunarak** verilir; düğmesi iki saniye kapalı başlar (çift dokunuş geçmesin). "Hayır", "dur",
   "vazgeç" her aşamada geçerlidir.
-- Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır. Ekrandaki soruya söylenen "evet" yeni
-  satışa hak vermez.
+- Bir söz (bir basış ya da yazılan bir ileti) en çok **bir** satış ya da ödeme yaptırır. Ekrandaki soruya söylenen "evet" ya
+  da "tamam" yeni satışa hak vermez ("tamam" onay da sayılmaz).
 - 60 saniye içinde aynı adisyondan ya da aynı tutarda ikinci ödeme istenirse ekran önce bunu söyler, sonra iki kez sorar. Aynı
   ekleme yinelenirse geri sayım yerine sorulur.
 - Kasada bir şey yazan araç kişinin sözünün bitmesini bekler: düğme bırakılmadan ve dökümü gelmeden istek gitmez; çağrıdan sonra söz
   uzadıysa ("bir latte… yok, iki") o çağrı yapılmaz. Sırası gelen çağrı çalışmadan hemen önce söze bir daha bakılır.
-- Yanıtı gelmeyen eklemede kart "eklenmiş olabilir, adisyona bakın" der; aynısı yeniden istenirse aynı gönderim kimliğiyle gider,
-  kasa ikinci kez yazmaz. "Geri al" yarım kalırsa kart neyin silindiğini ve neyin durduğunu yazar; masanın adisyonunu ekleme açtıysa
-  ve kalem kalmadıysa adisyon kapanır.
+- Yanıtı gelmeyen eklemede kart "eklenmiş olabilir, adisyona bakın" der; aynısı bir dakika içinde yeniden istenirse aynı
+  gönderim kimliğiyle gider, kasa ikinci kez yazmaz; daha sonra istenirse yeni istek olabilir, dokunuşla sorulur.
+- "Geri al" yalnız asistanın eklediğini siler: satırın adedi sonradan değiştiyse (mağazada yeniden okutulan ürün aynı satırı artırır)
+  ona dokunmaz, "ekrandan iptal edin" der. Yarım kalırsa kart neyin silindiğini ve neyin durduğunu yazar. Masanın adisyonunu ekleme
+  açtıysa, kalem kalmadıysa ve sırada başka iş yoksa adisyon kapanır.
 - Ödeme alma yetkisi olmayan kişide satış ve ödeme sorulmadan reddedilir, satış adisyonu açılmaz.
 - Soru açıkken hesap başka cihazda değişirse ödeme alınmaz. Görüşme koparsa soru ekranda kalır ve dokunarak biter, iş yinelenmez;
   yanıtı gelmeyen ödemede yukarıdaki kural (aynı istek kimliği) geçerlidir. Pencere kapanırsa, görüşme bitirilirse ya da oturum
@@ -490,7 +492,8 @@ metni, bitmiş görüşmenin sonucunun yenisine düşmemesi, kartının yalnız 
 çalışmaması, kapanışın nedeni),
 `tests/sesli-onay.test.ts` (basış, söz, iki aşama, geri sayım, yineleme; saf), `tests/asistan-sorusu.test.ts` (ekrandaki soru),
 `tests/kasa-asistan-ses.test.ts` (sahte ses istemcisiyle olay sırası: ajan "evet" uydurunca, aynı basışta iki evet gelince, döküm
-araçtan sonra gelince, soru okunmadan evet denince, kişi değişince ve görüşme kopunca para işi yapılmaz), `tests/asistan-izi.test.ts`
+araçtan sonra gelince, soru okunmadan evet denince, kişi değişince ve görüşme kopunca para işi yapılmaz;
+rastgele olay sırasıyla düğme basılı değilken mikrofonun göndermediği), `tests/asistan-izi.test.ts`
 (denetim kaydı), e2e "Kasa asistanı sesle" (gerçek paket, sahte mikrofon ve sahte bağlantı; altı boyut, iki tema),
 `tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: rol, şube ve opak kişi gider, ayar kapalıyken istek
 yok, anahtar ya da etkin ajan yoksa kapalı, eski kasa, imza, şube ve kişi başına günlük ve dakikalık sınır, sesin ayrı

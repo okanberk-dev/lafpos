@@ -384,7 +384,7 @@ describe('söz başına tek para işi ve yineleme', () => {
     const k = asistanKorumasi(sozDefteri());
     expect(k.belirsizEkleme('masa', 'x', 'a1')).toBeNull();
     k.eklemeBelirsiz('masa', 'x', { adisyonId: 'a1', kimlik: 'kimlik-1' });
-    expect(k.belirsizEkleme('masa', 'x', 'a1')).toBe('kimlik-1');
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toEqual({ kimlik: 'kimlik-1' });
     expect(k.belirsizEkleme('masa', 'y', 'a1'), 'başka içerik').toBeNull();
     // Masada artık başka adisyon var: eski kimlik orada yazılmamış eklemeyi yazılmış gösterirdi; dokunuşla sorulur
     expect(k.belirsizEkleme('masa', 'x', 'a2')).toBeNull();
@@ -392,6 +392,12 @@ describe('söz başına tek para işi ve yineleme', () => {
     k.eklendi('masa', 'x');
     expect(k.belirsizEkleme('masa', 'x', 'a1')).toBeNull();
     expect(k.eklemeTekrari('masa', 'x')).toBe(true);
+    // Dakikalar sonra aynısı istenirse yineleme değil yeni istek olabilir: eski kimlik gitmez, kişiye sorulur
+    k.eklemeBelirsiz('masa', 'x', { adisyonId: 'a1', kimlik: 'kimlik-2' });
+    await gec(YINELEME_MS);
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toEqual({ kimlik: 'kimlik-2' });
+    await gec(1);
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toEqual({ kimlik: null });
   });
 
   it('ad kişinin son sözünde geçiyor mu: ek alır ("latteyi"), sözcüklerin hepsi aranır, model uydurduysa geçmez', () => {
