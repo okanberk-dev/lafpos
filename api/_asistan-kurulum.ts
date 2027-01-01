@@ -10,7 +10,8 @@
  * Yarıda kalma: işaret (rastgele, yalnız bu kurulumun Redis'inde) ajandan önce, ajanın kimliği araçlardan önce, her aracın
  * kimliği sonrakinden önce kaydedilir. Ajan oluşup kimliği kaydedilemediyse sonraki çalıştırma onu etiketindeki işaretle
  * bulur; aynı adlı ya da aynı genel etiketli başka ajan (başka işletmenin AsilPOS'u aynı hesabı kullanabilir) alınmaz.
- * Kimliği kaydedilmiş ajan ElevenLabs'te silindiyse etiket ARANMAZ (ajanın kopyası etiketi de taşır): yeni ajan, yeni işaret.
+ * Kimliği kaydedilmiş ajan ElevenLabs'te silindiyse etiket ARANMAZ (ajanın kopyası etiketi de taşır, araçları ortaktır): yeni
+ * ajan, yeni işaret, yeni araçlar.
  *
  * Yazılan her ayar geri okunur. `GUVENLIK_KODLARI`'ndan biri tutmazsa ajan etkinleşmez ve kasaya adres verilmez; öbür
  * ayarlar tutmazsa yalnız söylenir. Gizli değer hiçbir çıktıya yazılmaz.
@@ -478,7 +479,19 @@ const HAZIR_ARACLAR = `${PROMPT}.built_in_tools`;
 /** Kasanın ajanında olmaması gerekenler: MCP sunucusu, bilgi tabanı ve ElevenLabs'in hazır araçları (numaraya aktarma…) */
 const EK_ALANLAR = [`${PROMPT}.mcp_server_ids`, `${PROMPT}.native_mcp_server_ids`, `${PROMPT}.knowledge_base`] as const;
 
-/** Ajanın yönetilen alanları; `ajan`: bugünkü hâli (hazır araçlar adlarıyla, null yazılarak kapatılır) */
+/** Yazılacak izinler: bizimkiler ve ajanda bugün açık olan başka her izin adıyla false (PATCH adı geçmeyeni açık bırakır) */
+function yazilacakIzinler(bugunku: unknown): Json {
+  const out = structuredClone({ conversation_config_override: KASA_IZINLERI }) as Json;
+  for (const yol of acikIzinler(bugunku).filter((x) => !KASA_ACIK_IZINLER.includes(x))) {
+    const adimlar = yol.split('.');
+    let n = out;
+    for (const k of adimlar.slice(0, -1)) n = n[k] = nesne(n[k]);
+    n[adimlar.at(-1)!] = false;
+  }
+  return out;
+}
+
+/** Ajanın yönetilen alanları; `ajan`: bugünkü hâli (açık izinler adlarıyla kapatılır, hazır araçlara adlarıyla null yazılır) */
 function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly string[], a: KasaAjanAyari, ajan: Json = {}): Alan[] {
   const c = 'conversation_config';
   const p = 'platform_settings';
@@ -499,7 +512,7 @@ function kasaAlanlari(aracKimlikleri: readonly string[], etiketler: readonly str
     {
       kod: 'izinler',
       yol: `${p}.overrides`,
-      deger: { conversation_config_override: KASA_IZINLERI },
+      deger: yazilacakIzinler(oku(ajan, `${p}.overrides`)),
       // Yalnız bizim yazdıklarımız değil, açık kalan HER izin bakılır
       tutar: (v) => farklar({ conversation_config_override: { agent: { language: true }, conversation: { text_only: true } } }, v).length === 0 && acikIzinler(v).every((x) => KASA_ACIK_IZINLER.includes(x)),
       zorunlu: true,
@@ -578,7 +591,7 @@ export interface KasaKurCiktisi {
 }
 
 /** Dolu olması ajanın başka iş için kullanıldığını gösteren alanlar */
-const DOLULUK_ALANLARI = [`${PROMPT}.prompt`, 'conversation_config.agent.first_message', `${PROMPT}.tool_ids`, `${PROMPT}.tools`, HAZIR_ARACLAR, ...EK_ALANLAR, 'phone_numbers', 'whatsapp_accounts', 'procedures', 'workflow.edges'];
+const DOLULUK_ALANLARI = [`${PROMPT}.prompt`, 'conversation_config.agent.first_message', `${PROMPT}.tool_ids`, `${PROMPT}.tools`, HAZIR_ARACLAR, ...EK_ALANLAR, `${PROMPT}.custom_llm`, 'platform_settings.data_collection', 'platform_settings.evaluation.criteria', 'phone_numbers', 'whatsapp_accounts', 'procedures', 'workflow.edges'];
 
 /**
  * Ortamdaki ajan kasaya verilebilir mi: YALNIZ elle açılmış boş ajan. Kurulum istemi, ilk iletiyi ve araç listesini ezer;
@@ -613,9 +626,10 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
     if (ajan) nasil = 'var';
     else {
       // ElevenLabs'te silinmiş. Eski işaret aranmaz: onu taşıyan ajan silinenin kopyasıdır, sahibi başka iş için
-      // değiştirmiş olabilir. Yeni işaret, yarıda kalırsa sonraki basışın da kopyayı almamasını sağlar
+      // değiştirmiş olabilir. Yeni işaret, yarıda kalırsa sonraki basışın da kopyayı almamasını sağlar. Kopya eski araç
+      // kayıtlarını da kullanır: onlar bırakılır, yeni ajanın araçları yeniden oluşur
       oncekiYok = true;
-      Object.assign(kayit, { isaret: yeniIsaret(), ajan: null, etkin: false });
+      Object.assign(kayit, { isaret: yeniIsaret(), ajan: null, araclar: {}, etkin: false });
     }
   }
   const isaret = isaretEtiketi(kayit.isaret);
@@ -692,7 +706,8 @@ export async function kasaKur(g: KasaKurGirdisi): Promise<KasaKurCiktisi> {
     ayniAraclar: KASA_ARACLARI.length - yeni - degisen,
     ayarlar,
     izin: g.kuru ? await istemci.yazmaIzni() : 'var',
-    degisiklikVar: nasil !== 'var' || yeni + degisen > 0 || ayarlar.length > 0 || !kayit.etkin,
+    // Ajanda fark yokken kaydın sürümü eskiyse de onaylanabilir (yalnız kayıt yenilenir): yoksa kart "Güncelle"de kalırdı
+    degisiklikVar: nasil !== 'var' || yeni + degisen > 0 || ayarlar.length > 0 || !kayit.etkin || kayit.surum !== kurulumSurumu(ayar),
     // Ajanın yönetilen alanlarının bugünkü değerleri de özettedir: istem gibi değeri ekranda yazılmayan bir alan
     // önizlemeden sonra değiştiyse de yeni önizleme istenir
     onay: createHash('sha256')

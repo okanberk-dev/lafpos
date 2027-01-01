@@ -101,6 +101,10 @@ describe('kasa asistanının kurulum uçları', () => {
     // Yeni sürüm başka ayar getirince kart "Güncelle" der
     store.set(KAYIT, JSON.stringify({ ...kayit(), surum: 'eski' }));
     expect((await durum()).body).toMatchObject({ etkin: true, guncel: false });
+    // Ajanda fark olmasa da onaylanabilir: kart "Güncelle"de takılı kalmaz
+    const uc = await onizle();
+    expect(uc.body).toMatchObject({ ajan: 'var', degisiklikVar: true, ayarlar: [] });
+    expect((await kur(uc.body.onay)).body).toMatchObject({ etkin: true, guncel: true });
   });
 
   it('yalnız sahip, üye girişiyle ve aynı kökenden; başkası ElevenLabs’e hiç gidemez', async () => {

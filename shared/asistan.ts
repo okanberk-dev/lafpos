@@ -150,7 +150,7 @@ export interface KasaKurulumPlani {
   /** `yeni`: ayrı ajan oluşur; `var`: kurulu ajan; `bulundu`: yarıda kalan kurulumun ajanı; `ortam`: Vercel'e girilen boş ajan */
   ajan: 'yeni' | 'var' | 'bulundu' | 'ortam';
   ajanAdi: string;
-  /** Daha önce kurulan ajan ElevenLabs'te bulunamadı (silinmiş): kopyası varsa ona da dokunulmaz, kasa başka ajana geçer */
+  /** Daha önce kurulan ajan ElevenLabs'te bulunamadı (silinmiş): kopyasına ve eski araçlara dokunulmaz, kasa başka ajana geçer */
   oncekiYok: boolean;
   /** Vercel'deki ajan kimliği bu işe uygun değil (boş değil, başka bir kurulumun ya da bulunamadı): ona dokunulmaz */
   ortamAtlandi: boolean;
@@ -160,6 +160,7 @@ export interface KasaKurulumPlani {
   ayarlar: KasaAyarDegisikligi[];
   /** ElevenLabs anahtarının ajan yazma izni (yan etkisiz yoklama) */
   izin: 'var' | 'yok' | 'bilinmiyor';
+  /** Onaylanacak bir şey var mı; `ayarlar` boş ve araçlar aynıysa ajana yazılmaz, yalnız kurulum kaydı yenilenir */
   degisiklikVar: boolean;
   /** Önizlemenin özeti: kurulum yalnız bununla ve plan hâlâ aynıysa yapılır */
   onay: string;

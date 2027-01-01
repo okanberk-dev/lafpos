@@ -162,9 +162,11 @@ function KurulumPenceresi({ onClose }: { onClose: () => void }) {
 function Plan({ p }: { p: KasaKurulumPlani }) {
   const t = useUzaktanT();
   const ad = { ad: p.ajanAdi };
+  // Ajanda fark yok ama onay verilebilir: yalnız kurulum kaydı yenilenir
+  const yalnizKayit = p.ajan === 'var' && !p.ayarlar.length && !p.yeniAraclar && !p.degisenAraclar;
   const satirlar = [
     p.oncekiYok ? t('asistanKurulum.oncekiYok') : null,
-    p.ajan === 'yeni' ? t('asistanKurulum.ajan.yeni', ad) : p.ajan === 'var' ? t('asistanKurulum.ajan.var', ad) : p.ajan === 'bulundu' ? t('asistanKurulum.ajan.bulundu', ad) : t('asistanKurulum.ajan.ortam', ad),
+    p.ajan === 'yeni' ? t('asistanKurulum.ajan.yeni', ad) : p.ajan === 'var' ? t(yalnizKayit ? 'asistanKurulum.ajan.yalnizKayit' : 'asistanKurulum.ajan.var', ad) : p.ajan === 'bulundu' ? t('asistanKurulum.ajan.bulundu', ad) : t('asistanKurulum.ajan.ortam', ad),
     p.yeniAraclar ? t('asistanKurulum.arac.yeni', { n: p.yeniAraclar }) : null,
     p.degisenAraclar ? t('asistanKurulum.arac.degisen', { n: p.degisenAraclar }) : null,
     p.ayniAraclar ? t('asistanKurulum.arac.ayni', { n: p.ayniAraclar }) : null,

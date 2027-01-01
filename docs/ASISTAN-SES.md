@@ -359,19 +359,22 @@ yeni önizleme ister). Vercel'in önizleme dağıtımından kurulmaz.
 
 - **Yazabildiği yerler bir izin listesidir** (`YazmaKapisi`, `kasaKur`): Redis kaydındaki ajan ve araç kimlikleri, yeni ajan ve
   yeni araç oluşturma. Kayıtta ajan yokken `ELEVENLABS_POS_AGENT_ID` doluysa ve o ajan **boşsa** o kullanılır. Boş ajanın istemi,
-  ilk iletisi, aracı, ElevenLabs'in hazır aracı, MCP sunucusu, bilgi tabanı, iş akışı ve bağlı numarası yoktur
-  (`kasayaUygun`). Biri doluysa, ajan başka bir kurulumun işaretini (`asilpos-kasa-<işaret>`) taşıyorsa ya da Uzaktan'ın
+  ilk iletisi, aracı, ElevenLabs'in hazır aracı, MCP sunucusu, bilgi tabanı, kendi dil modeli, topladığı veri, başarı ölçütü,
+  iş akışı ve bağlı numarası yoktur (`kasayaUygun`). ElevenLabs'in panelinden hazır ilk iletiyle açılan ajan da dolu sayılır. Biri doluysa, ajan başka bir kurulumun işaretini (`asilpos-kasa-<işaret>`) taşıyorsa ya da Uzaktan'ın
   asistanı kuruluysa ona dokunulmaz, ayrı ajan açılır. Korunan ajanlar (telefon ajanı dahil) kimliklerinin
   özetiyle tanınır; onlara yazma hem kapıda hem ağ katmanında durur.
 - **İkinci basış yeni ajan açmaz.** Rastgele bir işaret ajandan önce, ajanın kimliği araçlardan önce, her aracın kimliği
   sonrakinden önce kaydedilir. Ajan oluşup kimliği kaydedilemediyse sonraki kurulum onu etiketindeki işaretle bulur; işareti
   taşımayan aynı adlı ajan alınmaz.
 - **Kurulu ajan ElevenLabs'te silindiyse** etiket aranmaz: silinenin kopyası etiketi de taşır ve üstüne yazılırdı. Önizleme
-  ajanın bulunamadığını söyler, onaylanınca yeni ajan yeni işaretle oluşur; kopyaya dokunulmaz.
+  ajanın bulunamadığını söyler, onaylanınca yeni ajan yeni işaretle ve kendi araçlarıyla oluşur. Kopyaya ve onun da kullandığı
+  eski araç kayıtlarına dokunulmaz; eski araçlar ElevenLabs'te kalır, isterseniz oradan silersiniz.
 - **Önizlemeden sonraki değişiklik görülür.** Onay yalnız ekrandaki satırları değil, ajanın bütün yönetilen alanlarının o anki
   değerini (istem dahil) özetler: biri bu arada değiştiyse hiçbir şey yazılmaz, yeni önizleme istenir.
 - **Elle eklenen hazır araç, MCP sunucusu ve bilgi tabanı** kasanın ajanında olmaz: önizlemede "Kaldırılır" diye görünür,
-  onaylanınca boşaltılır. Ajanın adı, etiketleri ve yönetilmeyen öbür alanları kalır.
+  onaylanınca boşaltılır. Elle açılan başka geçersiz kılma izinleri de adıyla kapatılır: tek basış yeter. Ajanın adı,
+  etiketleri ve yönetilmeyen öbür alanları kalır.
+- **Ajan zaten yeni sürümün ayarlarındaysa** onay ajana yazmaz, yalnız kurulum kaydını yeniler; pencere bunu söyler.
 - **Yazılan geri okunur.** Tutmayan ayar ekranda söylenir. Giriş zorunluluğu (`enable_auth`), geçersiz kılma izinleri, istem, araç
   listesi, elle eklenenlerin kalkması, kasaya giden olaylar ya da ses kaydının kapalı olması tutmazsa (`GUVENLIK_KODLARI`) ajan
   etkinleşmez, kasaya adres verilmez. ElevenLabs'in reddettiği model, ses ya da sınır ayarı kurulumu durdurmaz: öbürleri yazılır,

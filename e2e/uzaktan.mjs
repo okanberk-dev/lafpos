@@ -368,11 +368,11 @@ export const REMOTE_STATES = [
         onaylar.push(r.request().postDataJSON());
         return r.fulfill(json({ ...durum, etkin: true, guncel: true, at: Date.now(), tutmayan: ['dinleme'] }));
       });
-      const ac = async () => {
+      const ac = async (satir = '10 kasa aracı eklenir') => {
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByRole('button', { name: 'Kasa asistanını kur', exact: true }).click({ timeout: 15_000 });
         const pencere = page.getByRole('dialog', { name: 'Kasa asistanı' });
-        await pencere.getByText('10 kasa aracı eklenir', { exact: false }).waitFor({ timeout: 8000 });
+        await pencere.getByText(satir, { exact: false }).waitFor({ timeout: 8000 });
         return pencere;
       };
       let pencere = await ac();
@@ -385,6 +385,13 @@ export const REMOTE_STATES = [
       await pencere.getByText('Kasa asistanı hazır').waitFor({ timeout: 8000 });
       await pencere.getByText('ElevenLabs şu ayarları almadı: Dinleme modeli').waitFor({ timeout: 5000 });
       if (JSON.stringify(onaylar) !== '[{"onay":"e2e-onay"}]') throw new Error(`kasa asistanı: onay beklenen gibi değil ${JSON.stringify(onaylar)}`);
+      // Ajan zaten yeni sürümün ayarlarında: onay yine verilebilir, pencere yalnız kaydın yenileneceğini söyler
+      const ilkPlan = { ...plan };
+      Object.assign(plan, { ajan: 'var', oncekiYok: false, ortamAtlandi: false, yeniAraclar: 0, ayniAraclar: 10, ayarlar: [], izin: 'var' });
+      pencere = await ac('10 kasa aracı aynı kalır');
+      await pencere.getByText('yalnız kurulum kaydı yenilenir', { exact: false }).waitFor({ timeout: 5000 });
+      await pencere.getByRole('button', { name: 'Onayla ve güncelle', exact: true }).waitFor({ timeout: 5000 });
+      Object.assign(plan, ilkPlan);
       // Taranan durum önizlemedir (en uzun içerik)
       pencere = await ac();
       return async () => {
