@@ -2131,16 +2131,20 @@ export async function runFlows(ctx) {
     [
       // Kasa içi asistan (docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS Uzaktan'ın oturum ucu ve ElevenLabs'in bağlantısı
       // tarayıcıda taklit edilir; araç (kasa_satis_yap) gerçek kasa sunucusunda kişinin yetkisiyle çalışır. "1 latte kredi kartı":
-      // tezgâh satışı açılır, kartla ödenir, adisyon kapanır; sonuç kartı ekranda görünür. Bilgisayarda, telefonda ve en dar
-      // telefonda (üst çubuğa düğme eklenir)
+      // tezgâh satışı açılır, kartla ödenir, adisyon kapanır; sonuç kartı ekranda görünür, odak yazı alanına döner. Bilgisayarda,
+      // telefonda ve en dar telefonda (üst çubuğa düğme eklenir). Kasa bilgisayarında ses de açılabilir (otomatik kilit 5 dk) ama
+      // mikrofon izni yoktur: F8 yazılı görüşmeyi kapatmaz; yetkili PIN'i penceresi açıkken hiçbir şey yapmaz
       'Kasa asistanı: "1 latte kredi kartı" yazılınca tezgâh satışı açılır, kartla ödenir ve kapanır',
       async () => {
         await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
         const latte = seed.boot.products.find((p) => p.name === 'Latte');
         assert(latte, 'kurulum menüsünde Latte yok');
-        await api.call('patron', 'PUT', '/admin/settings', { asistan: true });
+        const adisyon = await api.call('kasa', 'POST', '/orders', { type: 'masa', tableId: seed.tables[6].id, guests: 1 });
+        await api.call('kasa', 'POST', `/orders/${adisyon.id}/items`, { items: [{ productId: simple.id, qty: 1 }] });
         try {
           for (const viewport of ['dokunmatik-pc', 'telefon', 'kucuk-telefon']) {
+            const sesAcilir = viewport === 'dokunmatik-pc';
+            await api.call('patron', 'PUT', '/admin/settings', { asistan: true, autoLockMinutes: sesAcilir ? 5 : 0 });
             const once = new Set((await api.call('patron', 'GET', '/orders?status=tum&limit=200')).map((o) => o.id));
             const gelen = [];
             await withPage(ctx, viewport, 'kasa', async (page) => {
@@ -2172,7 +2176,10 @@ export async function runFlows(ctx) {
                 });
               });
               await go(ctx, page, '/masalar');
-              await page.getByRole('button', { name: 'Kasa asistanı', exact: true }).filter({ visible: true }).first().click();
+              const dugme = page.getByRole('button', { name: 'Kasa asistanı', exact: true }).filter({ visible: true }).first();
+              const ipucu = await dugme.getAttribute('title');
+              assert(!ipucu || ipucu.includes('F8') === sesAcilir, `ses ${sesAcilir ? 'açılır' : 'açılmaz'}, ipucu: ${ipucu}`);
+              await dugme.click();
               const pencere = page.getByRole('dialog', { name: 'Kasa asistanı' });
               await pencere.getByText('Hazır. Ne yapalım?').waitFor({ timeout: 8000 });
               await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan.png` });
@@ -2211,7 +2218,33 @@ export async function runFlows(ctx) {
               await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-satis.png` });
               const overflow = await overflowReport(page);
               assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
-            });
+              // Soru kapanınca odak yazı alanına döner: sıradaki satış fareye dokunmadan yazılır
+              const alan = pencere.getByLabel('Asistana yazın');
+              await page.waitForFunction((e) => document.activeElement === e, await alan.elementHandle(), { timeout: 4000 });
+              if (!sesAcilir) return;
+              // Mikrofon izni yok: neden yazar, yazılı görüşme sürer (yeni görüşme hakkı harcanmaz)
+              await page.keyboard.press('F8');
+              await pencere.getByRole('alert').getByText(/^Mikrofon /).waitFor({ timeout: 8000 });
+              await alan.waitFor();
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-mikrofon-yok.png` });
+              const gorusmeler = () => gelen.filter((m) => m.type === 'conversation_initiation_client_data').length;
+              assert(gorusmeler() === 1, `mikrofon açılamadı, ${gorusmeler()} görüşme açıldı`);
+              await page.keyboard.press('Escape');
+              await pencere.waitFor({ state: 'detached', timeout: 4000 });
+              // Yetkili PIN'i penceresi açıkken F8 hiçbir şey yapmaz: asistan onun üstüne açılmaz
+              await go(ctx, page, `/adisyon/${adisyon.id}`);
+              await page.getByRole('button', { name: 'İşlemler', exact: true }).click();
+              await page.getByRole('button', { name: /^Ödenmez kapat/ }).click();
+              const neden = page.getByRole('dialog', { name: 'Ödenmez kapat · kimin adına?' });
+              await neden.getByRole('group', { name: 'Personel', exact: true }).getByRole('button', { name: /^Garson/ }).click();
+              await neden.getByRole('button', { name: 'Ödenmez kapat', exact: true }).click();
+              const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
+              await onay.waitFor({ timeout: 8000 });
+              await page.keyboard.press('F8');
+              await page.waitForTimeout(500);
+              assert(!(await pencere.count()), 'PIN penceresi açıkken F8 asistanı açtı');
+              assert(await onay.isVisible(), 'F8 PIN penceresini kapattı');
+            }, sesAcilir ? [/istek 403: POST \/api\/orders\/[^/]+\/comp/, /konsol: Failed to load resource: .*403/] : undefined);
             const baslangic = gelen.find((m) => m.type === 'conversation_initiation_client_data');
             assert(baslangic?.conversation_config_override?.conversation?.text_only === true, 'görüşme yalnız metin kipinde başlamadı');
             // İstem ajanda durur: kasa istem göndermez, yalnız değişkenleri verir; kaynağı kasa (webhook saklamaz)
@@ -2227,14 +2260,15 @@ export async function runFlows(ctx) {
             assert(a.payments.length === 1 && a.payments[0].methodName === 'Kredi kartı' && a.payments[0].amount === a.total, `ödeme beklenen gibi değil: ${JSON.stringify(a.payments)}`);
           }
         } finally {
-          await api.call('patron', 'PUT', '/admin/settings', { asistan: false });
+          await api.call('patron', 'PUT', '/admin/settings', { asistan: false, autoLockMinutes: seed.boot.settings.autoLockMinutes ?? 0 });
+          await api.call('mudur', 'POST', `/orders/${adisyon.id}/cancel`, { reason: 'Uçtan uca test' });
         }
       },
     ],
     [
       // Sesle konuşma (docs/ASISTAN-SES.md "Sesle konuşma"): Chromium'un sahte mikrofonu, ElevenLabs'in gerçek paketi ve taklit
       // edilen bağlantı. Mikrofon yalnız basılıyken ses gönderir; ajan "onaylandı" dese de ödeme alınmaz; birinci evet soru
-      // okunduktan sonraki yeni basışla sesle verilir, ikincisi ekrana dokunarak. İki temada, telefon, tablet ve küçük kasada
+      // okunduktan sonraki yeni basışla sesle verilir, ikincisi ekrana dokunarak. İki temada, telefon (yatay da), tablet ve küçük kasada
       'Kasa asistanı sesle: basılı tutunca dinler, ödeme sesli evet ve ekrandaki ikinci onayla alınır',
       async () => {
         await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
@@ -2244,7 +2278,7 @@ export async function runFlows(ctx) {
         /** Ajanın sorusunun sesi: bir saniyelik alçak ton (pcm 16 kHz) */
         const okunan = Buffer.from(Int16Array.from({ length: 16_000 }, (_, i) => Math.round(2000 * Math.sin(i / 8))).buffer).toString('base64');
         try {
-          for (const [viewport, rol] of [['kucuk-pc', 'kasa'], ['kucuk-telefon', 'kasa'], ['tablet', 'kasa'], ['koyu', 'patron'], ['koyu-telefon', 'patron']]) {
+          for (const [viewport, rol] of [['kucuk-pc', 'kasa'], ['kucuk-telefon', 'kasa'], ['tablet', 'kasa'], ['koyu', 'patron'], ['koyu-telefon', 'patron'], ['yatay-telefon', 'kasa']]) {
             const once = new Set((await hepsi()).map((o) => o.id));
             const yeniler = async () => (await hepsi()).filter((o) => !once.has(o.id));
             let ajan = null;
@@ -2332,6 +2366,12 @@ export async function runFlows(ctx) {
               await bekle(() => sonuclar.length === 2, 'ikinci çağrı yanıtsız kaldı');
               assert(sonuclar[1].bekleyenIslem === true, `ikinci çağrı: ${JSON.stringify(sonuclar[1])}`);
               await soru.getByRole('button', { name: 'Ödemeyi al', exact: true }).waitFor();
+              const ekranda = async (d, ne) => {
+                const k = await d.boundingBox();
+                assert(k && k.height >= 44 && k.y >= 0 && k.y + k.height <= page.viewportSize().height, `${ne} ekranda değil: ${JSON.stringify(k)}`);
+              };
+              await ekranda(mikrofon, 'soru açıkken mikrofon düğmesi');
+              await ekranda(soru.getByRole('button', { name: 'Ödemeyi al', exact: true }), 'Ödemeyi al');
               const soruTasma = await overflowReport(page);
               assert(soruTasma.page <= 1 && !soruTasma.items.length, `soruda yatay taşma: ${JSON.stringify(soruTasma)}`);
               await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-ses-soru.png` });
@@ -2341,6 +2381,7 @@ export async function runFlows(ctx) {
               soz('evet');
               const onayla = soru.getByRole('button', { name: /^Onayla: ₺/ });
               await onayla.waitFor({ timeout: 8000 });
+              await ekranda(onayla, 'Onayla');
               // İkinci "evet" sesle verilemez
               await page.waitForTimeout(1600);
               await basili();
