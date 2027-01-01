@@ -214,6 +214,12 @@ export function sesIstemcisi(b: SesBagi) {
   };
   const sus = (hemen = false) => {
     acikKaldi = false;
+    // Az önce bırakılan düğmenin kuyruğu da beklemez (PIN penceresi, odağın gitmesi)
+    if (hemen && kuyruk) {
+      clearTimeout(kuyruk);
+      kuyruk = null;
+      g?.setMicMuted(true);
+    }
     if (!gorunum.dinliyor) return;
     defter.birakti();
     etkinlik = Date.now();
@@ -381,7 +387,8 @@ export function sesIstemcisi(b: SesBagi) {
       baslangic = etkinlik = bildirim = Date.now();
       saat = setInterval(tik, TIK_MS);
       goster({ asama: 'acik' });
-      if (!engelli && (parmak || acikKaldi)) dinle();
+      // Kapatan basış sürüyorsa dinlenmez: bırakılınca da susturan olmazdı
+      if (!engelli && ((parmak && !parmak.kapatir) || acikKaldi)) dinle();
     } catch (e) {
       if (!surer()) return;
       kapat();
