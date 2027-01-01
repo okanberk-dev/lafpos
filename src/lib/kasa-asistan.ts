@@ -86,11 +86,12 @@ export interface AsistanOrtami {
  * Kartın bir metni: sözlük anahtarı ve değerleri (ekran etkin dilde `t()` ile yazar) ya da `ham`: veri (kalem satırı,
  * ürün adı) ya da zaten ekranın dilinde gelen metin (sunucunun hatası, `errorMessage`). Ajana giden metin ayrıdır, Türkçe
  */
-export type KartMetni = { anahtar: DilAnahtari; degerler?: Degerler } | { ham: string };
+export type KartMetni = { anahtar: DilAnahtari; degerler?: Degerler; /** Satırın `{adisyon}` yer tutucusu (adı ekranın dilinde) */ adisyon?: KartMetni } | { ham: string };
 
 /** Ekranda araç sonucunun kartı (ajanın yanıtından ayrı: kişi ne olduğunu kendi gözüyle görür) */
 export interface SonucKarti {
-  ton: 'ok' | 'bekliyor' | 'uyari';
+  /** `bilgi`: yalnız gösterir (gün özeti, açık adisyonlar), kasada bir şey yapılmadı */
+  ton: 'ok' | 'bekliyor' | 'uyari' | 'bilgi';
   /** Kartın adisyonu ("#12 B3", "#14 Tezgâh"); başlıktaki `{adisyon}` yer tutucusu bununla dolar */
   adisyon?: KartMetni;
   baslik: KartMetni;
@@ -101,7 +102,7 @@ export interface SonucKarti {
 
 /** Kartın ekrandaki metinleri: `cevir` etkin dilin `t`'si (testte `cevir('en', …)`) */
 export function kartMetinleri(kart: SonucKarti, cevir: (anahtar: DilAnahtari, degerler?: Degerler) => string): { baslik: string; satirlar: string[] } {
-  const yaz = (m: KartMetni, ek?: Degerler) => ('ham' in m ? m.ham : cevir(m.anahtar, { ...m.degerler, ...ek }));
+  const yaz = (m: KartMetni, ek?: Degerler): string => ('ham' in m ? m.ham : cevir(m.anahtar, { ...m.degerler, ...(m.adisyon ? { adisyon: yaz(m.adisyon) } : {}), ...ek }));
   const adisyon = kart.adisyon ? yaz(kart.adisyon) : null;
   return { baslik: yaz(kart.baslik, adisyon != null ? { adisyon } : undefined), satirlar: kart.satirlar.map((m) => yaz(m)) };
 }
@@ -584,14 +585,30 @@ const urunAra: Arac = async (o, p) => {
   };
 };
 
+/**
+ * Gün özeti ve açık adisyonların tutarları ajana (ElevenLabs'e) HİÇ gitmez: yalnız ekrandaki kartta görünür. Sesli
+ * asistanda da rakam tezgâhta yüksek sesle okunmaz
+ */
+const EKRANDA_NOTU = 'Rakamlar kişinin ekranındaki kartta. Yalnız ekranda olduğunu söyle; tutar söyleme, tahmin etme';
+/** Kartta en çok adisyon satırı */
+const KARTTA_ADISYON = 15;
+
 const acikListesi: Arac = async (o) => {
   const acik = await acikAdisyonlar(o);
   const simdi = o.simdi();
+  const dakika = (x: OrderDTO) => Math.max(0, Math.round((simdi - x.openedAt) / 60_000));
+  const ajana = { tamam: true, sayi: acik.length, adisyonlar: acik.slice(0, 30).map((x) => ({ adisyon: adisyonAdi(x), dakika: dakika(x), kalem: x.items.filter((i) => !i.voided).length })) };
+  if (!acik.length) return { ajana };
   return {
-    ajana: {
-      tamam: true,
-      sayi: acik.length,
-      adisyonlar: acik.slice(0, 30).map((x) => ({ adisyon: adisyonAdi(x), tutar: tl(x.total), kalan: tl(x.total - x.paid), dakika: Math.max(0, Math.round((simdi - x.openedAt) / 60_000)), kalem: x.items.filter((i) => !i.voided).length })),
+    ajana: { ...ajana, not: EKRANDA_NOTU },
+    kart: {
+      ton: 'bilgi',
+      baslik: sozluk('asistan.kart.acikAdisyonlar', { n: acik.length }),
+      satirlar: [
+        ...acik.slice(0, KARTTA_ADISYON).map((x): KartMetni => ({ ...(x.paid ? { anahtar: 'asistan.kart.acikKalan', degerler: { tutar: tl(x.total), kalan: tl(x.total - x.paid), dk: dakika(x) } } : { anahtar: 'asistan.kart.acikSatir', degerler: { tutar: tl(x.total), dk: dakika(x) } }), adisyon: kartAdisyonu(x) })),
+        ...(acik.length > KARTTA_ADISYON ? [sozluk('asistan.kart.dahaAdisyon', { n: acik.length - KARTTA_ADISYON })] : []),
+        sozluk('asistan.kart.acikToplam', { tutar: tl(acik.reduce((a, x) => a + x.total - x.paid, 0)) }),
+      ],
     },
   };
 };
@@ -619,17 +636,20 @@ const gunOzeti: Arac = async (o) => {
     o.get<{ products: { name: string; size: string; qty: number; revenue: number }[] }>('/reports/products'),
   ]);
   const acik = await acikAdisyonlar(o);
-  // Maliyet ve kâr alanları hiç okunmaz: yalnız ad, adet ve ciro (rapor.maliyet olsa da bu kanaldan gitmez)
+  const enCok = urun.products.slice(0, 5).map((x) => `${x.qty}× ${[x.name, x.size].filter(Boolean).join(' ')}`);
+  // Maliyet ve kâr alanları hiç okunmaz (rapor.maliyet olsa da asistan göstermez)
   return {
-    ajana: {
-      tamam: true,
-      ciro: tl(ozet.netSales),
-      fisSayisi: ozet.receipts,
-      ortalamaFis: tl(ozet.avgCheck),
-      odemeler: ozet.payments.slice(0, 8).map((x) => ({ tur: x.name, tutar: tl(x.amount), adet: x.count })),
-      enCokSatanlar: urun.products.slice(0, 5).map((x) => ({ urun: [x.name, x.size].filter(Boolean).join(' '), adet: x.qty, ciro: tl(x.revenue) })),
-      acikAdisyon: acik.length,
-      acikTutar: tl(acik.reduce((a, x) => a + x.total - x.paid, 0)),
+    ajana: { tamam: true, ekranda: true, not: EKRANDA_NOTU },
+    kart: {
+      ton: 'bilgi',
+      baslik: sozluk('asistan.kart.gunOzeti'),
+      satirlar: [
+        sozluk('asistan.kart.ciro', { tutar: tl(ozet.netSales) }),
+        sozluk('asistan.kart.fis', { n: ozet.receipts, tutar: tl(ozet.avgCheck) }),
+        ...ozet.payments.slice(0, 8).map((x) => ham(`${hazirAd('odeme', x.name)}: ${tl(x.amount)} (${x.count})`)),
+        ...(enCok.length ? [sozluk('asistan.kart.enCok', { liste: enCok.join(', ') })] : []),
+        sozluk('asistan.kart.acikOzet', { n: acik.length, tutar: tl(acik.reduce((a, x) => a + x.total - x.paid, 0)) }),
+      ],
     },
   };
 };
@@ -895,7 +915,7 @@ export function gecersizKilmaReddi(ham: string): boolean {
 /**
  * Soket kapanınca gösterilen neden: ElevenLabs görüşmeyi kabul ettiyse (`conversation_initiation_metadata` geldi) yok,
  * görüşme bitti. Hiç açılmadıysa bağlantı. Açılıp kabul gelmeden kapandıysa: geçersiz kılma reddiyse (`error` olayı ya da
- * kapanışın nedeninde "override") kurulum betiği bu sürümle yeniden çalıştırılmalı (sahibin işi); başka bir nedense
+ * kapanışın nedeninde "override") ajan bu sürümün ayarlarıyla kurulmamış: sahibi Uzaktan'daki Asistan kartından günceller; başka bir nedense
  * (kota, ElevenLabs'in hatası, kopan ağ) kurulum söylenmez, yeniden denenir
  */
 export function kapanisNedeni(k: { acildi: boolean; basladi: boolean; reddedildi: boolean; neden?: string }): DilAnahtari | null {

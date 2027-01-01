@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UyeGecmisiYaniti, type UyeSubeIstegi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
-import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
+import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti, KASA_KURULUM_ONIZLE_YOLU, KASA_KURULUM_YOLU, type KasaKurulumDurumu, type KasaKurulumPlani, type KasaKurulumSonucu } from '@shared/asistan';
 import type { Dil } from '@shared/dil';
 import type { BootstrapDTO } from '@shared/types';
 import { ApiError, get, post } from './api';
@@ -260,6 +260,24 @@ export const asistanAyarSorgusu = queryOptions({
 
 /** Asistan ayarını değiştirir (yalnız gönderilen alan); yanıt yeni ayar */
 export const asistanAyarYaz = (istek: AsistanAyarIstegi) => post<AsistanAyarYaniti>(ASISTAN_AYAR_YOLU, istek);
+
+/**
+ * Kasa asistanının kurulum durumu (yalnız sahip; api/_asistan.ts `kurulumUcu`): kurulu mu, bu sürümün ayarlarıyla mı. Kart
+ * açılınca bir kez okunur, yoklanmaz
+ */
+export const kasaKurulumSorgusu = queryOptions({
+  queryKey: ['asistan', 'kasa-kurulum'] as const,
+  queryFn: () => get<KasaKurulumDurumu>(KASA_KURULUM_YOLU),
+  staleTime: 5 * 60_000,
+  refetchInterval: false,
+  refetchOnWindowFocus: false,
+});
+
+/** Kurulumun kuru çalıştırması: hiçbir şey yazmaz */
+export const kasaKurulumOnizle = () => post<KasaKurulumPlani>(KASA_KURULUM_ONIZLE_YOLU);
+
+/** Önizlemesi onaylanan kurulum (`onay`: planın özeti; plan değiştiyse bulut yazmaz) */
+export const kasaKurulumYap = (onay: string) => post<KasaKurulumSonucu>(KASA_KURULUM_YOLU, { onay });
 
 /**
  * Asistanın son görüşmeleri (yalnız sahip; api/_asistan.ts `gecmisUcu`): özet, süre, kanal, rapor sayısı. Kart açılınca bir

@@ -2149,7 +2149,7 @@ export async function runFlows(ctx) {
                   json: {
                     signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_e2e_pos&conversation_signature=e2e',
                     bitis: new Date(Date.now() + 900_000).toISOString(),
-                    dinamikDegiskenler: { isletme: 'Deneme', kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
+                    dinamikDegiskenler: { sube_turu: 'kafe', kullanici_rolu: 'Kasiyer / Barista', kaynak: 'kasa' },
                   },
                 }),
               );
@@ -2160,7 +2160,7 @@ export async function runFlows(ctx) {
                   gelen.push(m);
                   if (m.type === 'conversation_initiation_client_data') {
                     ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_e2e' } }));
-                    // Ortak ajanın Uzaktan için yazılmış karşılaması: kasada gösterilmez
+                    // Ajanın kendiliğinden karşılaması kasada gösterilmez
                     ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: 'Merhaba, raporlarınızı sorabilirsiniz' } }));
                   }
                   if (m.type === 'user_message')
@@ -2190,16 +2190,16 @@ export async function runFlows(ctx) {
               await pencere.getByText(/^Latte satıldı: /).waitFor({ timeout: 15_000 });
               await pencere.getByText('Yapıldı', { exact: true }).waitFor();
               await pencere.getByText('Ödendi, kapandı', { exact: true }).waitFor();
-              assert(!(await pencere.getByText('Merhaba, raporlarınızı sorabilirsiniz').count()), 'ortak ajanın Uzaktan karşılaması kasada göründü');
+              assert(!(await pencere.getByText('Merhaba, raporlarınızı sorabilirsiniz').count()), 'ajanın karşılaması kasada göründü');
               await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-satis.png` });
               const overflow = await overflowReport(page);
               assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
             });
             const baslangic = gelen.find((m) => m.type === 'conversation_initiation_client_data');
             assert(baslangic?.conversation_config_override?.conversation?.text_only === true, 'görüşme yalnız metin kipinde başlamadı');
-            // Ajan Uzaktan'la ortak: kasa görüşmesi istemi kendi istemiyle geçersiz kılar, kaynağı kasa (webhook saklamaz)
-            const istem = baslangic?.conversation_config_override?.agent?.prompt?.prompt ?? '';
-            assert(istem.includes('kasa_satis_yap') && !istem.includes('{{'), 'kasa görüşmesi kasanın istemiyle başlamadı');
+            // İstem ajanda durur: kasa istem göndermez, yalnız değişkenleri verir; kaynağı kasa (webhook saklamaz)
+            assert(!baslangic?.conversation_config_override?.agent, 'kasa görüşmesi ajanın ayarını geçersiz kılmaya çalıştı');
+            assert(baslangic?.dynamic_variables?.sube_turu === 'kafe' && baslangic?.dynamic_variables?.yanit_dili === 'Türkçe', 'kasa görüşmesinin değişkenleri eksik');
             assert(baslangic?.dynamic_variables?.kaynak === 'kasa', 'kasa görüşmesinin kaynağı yok');
             const yeni = (await api.call('patron', 'GET', '/orders?status=tum&limit=200')).filter((o) => !once.has(o.id));
             assert(yeni.length === 1, `asistan ${yeni.length} adisyon açtı`);
