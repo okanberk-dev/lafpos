@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.144.0 (1 Ocak 2027)
+
+- Kasa asistanı AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından tek düğmeyle kurulur: önce ne oluşacağını ve
+  hangi ayarın değişeceğini görür, sonra onaylarsınız. Gün özetinin ve açık adisyonların tutarları artık yalnız kasanın
+  ekranında görünür.
+
 ## 0.143.2 (31 Aralık 2026)
 
 - 1 Ocak 2027'de bilgi fişinin yerine gelen "tahsilat belgesi" ve "yemek kartı ödeme belgesi", Pavo'yla alınan ödemede adisyonda ve

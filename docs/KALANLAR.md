@@ -16,6 +16,10 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
 
 ## 0. Şu anki durum (31 Aralık 2026)
 
+- **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** Düğmeye
+  basılmadan hiçbir şey değişmez. Gerçek ElevenLabs'e karşı denenmedi. Sahibin işi: ElevenLabs anahtarına Agents yazma izni verip
+  (önizleme eksikse söyler) Erişim › Asistan kartından kurmak, kasada bir deneme görüşmesi açmak. Sıradaki dilim kasada ses:
+  bulutun sesli sınırı, tek kullanımlık adres ve ajanın ses ayarları hazır; mikrofonlu ekran ve sesin seçimi yapılmadı.
 - **Ağa bağlı fiş yazıcısına ulaşılamayınca kasa söyler (0.143.0, göç yok; docs/04-YAZARKASA.md §4.1).** Yarım kasa işi kalmadı;
   adres işinin sahip isterse yapılacak dilimleri panel deposunda `docs/planlar/kalan/devir/kasa-adres.md`'de. Mağazada denenecek:
   ağdaki yazıcıyı kapatıp kartlı ödeme al: ödeme ekranında nüshanın basılamadığı yazar, yazıcı açılınca nüsha bir kez kendiliğinden
@@ -47,7 +51,7 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
   `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
   Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
 - **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili");
-  kurulum betiği kasa asistanından bu yana çalıştırılmadıysa bir kez çalıştırılmalı. Türkçe görüşme izne bakmaz.
+  kurulum betiği 0.51.0'dan bu yana çalıştırılmadıysa bir kez çalıştırılmalı. Türkçe görüşme izne bakmaz.
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
@@ -231,10 +235,11 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
   açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar). Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu
   gizlenmez, tek tek gizlenir → (2) Kasa Asistanı (`docs/ASISTAN-SES.md`): Uzaktan'daki yazılı sohbet, sahibin gördüğü
   görüşme geçmişi (0.50.0) ve kasanın içindeki yazılı asistan (0.51.0; "1 latte kredi kartı" satışı açar ve ödemeyi alır)
-  ana dalda; üçü aynı ElevenLabs ajanını kullanır. Gerçek ElevenLabs'e karşı denendiği kayıtlı değil (testler sahte
-  bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3'ün telaffuz sözlüğü. Kasa içi asistan için yeni değer girilmez:
-  kurulum betiği 0.51.0 ile bir kez yeniden çalıştırılır (kasa araçları ve istem izni), sonra kasada Yönetim › Ayarlar ›
-  Kasa asistanı açılır (varsayılan kapalı). Asistan AsilPOS Uzaktan'ın Vercel projesinde beş değer girilmeden kapalı ve
+  ana dalda. Gerçek ElevenLabs'e karşı denendiği kayıtlı değil (testler sahte
+  bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3'ün telaffuz sözlüğü. Kasa içi asistanın ajanı ayrıdır (0.144.0):
+  yalnız `ELEVENLABS_API_KEY` ister ve AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartındaki "Kasa asistanını kur"
+  ile (önizleme, onay) kurulur, sonra kasada Yönetim › Ayarlar › Kasa asistanı açılır (varsayılan kapalı). Kasada ses henüz
+  yok; bulutta sesin ayrı sınırı ve ajanın ses ayarları hazır. Uzaktan'daki sohbet, Vercel projesinde beş değer girilmeden kapalı ve
   zararsızdır (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
   `ELEVENLABS_WEBHOOK_SECRET`; ajan ElevenLabs'te önceden açılır, kurulum betiği önce `--kuru` ile okunur; adımlar aynı
   belgede "Kurulum betiği"). Öneri: bas-konuş, yazılı sohbet gerçek anahtarlarla bir kez denendikten sonra yazılsın →
@@ -245,7 +250,7 @@ Son güncelleme: 31 Aralık 2026 (0.143.1'e kadar her şey ana dalda).
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
 - **Marina'daki 16 yerel Kenya kopyası satışta kalır (sahip, 14 Aralık 2026):** bilerek satılıyor; satıştan kaldırılmaz,
   ikiz temizliğinde de dokunulmaz.
-- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez
+- **Sahipte:** kasa asistanının kurulum düğmesi ve ilk deneme görüşmesi; Uzaktan'daki sohbetin beş ortam değeri (yukarıda); merkez
   penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); duvar kâğıdı taslağının onayı (§4 "İşletmeye
   özel logo alanı"; işaretin köşede mi ortada mı duracağı da ona bağlı).
   Kenya'ya özgü olanlar aşağıda, Kenya bölümünün "Hâlâ sahipte"sinde.
