@@ -32,6 +32,7 @@ import { type PayConfirm, payConfirmFor } from '@shared/odeme-onay';
 import type { Permission } from '@shared/permissions';
 import type { BootstrapDTO, OrderDTO, OrderItemDTO, PaymentMethodDTO, ProductDTO, Size } from '@shared/types';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import { ekAcik } from '@shared/profil-ekranlari';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { kodluMetin } from '@shared/uyari-kodlari';
 import { tokenOperatorFor } from '@shared/yemek-karti';
@@ -139,7 +140,7 @@ export interface SonucKarti {
 
 /** Hemen yapılan işin geri alınması: eklenen kalemler ya da Tükendi/Satışa aç */
 export type GeriAl =
-  | { tur: 'ekleme'; adisyonId: string; adisyon: KartMetni; kalemler: string[] }
+  | { tur: 'ekleme'; adisyonId: string; adisyon: KartMetni; kalemler: { id: string; ad: string }[]; /** Masanın adisyonunu bu ekleme açtı: geri alınınca kalem kalmazsa kapanır */ actik: boolean }
   | { tur: 'satista'; ne: 'urun' | 'secenek'; id: string; ad: string; satista: boolean };
 /** "Geri al" kartta bu kadar görünür: sunucunun onaysız silme süresinden kısadır (server/services/orders.ts `VOID_GRACE_MS`) */
 export const GERI_AL_MS = 60_000;
@@ -435,6 +436,7 @@ const ekrandan = (neden: string, kart: KartMetni): Odeme => ({ durum: 'ekrandan'
 const odemeHatasi = (neden: string, kart: KartMetni = ham(neden)): Odeme => ({ durum: 'hata', neden, kart });
 /** Ödemenin alınıp alınmadığı bilinmiyor: ne "alındı" ne "alınmadı" denir, asistan yinelemez */
 const belirsiz = (neden: string, kart: KartMetni = ham(neden)): Odeme => ({ durum: 'belirsiz', neden, kart });
+const ODEME_YETKISI = 'Bu kişinin ödeme alma yetkisi yok';
 const oncekiBelirsiz = (): Odeme => belirsiz('Bu adisyonun önceki ödemesinin sonucu belli değil; asistan bir şey göndermedi', sozluk('asistan.kart.oncekiBelirsiz'));
 
 /**
@@ -450,6 +452,8 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
 
 async function odemeyiYurut(o: AsistanOrtami, order: OrderDTO, method: PaymentMethodDTO, verilen: number | null): Promise<Odeme> {
   const boot = o.boot();
+  // Sunucu zaten reddeder: iki kez onaylatılıp sonra "yetkiniz yok" denmesin
+  if (!o.can('odeme.al')) return odemeHatasi(ODEME_YETKISI, sozluk('asistan.kart.odemeYetkisi'));
   if (order.status !== 'acik') return odemeHatasi(`${adisyonAdi(order)} açık değil`, sozluk('asistan.kart.acikDegil'));
   if (order.extPaid || order.type === 'online' || order.platform) return ekrandan('Online ya da platform siparişi asistanla tahsil edilmez', sozluk('asistan.kart.online'));
   // Kasiyerin ekranda gönderilmemiş kalemi: ödeme onları atlayıp adisyonu kapatırdı (kalemler yalnız tarayıcıda)
@@ -731,19 +735,21 @@ const gunOzeti: Arac = async (o) => {
 /**
  * Asistanın az önce açtığı adisyona kalem girmediyse onu kapatır (kasadaki "Masayı boşalt" gibi: `POST /orders/:id/cancel`,
  * neden boş; denetimde "boş adisyon kapatıldı"). Sunucu nedensiz yalnız boş adisyonu kapatır: kalem girdiyse (yanıtı
- * alınamayan ekleme) adisyon açık kalır, ekranda görünür. Kapatılamazsa sessiz: gün sonu boş adisyonu kendisi kapatır
+ * alınamayan ekleme) adisyon açık kalır, ekranda görünür. Kapatılamazsa false: gün sonu boş adisyonu kendisi kapatır
  */
-async function bosuKapat(o: AsistanOrtami, order: OrderDTO) {
+async function bosuKapat(o: AsistanOrtami, adisyonId: string): Promise<boolean> {
   try {
-    await o.post(`/orders/${order.id}/cancel`, { reason: '' });
+    await o.post(`/orders/${adisyonId}/cancel`, { reason: '' });
+    return true;
   } catch {
-    // Boş adisyon gün sonunda kapanır
+    return false;
   }
 }
 
 const satisYap: Arac = async (o, p) => {
   const boot = o.boot();
   if (!o.can('siparis.al')) return red('Bu kişinin satış yetkisi yok');
+  if (!o.can('odeme.al')) return red(ODEME_YETKISI);
   // Önce her şey çözülür: ödeme türü, sonra satırlar. Tutmayan bir şey varsa hiçbir istek gitmez
   const t = odemeTuru(boot, p.odeme_turu);
   if ('ajana' in t) return t;
@@ -765,12 +771,12 @@ const satisYap: Arac = async (o, p) => {
   try {
     eklenen = await o.yetkiliyle((pin) => o.post<OrderDTO>(`/orders/${acilan.id}/items`, { items: kalemGovdesi(k.kalemler), hold: true, clientBatchId: o.istekKimligi(), approverPin: pin }));
   } catch (e) {
-    await bosuKapat(o, acilan);
+    await bosuKapat(o, acilan.id);
     return red(o.hataMetni(e));
   }
   // Yetkili PIN'inden vazgeçildi ya da kalem girmedi: az önce açılan boş adisyon açık kalmaz
   if (!eklenen || !eklenen.items.some((i) => !i.voided)) {
-    await bosuKapat(o, acilan);
+    await bosuKapat(o, acilan.id);
     return red(eklenen ? 'Kalemler eklenemedi' : 'Satış yapılmadı (yetkili onayından vazgeçildi)');
   }
   const order = eklenen;
@@ -779,6 +785,18 @@ const satisYap: Arac = async (o, p) => {
   o.tazele();
   return odemeSonucu(order, t.tur, r, satirlar, { ajana: 'Satış açık kaldı, kalemler ödeme alınınca bara gider', kart: sozluk('asistan.kart.satisAcik') });
 };
+
+/**
+ * Yeni eklenen kalemi bu kişi PIN'siz silebilir mi: sunucunun `voidItem` kuralı (server/services/orders.ts). İstasyonsuz
+ * ürün (bar ekranı kapalı kasada hepsi) kafede hemen "servis" yazılır ve yetkili ister; mağazada kişinin az önce eklediği
+ * satır yetkisiz silinir (`yanlisOkutma`)
+ */
+function geriAlinir(o: AsistanOrtami, order: OrderDTO, i: OrderItemDTO): boolean {
+  const boot = o.boot();
+  if (o.can('siparis.iptal')) return true;
+  if (i.createdBy !== boot.me.id) return false;
+  return i.held || i.status === 'yeni' || (ekAcik('magazaSatis', boot.profil) && !i.stationId && !order.billPrintedAt && !order.payments.length);
+}
 
 const adisyonaEkle: Arac = async (o, p) => {
   const boot = o.boot();
@@ -796,36 +814,70 @@ const adisyonaEkle: Arac = async (o, p) => {
   const hedefi = 'bos' in b ? b.bos.id : (b.adisyon.tableId ?? b.adisyon.id);
   const imza = JSON.stringify(kalemGovdesi(k.kalemler));
   const hedefAdi = 'bos' in b ? ham(b.bos.name) : kartAdisyonu(b.adisyon);
-  const tekrar = o.koruma.eklemeTekrari(hedefi, imza);
+  // Aynı eklemenin önceki denemesi yanıtsız kaldıysa aynı kimlikle yinelenir: kasa ikinci kez yazmaz, ayrıca sorulmaz
+  const yarim = 'adisyon' in b ? o.koruma.belirsizEkleme(hedefi, imza, b.adisyon.id) : null;
+  const tekrar = !yarim && o.koruma.eklemeTekrari(hedefi, imza);
   const soru: IsSorusu = { adisyon: hedefAdi, baslik: sozluk(tekrar ? 'asistan.soru.ekleTekrar' : 'asistan.soru.ekle'), satirlar: kalemSatirlari(satirlar), ...(tekrar ? { onayla: 'asistan.soru.ekleOnayla' as const } : {}) };
   if (!(await (tekrar ? o.teyit(soru) : o.geriSayim(soru))))
     return { ajana: { tamam: false, hata: 'Eklenmedi (kişi durdurdu)' }, kart: { ton: 'uyari', adisyon: hedefAdi, baslik: sozluk('asistan.kart.eklenmedi'), satirlar: kalemSatirlari(satirlar) } };
-  let order: OrderDTO;
-  let onceki: Set<string>;
+  let hedef: OrderDTO;
   try {
     // Masanın adisyonu bu arada başka cihazda açıldıysa sunucu onu döner (`createOrder`): kalem girmese de kapatılmaz,
     // o cihazın gönderilmemiş kalemleri olabilir (tezgâh satışının `bosuKapat`'ı burada yok)
-    order = 'bos' in b ? await o.post<OrderDTO>('/orders', { type: 'masa', tableId: b.bos.id }) : b.adisyon;
-    if (disarida(order)) return red(DISARIDA);
-    const hedef = order;
-    onceki = new Set(hedef.items.map((i) => i.id));
-    const eklenen = await o.yetkiliyle((pin) => o.post<OrderDTO>(`/orders/${hedef.id}/items`, { items: kalemGovdesi(k.kalemler), clientBatchId: o.istekKimligi(), approverPin: pin }));
-    // Yetkili PIN'inden vazgeçildi: eklenmedi (eskiden "bara gönderildi" dönüyordu)
-    if (!eklenen) return red('Eklenmedi (yetkili onayından vazgeçildi)');
-    order = eklenen;
+    hedef = 'bos' in b ? await o.post<OrderDTO>('/orders', { type: 'masa', tableId: b.bos.id }) : b.adisyon;
   } catch (e) {
     return red(o.hataMetni(e));
   }
+  if (disarida(hedef)) return red(DISARIDA);
+  const ac = { yol: `/adisyon/${hedef.id}`, tur: 'adisyon' as const };
+  const kimlik = yarim ?? o.istekKimligi();
+  let eklenen: OrderDTO | null;
+  try {
+    eklenen = await o.yetkiliyle((pin) => o.post<OrderDTO>(`/orders/${hedef.id}/items`, { items: kalemGovdesi(k.kalemler), clientBatchId: kimlik, approverPin: pin }));
+  } catch (e) {
+    const durum = o.hataDurumu(e) ?? 500;
+    if (durum >= 400 && durum < 500) return red(o.hataMetni(e));
+    // Yanıt gelmedi ya da kasa yarıda kaldı: kalemler bara düşmüş olabilir
+    o.koruma.eklemeBelirsiz(hedefi, imza, { adisyonId: hedef.id, kimlik });
+    o.tazele();
+    return {
+      ajana: { tamam: false, belirsiz: true, hata: 'Kasadan yanıt gelmedi; eklenmiş olabilir. Kişiye adisyona bakmasını söyle, kendiliğinden yeniden çağırma', adisyon: adisyonAdi(hedef) },
+      kart: { ton: 'bekliyor', adisyon: kartAdisyonu(hedef), baslik: sozluk('asistan.kart.ekleBelirsizBaslik'), satirlar: [...kalemSatirlari(satirlar), sozluk('asistan.kart.ekleBelirsiz')], ac },
+    };
+  }
+  // Yetkili PIN'inden vazgeçildi: eklenmedi (eskiden "bara gönderildi" dönüyordu)
+  if (!eklenen) return red('Eklenmedi (yetkili onayından vazgeçildi)');
+  const order = eklenen;
   o.koruma.eklendi(hedefi, imza);
   o.tazele();
-  const ad = adisyonAdi(order);
+  const onceki = new Set(hedef.items.map((i) => i.id));
   // Bu gönderimin kalemleri: yanıt gönderimle aynı anda okunur, yeni kalemlerin en büyük partisi bu gönderimindir
   const yeni = order.items.filter((i) => !i.voided && !i.isService && !onceki.has(i.id));
   const parti = Math.max(0, ...yeni.map((i) => i.batch));
-  const kalemler = yeni.filter((i) => i.batch === parti).map((i) => i.id);
+  const kalemler = yeni.filter((i) => i.batch === parti);
+  // Yinelenen gönderimde yeni kalem yoksa ilk deneme yazılmıştı; varsa da kimin olduğu bilinmez: "Geri al" verilmez
+  const zatenVardi = !!yarim && !yeni.length;
+  const geriAl: GeriAl | null =
+    !yarim && kalemler.length && kalemler.every((i) => geriAlinir(o, order, i))
+      ? {
+          tur: 'ekleme',
+          adisyonId: order.id,
+          adisyon: kartAdisyonu(order),
+          kalemler: kalemler.map((i) => ({ id: i.id, ad: `${i.qty}× ${satirAdi(boot, i.name, i.size, i.optionsText)}` })),
+          // Masada adisyon yoktu, dönen adisyon boş ve bu kişinin: bu ekleme açtı
+          actik: 'bos' in b && !hedef.items.length && hedef.waiterId === boot.me.id,
+        }
+      : null;
   return {
-    ajana: { tamam: true, adisyon: ad, eklenen: satirlar, durum: 'bara gönderildi', toplam: tl(order.total), kalan: tl(order.total - order.paid) },
-    kart: { ton: 'ok', adisyon: kartAdisyonu(order), baslik: sozluk('asistan.kart.eklendi'), satirlar: [...kalemSatirlari(satirlar), sozluk('asistan.kart.toplam', { tutar: tl(order.total) })], ac: { yol: `/adisyon/${order.id}`, tur: 'adisyon' }, ...(kalemler.length ? { geriAl: { tur: 'ekleme', adisyonId: order.id, adisyon: kartAdisyonu(order), kalemler } } : {}) },
+    ajana: { tamam: true, adisyon: adisyonAdi(order), eklenen: satirlar, durum: zatenVardi ? 'önceki deneme zaten eklenmişti, yeniden eklenmedi' : 'bara gönderildi', toplam: tl(order.total), kalan: tl(order.total - order.paid) },
+    kart: {
+      ton: 'ok',
+      adisyon: kartAdisyonu(order),
+      baslik: sozluk('asistan.kart.eklendi'),
+      satirlar: [...kalemSatirlari(satirlar), ...(zatenVardi ? [sozluk('asistan.kart.zatenEklenmis')] : []), sozluk('asistan.kart.toplam', { tutar: tl(order.total) })],
+      ac,
+      ...(geriAl ? { geriAl } : {}),
+    },
   };
 };
 
@@ -851,7 +903,7 @@ function tukenebilirSecenekler(boot: BootstrapDTO) {
   const satilan = urunler(boot);
   return boot.optionGroups
     .filter((g) => satilan.some((p) => p.optionGroupIds.includes(g.id)))
-    .flatMap((g) => g.items.filter((i) => i.code !== 'none').map((i) => ({ id: i.id, adlar: [i.name, `${g.name} ${i.name}`], ad: i.name })));
+    .flatMap((g) => g.items.filter((i) => i.code !== 'none').map((i) => ({ id: i.id, adlar: [i.name, `${g.name} ${i.name}`], ad: i.name, tukendi: !!i.soldOut })));
 }
 
 /** Tükendi kartının site satırı (`availabilityNotice`'in durumları, sözlükten) */
@@ -874,6 +926,8 @@ const tukendi: Arac = async (o, p) => {
   /** Ad kişinin son sözünde geçmiyorsa (ajan adı kendisi tamamladı) bir dokunuşla sorulur */
   const izinli = async (x: Adli) => o.koruma.sozdeGecer(x.adlar) || o.teyit({ baslik: sozluk(satista ? 'asistan.soru.satisaAc' : 'asistan.soru.tukendi', { ad: x.adlar[0]! }), satirlar: [] });
   const vazgecti = () => red('Yapılmadı (kişi vazgeçti)');
+  /** Zaten o durumdaysa geri alınacak bir şey yok: düğme önceki hâlin tersini yapardı */
+  const geri = (oncekiSatista: boolean, g: { ne: 'urun' | 'secenek'; id: string; ad: string }): { geriAl?: GeriAl } => (oncekiSatista === satista ? {} : { geriAl: { tur: 'satista', ...g, satista: oncekiSatista } });
   if (p.tur === 'secenek') {
     const r = adaGore(tukenebilirSecenekler(boot), ad);
     if (!r.tek) return aday(r.adaylar.length ? `"${ad}" birden çok seçeneğe uyuyor` : `"${ad}" seçeneği yok`, r.adaylar);
@@ -885,7 +939,7 @@ const tukendi: Arac = async (o, p) => {
     }
     o.tazele();
     const metin = `${r.tek.ad} ${satista ? 'satışa açıldı' : 'tükendi'}`;
-    return { ajana: { tamam: true, durum: metin }, kart: { ton: 'ok', baslik: baslik(r.tek.ad), satirlar: [], geriAl: { tur: 'satista', ne: 'secenek', id: r.tek.id, ad: r.tek.ad, satista: !satista } } };
+    return { ajana: { tamam: true, durum: metin }, kart: { ton: 'ok', baslik: baslik(r.tek.ad), satirlar: [], ...geri(!r.tek.tukendi, { ne: 'secenek', id: r.tek.id, ad: r.tek.ad }) } };
   }
   const r = adaGore(urunler(boot), ad);
   if (!r.tek) return aday(r.adaylar.length ? `"${ad}" birden çok ürüne uyuyor` : `"${ad}" menüde yok`, r.adaylar);
@@ -901,7 +955,7 @@ const tukendi: Arac = async (o, p) => {
     return red(o.hataMetni(e));
   }
   o.tazele();
-  return { ajana: { tamam: true, durum: bildirim.text }, kart: { ton: bildirim.tone === 'ok' ? 'ok' : 'bekliyor', baslik: baslik(r.tek.name), satirlar: site ? [site] : [], geriAl: { tur: 'satista', ne: 'urun', id: r.tek.id, ad: r.tek.name, satista: !satista } } };
+  return { ajana: { tamam: true, durum: bildirim.text }, kart: { ton: bildirim.tone === 'ok' ? 'ok' : 'bekliyor', baslik: baslik(r.tek.name), satirlar: site ? [site] : [], ...geri(r.tek.active, { ne: 'urun', id: r.tek.id, ad: r.tek.name }) } };
 };
 
 /**
@@ -910,20 +964,56 @@ const tukendi: Arac = async (o, p) => {
  */
 export async function geriAlCalistir(o: AsistanOrtami, g: GeriAl): Promise<SonucKarti> {
   try {
-    if (g.tur === 'satista') {
-      if (g.ne === 'secenek') await o.post(`/option-items/${g.id}/sold-out`, { soldOut: !g.satista });
-      else await o.post(`/sync/products/${g.id}/availability`, { active: g.satista });
-      return { ton: 'bilgi', baslik: sozluk(g.satista ? 'asistan.kart.satisaAcildi' : 'asistan.kart.tukendi', { ad: g.ad }), satirlar: [sozluk('asistan.kart.geriAlindi')] };
-    }
-    for (const id of g.kalemler) await o.post(`/orders/${g.adisyonId}/items/${id}/void`, { reason: 'Asistanın eklemesi geri alındı' });
-    return { ton: 'bilgi', adisyon: g.adisyon, baslik: sozluk('asistan.kart.eklemeGeriAlindi'), satirlar: [] };
+    if (g.tur === 'ekleme') return await eklemeyiGeriAl(o, g);
+    if (g.ne === 'secenek') await o.post(`/option-items/${g.id}/sold-out`, { soldOut: !g.satista });
+    else await o.post(`/sync/products/${g.id}/availability`, { active: g.satista });
+    return { ton: 'bilgi', baslik: sozluk(g.satista ? 'asistan.kart.satisaAcildi' : 'asistan.kart.tukendi', { ad: g.ad }), satirlar: [sozluk('asistan.kart.geriAlindi')] };
   } catch (e) {
-    const ekrandanIptal = o.hataKodu(e) === 'approval_required';
-    const yol = g.tur === 'ekleme' ? { ac: { yol: `/adisyon/${g.adisyonId}`, tur: 'adisyon' as const }, adisyon: g.adisyon } : {};
-    return { ton: 'uyari', baslik: sozluk(g.tur === 'ekleme' ? 'asistan.kart.eklemeGeriAlinamadi' : 'asistan.kart.geriAlinamadi'), satirlar: [ekrandanIptal ? sozluk('asistan.kart.ekrandanIptal') : ham(o.hataMetni(e))], ...yol };
+    return { ton: 'uyari', baslik: sozluk('asistan.kart.geriAlinamadi'), satirlar: [o.hataKodu(e) === 'approval_required' ? sozluk('asistan.kart.ekrandanIptal') : ham(o.hataMetni(e))] };
   } finally {
     o.tazele();
   }
+}
+
+/**
+ * Eklenen kalemleri birer birer siler. Bir kalem onay isterse öbürleri yine silinir; başka hatada durulur ve adisyon
+ * yeniden okunur (yanıtı kaybolan silme yapılmış olabilir). Yarım kalırsa kart ne silindiğini ve kalanı yazar. Masanın
+ * adisyonunu bu ekleme açtıysa ve kalem kalmadıysa adisyon kapanır
+ */
+async function eklemeyiGeriAl(o: AsistanOrtami, g: Extract<GeriAl, { tur: 'ekleme' }>): Promise<SonucKarti> {
+  const ac = { yol: `/adisyon/${g.adisyonId}`, tur: 'adisyon' as const };
+  let neden: KartMetni | null = null;
+  let son: OrderDTO | null = null;
+  for (const k of g.kalemler) {
+    try {
+      son = await o.post<OrderDTO>(`/orders/${g.adisyonId}/items/${k.id}/void`, { reason: 'Asistanın eklemesi geri alındı' });
+    } catch (e) {
+      if (o.hataKodu(e) === 'approval_required') {
+        neden ??= sozluk('asistan.kart.ekrandanIptal');
+        continue;
+      }
+      neden = ham(o.hataMetni(e));
+      son = await o.get<OrderDTO>(`/orders/${g.adisyonId}`).catch(() => son);
+      break;
+    }
+  }
+  const silindi = (k: { id: string }) => !!son?.items.find((i) => i.id === k.id)?.voided;
+  const silinen = g.kalemler.filter(silindi);
+  const kalan = g.kalemler.filter((k) => !silindi(k));
+  if (kalan.length) {
+    const liste = (l: { ad: string }[]) => ({ liste: l.map((k) => k.ad).join(', ') });
+    return {
+      ton: 'uyari',
+      adisyon: g.adisyon,
+      baslik: sozluk(silinen.length ? 'asistan.kart.eklemeYarimGeriAlindi' : 'asistan.kart.eklemeGeriAlinamadi'),
+      satirlar: [...(silinen.length ? [sozluk('asistan.kart.silinen', liste(silinen)), sozluk('asistan.kart.duran', liste(kalan))] : []), ...(neden ? [neden] : [])],
+      ac,
+    };
+  }
+  const bosKaldi = !!son && !son.items.some((i) => !i.voided);
+  // Bu cihazın sepetinde o adisyonun bekleyen kalemi varsa kişi ekranda ekleme yapıyor: adisyon açık kalır
+  const kapandi = bosKaldi && g.actik && !o.bekleyenKalem(g.adisyonId) && (await bosuKapat(o, g.adisyonId));
+  return { ton: 'bilgi', adisyon: g.adisyon, baslik: sozluk('asistan.kart.eklemeGeriAlindi'), satirlar: kapandi ? [sozluk('asistan.kart.bosKapandi')] : [], ...(kapandi ? {} : { ac }) };
 }
 
 /** Aracı başlatan kişinin oturumu kapandı (kilit, çıkış): araçtan kalan hiçbir yazma isteği gitmez */

@@ -90,6 +90,40 @@ describe('asistanın ekrandaki sorusu', () => {
     expect(defter.son()!.metin).toBe('evet');
   });
 
+  it('soruya söylenen "evet" onaydır, yeni satışa hak vermez (geç gelen döküm dahil); ret ve düzeltme yeni sözdür', async () => {
+    const { s, soyle, izle, defter } = kur();
+    await soyle('bir latte kredi kartı');
+    expect(s.koruma.paraHakki()).toBe(true);
+    const k = izle(s.para(SORU, true));
+    await gec(OKUMA_YEDEK_MS + 500);
+    await soyle('evet');
+    await gec(IKINCI_ACILIS_MS);
+    s.dokun('ikinci');
+    await gec(0);
+    expect(k.v).toBe(true);
+    expect(s.koruma.paraHakki(), 'satış bitti, kişi yeni bir şey istemedi').toBe(false);
+    // Soru dokunarak bitti, açıkken söylenen "evet"in dökümü sonra geldi
+    await soyle('bir latte daha kredi kartı');
+    expect(s.koruma.paraHakki()).toBe(true);
+    void s.para(SORU, true);
+    await gec(OKUMA_YEDEK_MS + 500);
+    defter.basti();
+    await gec(400);
+    defter.birakti();
+    s.vazgec();
+    await gec(300);
+    s.dokum('evet');
+    await gec(SOZ_BITIS_MS + 300);
+    expect(s.koruma.paraHakki(), 'geç gelen evet').toBe(false);
+    void s.para(SORU, true);
+    await gec(OKUMA_YEDEK_MS + 500);
+    await soyle('hayır iki latte kredi kartı');
+    expect(s.koruma.paraHakki(), 'düzeltme').toBe(true);
+    // Soru yokken söylenen "evet" ajanın sorusunun yanıtıdır: hak verir
+    await soyle('evet');
+    expect(s.koruma.paraHakki()).toBe(true);
+  });
+
   it('kişi değişince (kilit, çıkış) soru vazgeçilmiş olur ve önceki kişinin sözü silinir', async () => {
     const { s, soyle, izle, defter } = kur();
     await soyle('bir latte kredi kartı');
@@ -144,6 +178,21 @@ describe('asistanın ekrandaki sorusu', () => {
     expect(k3.v).toBeUndefined();
     await gec(GERI_SAYIM_MS);
     expect(k3.v).toBe(true);
+  });
+
+  it('sayım düğme zaten basılıyken açılırsa beklemede başlar: kişi konuşurken ekleme yapılmaz', async () => {
+    const { s, izle, defter } = kur();
+    defter.basti();
+    s.basti();
+    await gec(100);
+    const k = izle(s.geriSayim({ baslik: { ham: 'x' }, satirlar: [] }));
+    await gec(GERI_SAYIM_MS * 2);
+    expect(k.v).toBeUndefined();
+    defter.birakti();
+    await gec(300);
+    s.dokum('dur');
+    await gec(0);
+    expect(k.v).toBe(false);
   });
 
   it('tek dokunuşluk soru: dokunuş yapar, ret sözü ve vazgeç kapatır, "evet" sözü yapmaz', async () => {

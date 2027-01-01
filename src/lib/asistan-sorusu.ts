@@ -37,10 +37,13 @@ export type AcikSoru =
 const TIK_MS = 200;
 
 export function asistanSorulari(defter: SozDefteri) {
+  const koruma = asistanKorumasi(defter);
   /** `an`: ekranın saati (geri sayım, açılan düğme); yalnız soru açıkken ilerler */
   const depo = create<{ acik: AcikSoru | null; an: number }>(() => ({ acik: null, an: 0 }));
   let coz: ((ok: boolean) => void) | null = null;
   let saat: ReturnType<typeof setInterval> | null = null;
+  /** Sorunun açıldığı an */
+  let acildi = 0;
   /** Soruya en son verilen söz: her söz bir kez, uzayınca ve bitince birer kez daha verilir */
   let verilen = '';
   const izi = (s: Soz | null) => (s ? `${s.id}|${defter.bitti(s)}|${s.metin}` : '');
@@ -50,6 +53,7 @@ export function asistanSorulari(defter: SozDefteri) {
     coz = null;
     if (saat) clearInterval(saat);
     saat = null;
+    koruma.soruKapandi(acildi);
     depo.setState({ acik: null });
     c?.(ok);
   };
@@ -57,6 +61,7 @@ export function asistanSorulari(defter: SozDefteri) {
     if (coz) return Promise.resolve(false);
     return new Promise<boolean>((r) => {
       coz = r;
+      acildi = Date.now();
       // Soruyu açtıran söz yanıt değildir ("hayır, iki latte kart" soruyu kapatmaz)
       verilen = izi(defter.son());
       depo.setState({ acik, an: Date.now() });
@@ -109,10 +114,15 @@ export function asistanSorulari(defter: SozDefteri) {
   return {
     depo,
     defter,
-    koruma: asistanKorumasi(defter),
+    koruma,
     acikMi: () => coz != null,
     para: (soru: ParaSorusu, sesli: boolean) => ac({ tur: 'para', soru, sesli, durum: onayBaslat({ yineleme: !!soru.tekrar, simdi: Date.now() }) }),
-    geriSayim: (is: IsSorusu) => ac({ tur: 'sayim', is, sayim: geriSayimBaslat(Date.now()) }),
+    geriSayim(is: IsSorusu) {
+      const yanit = ac({ tur: 'sayim', is, sayim: geriSayimBaslat(Date.now()) });
+      // Düğme zaten basılı: kişi konuşuyor ("dur" diyecek olabilir), sayım sözü bitene dek bekler
+      if (defter.son()?.birakildi === null) sayima({ tur: 'basti' });
+      return yanit;
+    },
     teyit: (is: IsSorusu) => ac({ tur: 'teyit', is, acildi: Date.now() }),
     /** Ekrandaki düğme */
     dokun(asama: OnayAsamasi) {

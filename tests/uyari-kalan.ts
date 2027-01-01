@@ -83,7 +83,6 @@ export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
   'src/lib/deneme-fisi.tsx': { bildirim: 1, sessiz: 1 },
   'src/lib/display.ts': { yutulan: 2 },
   'src/lib/eski-depo.ts': { yutulan: 1 },
-  'src/lib/kasa-asistan.ts': { yutulan: 1 },
   'src/lib/live.ts': { yutulan: 1 },
   'src/lib/menuYenile.ts': { bildirim: 1 },
   'src/lib/okc-sepet.tsx': { bildirim: 1 },

@@ -38,8 +38,8 @@ export const GERI_SAYIM_MS = 4000;
 const EVET: ReadonlySet<string> = new Set(['evet', 'onayliyorum', 'yap', 'kesin', 'yes', 'confirm']);
 const RET: ReadonlySet<string> = new Set(['hayir', 'vazgec', 'vazgectim', 'dur', 'durdur', 'iptal', 'yok', 'olmaz', 'no', 'cancel', 'stop']);
 
-/** Söz bütünüyle tek bir onay sözü mü: cümlenin içindeki, yinelenen ya da soru olan "evet" onay değildir */
-export const evetMi = (s: string): boolean => EVET.has(anahtar(s));
+/** Söz bütünüyle tek bir onay sözü mü: cümlenin içindeki, yinelenen ya da soru olan ("Evet?") onay değildir */
+export const evetMi = (s: string): boolean => !s.includes('?') && EVET.has(anahtar(s));
 /** Açık soruda ret: ilk sözcük yeter ("hayır yanlış masa"). Fazla geniş olması zararsızdır, iş yapılmaz */
 export const retMi = (s: string): boolean => RET.has(anahtar(s).split(' ')[0]!);
 /** Söz yalnız retten mi oluşuyor ("dur", "yok dur"): "hayır, iki latte" düzeltmedir, ret değil */
@@ -121,6 +121,8 @@ export type SozDefteri = ReturnType<typeof sozDefteri>;
 /** `dokum_yok`: kişinin sözü yok; `soz_uzadi`: çağrıdan sonra kişi konuşmayı sürdürdü; `ret`: söz yalnız ret; `eski`: söz eskidi; `bitti`: görüşme bitti */
 export type SozEngeli = 'dokum_yok' | 'soz_uzadi' | 'ret' | 'eski' | 'bitti';
 const BAKMA_ARALIGI_MS = 100;
+/** Sesli söz ajanın işi istemesi için çok mu eskidi */
+const eskidi = (s: Soz): boolean => s.kaynak === 'ses' && Date.now() - Math.max(s.birakildi ?? 0, s.sonDokum ?? 0) > SOZ_GECERLI_MS;
 
 /**
  * Kasada bir şey yazan araç, kişinin sözünün bitmesini bekler: düğme bırakılmadan ve dökümü gelmeden hiçbir istek gitmez.
@@ -138,12 +140,21 @@ export async function sozuBekle(d: SozDefteri, gecerli: () => boolean): Promise<
     if (d.son() !== s || (ilkMetin && s.metin !== ilkMetin)) return { neden: 'soz_uzadi' };
     if (d.bitti(s)) {
       if (retSozu(s.metin)) return { neden: 'ret' };
-      if (s.kaynak === 'ses' && Date.now() - Math.max(s.birakildi!, s.sonDokum!) > SOZ_GECERLI_MS) return { neden: 'eski' };
-      return { soz: { ...s } };
+      return eskidi(s) ? { neden: 'eski' } : { soz: { ...s } };
     }
     if (s.birakildi != null && s.sonDokum == null && Date.now() - s.birakildi >= DOKUM_BEKLE_MS) return { neden: 'dokum_yok' };
     await new Promise((r) => setTimeout(r, BAKMA_ARALIGI_MS));
   }
+}
+
+/**
+ * Araç sırasını beklerken (önünde başka araç, ekranda soru) kişi sözünü düzelttiyse ya da söz eskidiyse nedeni. Aracı
+ * çalıştırmadan hemen önce bakılır: `sozuBekle` sözün bittiği anda sonuçlanır, sonrasını görmez
+ */
+export function sozDegisti(d: SozDefteri, s: Soz): SozEngeli | null {
+  const son = d.son();
+  if (!son || son.id !== s.id || son.metin !== s.metin) return 'soz_uzadi';
+  return eskidi(son) ? 'eski' : null;
 }
 
 // ─── İki aşamalı onay ────────────────────────────────────────────────────────
@@ -248,16 +259,31 @@ export interface Yineleme {
 /** Araçların sorduğu koruma (src/lib/kasa-asistan.ts). Yineleme kaydı görüşmeler arasında da sürer */
 export function asistanKorumasi(defter: SozDefteri) {
   let paraSozu: number | null = null;
+  /** Ekrandaki soru açıkken başlayan son söz: "evet" ise o sorunun onayıdır */
+  let onaySozu: number | null = null;
   const odemeler: { adisyonId: string; tutar: number; an: number }[] = [];
   const eklemeler = new Map<string, number>();
+  const belirsizler = new Map<string, { adisyonId: string; kimlik: string }>();
   const ekAnahtari = (hedef: string, imza: string) => JSON.stringify([hedef, imza]);
+  const istendi = (hedef: string, imza: string) => {
+    if (eklemeler.size > 50) eklemeler.delete(eklemeler.keys().next().value!);
+    eklemeler.set(ekAnahtari(hedef, imza), Date.now());
+  };
   return {
-    /** Kişinin son sözüyle bir para işi yapılabilir mi; yapılabilirse hak kullanılır (bir söz en çok bir satış ya da ödeme) */
+    /**
+     * Kişinin son sözüyle bir para işi yapılabilir mi; yapılabilirse hak kullanılır (bir söz en çok bir satış ya da ödeme).
+     * Ekrandaki soruya söylenen "evet" o sorunundur: yeni satışa hak vermez ("hayır, iki latte kart" verir)
+     */
     paraHakki(): boolean {
       const s = defter.son();
-      if (!s || s.id === paraSozu) return false;
+      if (!s || s.id === paraSozu || (s.id === onaySozu && evetMi(s.metin))) return false;
       paraSozu = s.id;
       return true;
+    },
+    /** Ekrandaki soru kapandı. Dökümü sonra gelen "evet" de o sorunundur: söz metniyle değil, başladığı anla bilinir */
+    soruKapandi(acildi: number) {
+      const s = defter.son();
+      if (s && s.basladi >= acildi) onaySozu = s.id;
     },
     /** Adlardan birinin bütün sözcükleri kişinin son sözünde geçiyor mu (ek alabilir: "latteyi") */
     sozdeGecer(adlar: readonly string[]): boolean {
@@ -280,8 +306,22 @@ export function asistanKorumasi(defter: SozDefteri) {
     },
     eklemeTekrari: (hedef: string, imza: string): boolean => Date.now() - (eklemeler.get(ekAnahtari(hedef, imza)) ?? -Infinity) <= YINELEME_MS,
     eklendi(hedef: string, imza: string) {
-      if (eklemeler.size > 50) eklemeler.delete(eklemeler.keys().next().value!);
-      eklemeler.set(ekAnahtari(hedef, imza), Date.now());
+      istendi(hedef, imza);
+      belirsizler.delete(ekAnahtari(hedef, imza));
+    },
+    /**
+     * Eklemenin yanıtı gelmedi: kasa yazmış olabilir. Gönderim kimliği saklanır; aynı adisyona aynı içerik yeniden
+     * istenirse aynı kimlikle gider, kasa ikinci kez yazmaz (server/routes/pos.ts `firstSend`)
+     */
+    eklemeBelirsiz(hedef: string, imza: string, i: { adisyonId: string; kimlik: string }) {
+      istendi(hedef, imza);
+      if (belirsizler.size > 50) belirsizler.delete(belirsizler.keys().next().value!);
+      belirsizler.set(ekAnahtari(hedef, imza), i);
+    },
+    /** Yanıtı gelmeyen eklemenin kimliği; masada artık başka adisyon varsa yok (o adisyona yazılmamıştır) */
+    belirsizEkleme(hedef: string, imza: string, adisyonId: string): string | null {
+      const i = belirsizler.get(ekAnahtari(hedef, imza));
+      return i?.adisyonId === adisyonId ? i.kimlik : null;
     },
   };
 }

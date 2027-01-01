@@ -19,6 +19,7 @@ import {
   SOZ_BITIS_MS,
   SOZ_GECERLI_MS,
   sozDefteri,
+  sozDegisti,
   sozuBekle,
   YINELEME_MS,
 } from '../src/lib/sesli-onay';
@@ -40,7 +41,7 @@ const gec = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 describe('onay ve ret sözleri', () => {
   it('onay yalnız TAM eşleşen kısa söz: cümle içindeki, yinelenen ya da soru olan "evet" onay değildir', () => {
     for (const s of ['evet', 'Evet.', ' EVET! ', 'onaylıyorum', 'Yap', 'kesin', 'yes', 'Confirm.']) expect(evetMi(s), s).toBe(true);
-    for (const s of ['evet evet', 'evet al', 'evet mi', 'evet ama nakit', 'yapma', 'evet hayır', 'tamam', 'olur', 'hı hı', '', 'yesterday']) expect(evetMi(s), s).toBe(false);
+    for (const s of ['evet evet', 'evet al', 'evet mi', 'Evet?', 'Yap?', 'Yes?', 'evet ama nakit', 'yapma', 'evet hayır', 'tamam', 'olur', 'hı hı', '', 'yesterday']) expect(evetMi(s), s).toBe(false);
   });
 
   it('ret geniştir: açık soruda ilk sözcük yeter ("hayır yanlış masa"); tek başına ret ayrıca bilinir ("hayır, iki latte" düzeltmedir)', () => {
@@ -165,6 +166,27 @@ describe('yazma aracı sözün bitmesini bekler', () => {
     expect(s.v).toEqual({ neden: 'soz_uzadi' });
     // Basılı ve henüz dökümü yok: bu çağrı önceki sözün
     expect(await sozuBekle(d, () => true)).toEqual({ neden: 'soz_uzadi' });
+  });
+
+  it('sıra beklerken söz değiştiyse ya da eskidiyse çağrı bayattır: çalıştırmadan hemen önce bir daha bakılır', async () => {
+    const d = sozDefteri();
+    d.yazdi('kahve bitti, B2 masasına bir latte');
+    const soz = { ...d.son()! };
+    expect(sozDegisti(d, soz)).toBeNull();
+    d.basti();
+    expect(sozDegisti(d, soz), 'kişi yeniden konuşmaya başladı').toBe('soz_uzadi');
+    d.birakti();
+    d.dokum('latte');
+    const ses = { ...d.son()! };
+    expect(sozDegisti(d, ses)).toBeNull();
+    await gec(200);
+    d.dokum('iki olsun');
+    expect(sozDegisti(d, ses), 'aynı basışta uzadı').toBe('soz_uzadi');
+    const uzun = { ...d.son()! };
+    await gec(SOZ_GECERLI_MS + 1000);
+    expect(sozDegisti(d, uzun)).toBe('eski');
+    d.sil();
+    expect(sozDegisti(d, uzun)).toBe('soz_uzadi');
   });
 
   it('söz tek başına ret ise, söz eskidiyse ya da görüşme bittiyse iş yapılmaz; yazılı söz hemen geçer', async () => {
@@ -356,6 +378,20 @@ describe('söz başına tek para işi ve yineleme', () => {
     expect(k.eklemeTekrari('masa-5', 'latte×2')).toBe(false);
     await gec(YINELEME_MS + 1);
     expect(k.eklemeTekrari('masa-5', 'latte×1')).toBe(false);
+  });
+
+  it('sonucu bilinmeyen ekleme: aynı adisyona aynı içerik aynı kimlikle yinelenir; sonuç öğrenilince ya da adisyon değişince değil', async () => {
+    const k = asistanKorumasi(sozDefteri());
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toBeNull();
+    k.eklemeBelirsiz('masa', 'x', { adisyonId: 'a1', kimlik: 'kimlik-1' });
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toBe('kimlik-1');
+    expect(k.belirsizEkleme('masa', 'y', 'a1'), 'başka içerik').toBeNull();
+    // Masada artık başka adisyon var: eski kimlik orada yazılmamış eklemeyi yazılmış gösterirdi; dokunuşla sorulur
+    expect(k.belirsizEkleme('masa', 'x', 'a2')).toBeNull();
+    expect(k.eklemeTekrari('masa', 'x')).toBe(true);
+    k.eklendi('masa', 'x');
+    expect(k.belirsizEkleme('masa', 'x', 'a1')).toBeNull();
+    expect(k.eklemeTekrari('masa', 'x')).toBe(true);
   });
 
   it('ad kişinin son sözünde geçiyor mu: ek alır ("latteyi"), sözcüklerin hepsi aranır, model uydurduysa geçmez', () => {
