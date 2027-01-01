@@ -66,6 +66,8 @@ interface AuditRow {
  * gösterilmez: burada olmayan kod önekinin genel adını alır (PREFIX_LABEL), o da yoksa etiket hiç çizilmez.
  */
 const ACTION_LABEL: Record<string, string> = {
+  'asistan.sesli': 'Sesli asistan',
+  'asistan.yazili': 'Yazılı asistan',
   'auth.global_lock': 'Giriş kilidi',
   'auth.pin_lock': 'PIN kilidi',
   'ayar.baglanti': 'Bağlantı bilgileri',
@@ -187,6 +189,7 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 const PREFIX_LABEL: Record<string, string> = {
+  asistan: 'Asistan',
   auth: 'Giriş',
   ayar: 'Ayar',
   cash: 'Kasa hareketi',

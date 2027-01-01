@@ -79,7 +79,7 @@ const kayit = () => JSON.parse(store.get(KAYIT)!) as KasaAjanKaydi;
 
 describe('kasa asistanının kurulum uçları', () => {
   it('önizle, onayla, kur: önizleme yazmaz; kurulum sonrası durum etkin ve güncel; ikinci basış ajan açmaz', async () => {
-    expect((await durum()).body).toEqual({ demo: false, anahtar: true, onizlemeDagitimi: false, etkin: false, guncel: false, yarim: false, at: null });
+    expect((await durum()).body).toEqual({ demo: false, anahtar: true, onizlemeDagitimi: false, etkin: false, guncel: false, ses: false, yarim: false, at: null });
     const o = await onizle();
     expect(o.status).toBe(200);
     expect(o.body).toMatchObject({ ajan: 'yeni', yeniAraclar: KASA_ARACLARI.length, izin: 'var', degisiklikVar: true });
@@ -88,7 +88,7 @@ describe('kasa asistanının kurulum uçları', () => {
 
     const k = await kur(o.body.onay);
     expect(k.status).toBe(200);
-    expect(k.body).toMatchObject({ etkin: true, guncel: true, yarim: false, tutmayan: [], at: expect.any(Number) });
+    expect(k.body).toMatchObject({ etkin: true, guncel: true, ses: true, yarim: false, tutmayan: [], at: expect.any(Number) });
     expect(kayit()).toMatchObject({ etkin: true, kim: OWNER });
     expect((await durum()).body).toMatchObject({ etkin: true, guncel: true });
     expect(store.has(KILIT)).toBe(false);

@@ -4,7 +4,7 @@ import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { type Harness, startApp } from './harness';
 import { REDIS_ONEKI } from '@shared/eski-adlar';
-import { KASA_GUNLUK_SINIR, KASA_OTURUM_BULUT_YOLU, kasaTakvimi } from '@shared/kasa-asistan';
+import { KASA_GUNLUK_SINIR, KASA_OTURUM_BULUT_YOLU, KASA_SESLI_KILIT_DK, kasaTakvimi } from '@shared/kasa-asistan';
 import { type KasaAjanKaydi, TELEFON_AJANI } from '../api/_asistan-kurulum';
 import { hataCevirisi } from '../src/lib/api';
 
@@ -23,7 +23,7 @@ const POS_AJAN = 'agent_pos_test_456';
 const KASA_AJAN = 'agent_kasa_test_789';
 const IMZALI = `wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${KASA_AJAN}&conversation_signature=imza`;
 const KAYIT_KEY = `${REDIS_ONEKI}asistan:kasa-ajan`;
-const kayit = (over: Partial<KasaAjanKaydi> = {}): string => JSON.stringify({ isaret: 'ab'.repeat(9), ajan: KASA_AJAN, araclar: {}, etkin: true, surum: 'x', at: 1, kim: null, ...over });
+const kayit = (over: Partial<KasaAjanKaydi> = {}): string => JSON.stringify({ isaret: 'ab'.repeat(9), ajan: KASA_AJAN, araclar: {}, etkin: true, ses: true, yazilanSes: null, surum: 'x', at: 1, kim: null, ...over });
 
 const store = new Map<string, string>();
 const redisLog: UpstashCall[] = [];
@@ -283,6 +283,42 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     expect(dolu.status).toBe(429);
     expect(dolu.json.error).toContain('yazarak');
     expect((await dene('yazili')).status).toBe(200);
+  });
+
+  it('sesli görüşme: kasa kilit ayarını denetler, bulut sınırları doğrulanmış ajana verir; yazılı ikisinden de etkilenmez', async () => {
+    const sesli = () => h.call<Record<string, any>>('kasa', 'POST', '/asistan/oturum', { kanal: 'sesli' });
+    try {
+      // Otomatik kilit kapalı ya da çok uzun: buluta hiç gidilmez
+      for (const dk of [0, KASA_SESLI_KILIT_DK + 1, 120]) {
+        await h.ok('patron', 'PUT', '/admin/settings', { autoLockMinutes: dk });
+        expect(await sesli(), String(dk)).toMatchObject({ status: 409, json: { code: 'asistan_ses_kilit' } });
+      }
+      expect(buluta).toEqual([]);
+      expect((await oturum()).status).toBe(200);
+      await h.ok('patron', 'PUT', '/admin/settings', { autoLockMinutes: KASA_SESLI_KILIT_DK });
+      const r = await sesli();
+      expect(r.status).toBe(200);
+      expect(r.json.signedUrl).toBe(IMZALI);
+      expect(sonGovde().kanal).toBe('sesli');
+      // ElevenLabs'in kendi sınırı tutmadı ya da ajan ses öncesi kuruldu
+      elevenlabs.length = 0;
+      for (const k of [kayit({ ses: false }), kayit({ ses: undefined })]) {
+        store.set(KAYIT_KEY, k);
+        const d = await sesli();
+        expect(d).toMatchObject({ status: 409, json: { code: 'asistan_ses', error: expect.stringContaining('yazarak') } });
+        expect(hataCevirisi(d.json.code, 409, d.json, 'en', d.json.error)).toContain('by typing');
+      }
+      expect(elevenlabs).toEqual([]);
+      expect((await oturum()).status).toBe(200);
+      // Sesin sınırı dolunca yazıya yönlendirir, iki dilde
+      store.set(KAYIT_KEY, kayit());
+      store.set([...store.keys()].find((x) => x.includes('asistan:kasa-ses-gun:'))!, String(KASA_GUNLUK_SINIR.sesli.sube));
+      const dolu = await sesli();
+      expect(dolu).toMatchObject({ status: 429, json: { code: 'asistan_ses_sinir', error: expect.stringContaining('yazarak') } });
+      expect(hataCevirisi(dolu.json.code, 429, dolu.json, 'en', dolu.json.error)).toContain('by typing');
+    } finally {
+      await h.ok('patron', 'PUT', '/admin/settings', { autoLockMinutes: 0 });
+    }
   });
 
   it('ortak anahtarla imzalayan şubelerin sınırı ayrı (gövdedeki şube); şubesiz kasa `kafe` kovasında', async () => {

@@ -28,6 +28,7 @@ import { platformRoutes } from './routes/platforms';
 import { adresKullanildi } from './lib/adres-takip';
 import { agRoutes } from './routes/ag';
 import { asistanRoutes } from './routes/asistan';
+import { asistanIziMiddleware } from './lib/asistan-izi';
 import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
 import { reservationRoutes } from './routes/reservations';
@@ -177,6 +178,8 @@ export function createApp() {
   // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts): mağaza ve yurt dışı kasada kapalı ekranın ucu 403
   // `profil_kapali`. Profil varsayılansa hiçbir uç kapanmaz
   app.use('/api/*', profilKapisiMiddleware);
+  // Asistanın yaptığı iş denetim kaydına kanalıyla da düşer (lib/asistan-izi.ts)
+  app.use('/api/*', asistanIziMiddleware);
 
   // Derleme numarası: güncelleyici yeni sürümün gerçekten açıldığını buradan anlar (guncelle.mjs)
   app.get('/api/health', (c) => c.json({ ok: true, time: Date.now(), build: installedVersion().build }));

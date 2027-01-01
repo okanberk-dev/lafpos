@@ -425,6 +425,7 @@ export const KASA_KISI_DAKIKA_SINIRI = 4;
 
 export const KASA_OTURUM_METINLERI = {
   kapali: 'Kasa asistanı kurulmadı: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından panelin sahibi kurar',
+  ses: 'Sesli asistan henüz açık değil: panelin sahibi AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından günceller. Asistanı yazarak kullanabilirsiniz',
   govde: 'İstek okunamadı',
   hiz: 'Çok sık denendi; bir dakika sonra yeniden deneyin',
   gunluk: (n: number) => `Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır`,
@@ -485,6 +486,8 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   // Eski kasa istemini kendisi gönderir: kasanın ajanında istem izni kapalı olduğundan orada görüşme başlatamaz
   const ajan = kisi ? (kayit?.etkin ? kayit.ajan : null) : ortamAjani(env) === kayit?.ajan ? null : ortamAjani(env);
   if (!ajan || korunanMi(ajan, korunanlariOku(env.ELEVENLABS_KORUNAN_AJANLAR))) return kapali();
+  // Ses dakikayla ücretli: ElevenLabs'in kendi sınırları geri okunup tutmadıysa (ya da ajan ses öncesi kurulduysa) açılmaz
+  if (kanal === 'sesli' && !kayit?.ses) return fail(409, KASA_OTURUM_METINLERI.ses, 'asistan_ses');
 
   const sube = kafe.sube ?? govde.sube ?? 'kafe';
   const nowMs = (deps.now ?? Date.now)();
@@ -500,8 +503,9 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   // Kişinin sınırı dolduysa öbür kişiler sürer: ileti bunu söyler
   const doldu = ({ sinir, kisinin }: (typeof sinirlar)[number]) => {
     const m = KASA_OTURUM_METINLERI;
-    if (kisinin) return fail(429, (kanal === 'sesli' ? m.kisiGunlukSes : m.kisiGunluk)(sinir), 'asistan_sinir', 'kisi');
-    return fail(429, (kanal === 'sesli' ? m.gunlukSes : m.gunluk)(sinir), 'asistan_sinir');
+    const kod = kanal === 'sesli' ? 'asistan_ses_sinir' : 'asistan_sinir';
+    if (kisinin) return fail(429, (kanal === 'sesli' ? m.kisiGunlukSes : m.kisiGunluk)(sinir), kod, 'kisi');
+    return fail(429, (kanal === 'sesli' ? m.gunlukSes : m.gunluk)(sinir), kod);
   };
   const sayilar = ((await deps.redis('MGET', ...sinirlar.map((x) => x.key))) as unknown[] | null) ?? [];
   const dolan = sinirlar.find((x, i) => Number(sayilar[i] ?? 0) >= x.sinir);
@@ -548,6 +552,7 @@ const kurulumDurumu = (kayit: KasaAjanKaydi | null, over: Partial<KasaKurulumDur
   onizlemeDagitimi: false,
   etkin: !!kayit?.etkin,
   guncel: !!kayit?.etkin && kayit.surum === KURULUM_SURUMU,
+  ses: !!kayit?.ses,
   yarim: !!kayit && !kayit.etkin,
   at: kayit?.at ?? null,
   ...over,
