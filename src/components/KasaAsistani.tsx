@@ -561,7 +561,7 @@ function AsistanPenceresi({ yolla, baslat, bitir, kapat, geriAl, sesNedeni, bas,
         )}
         {/* Soru açıkken küçük ekranda yer onundur */}
         <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3', soruVar && 'hidden')}>
-          <div className="min-w-0 flex-1 space-y-1 text-pretty text-xs text-muted">
+          <div className="min-w-56 flex-1 space-y-1 text-pretty text-xs text-muted">
             <p>{t(sesli ? 'asistan.ses.not' : 'asistan.not')}</p>
             {sesNedeni && <p>{t(sesNedeni)}</p>}
           </div>

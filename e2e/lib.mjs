@@ -178,9 +178,10 @@ export async function seedFloor(api) {
   return { boot, s1, s2, tz, tables };
 }
 
-export async function launchBrowser() {
+/** `args`: bu tarayıcının ek bayrakları (sesli akışın sahte mikrofonu gibi) */
+export async function launchBrowser(args = []) {
   const executablePath = process.env.ASILPOS_E2E_CHROME || undefined;
-  return chromium.launch({ headless: process.env.ASILPOS_E2E_HEADED !== '1', ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+  return chromium.launch({ headless: process.env.ASILPOS_E2E_HEADED !== '1', args, ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
 }
 
 /**
