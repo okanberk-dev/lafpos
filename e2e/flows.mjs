@@ -2187,6 +2187,23 @@ export async function runFlows(ctx) {
               assert(!small.length, `44 px altı: ${small.join(', ')}`);
               await pencere.getByLabel('Asistana yazın').fill('1 latte kredi kartı');
               await pencere.getByRole('button', { name: 'Gönder', exact: true }).click();
+              // İki aşamalı onay: tutar ekranda, iki dokunuş; ikincinin düğmesi ilk iki saniye kapalı, çift dokunuş almaz
+              const soru = pencere.getByRole('group', { name: 'Bu ödeme alınsın mı' });
+              await soru.waitFor({ timeout: 15_000 });
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-onay.png` });
+              await page.waitForTimeout(600);
+              await soru.getByRole('button', { name: 'Ödemeyi al', exact: true }).click();
+              const onayla = soru.getByRole('button', { name: /^Onayla: ₺/ });
+              await onayla.waitFor();
+              assert(await onayla.isDisabled(), 'ikinci onay hemen açıldı');
+              const odenen = async () => (await api.call('patron', 'GET', '/orders?status=tum&limit=200')).filter((o) => !once.has(o.id) && o.status === 'kapali').length;
+              assert((await odenen()) === 0, 'ilk dokunuşta ödeme alındı');
+              const olcu = await onayla.boundingBox();
+              assert(olcu && olcu.height >= 44 && olcu.y + olcu.height <= page.viewportSize().height, `onay düğmesi ekranda değil: ${JSON.stringify(olcu)}`);
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-onay2.png` });
+              const soruTasma = await overflowReport(page);
+              assert(soruTasma.page <= 1 && !soruTasma.items.length, `soruda yatay taşma: ${JSON.stringify(soruTasma)}`);
+              await onayla.click();
               await pencere.getByText(/^Latte satıldı: /).waitFor({ timeout: 15_000 });
               await pencere.getByText('Yapıldı', { exact: true }).waitFor();
               await pencere.getByText('Ödendi, kapandı', { exact: true }).waitFor();

@@ -92,7 +92,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.kasa.uyanikBar', 'kasa bilgisayarı, bar ve tablet ekranları'],
   ['ayarlar.kasa.uyanikIpucu', 'kasa bilgisayarı ve tablet ekranları'],
   ['ayarlar.kasa.asistan', 'Kasa asistanı'],
-  ['ayarlar.kasa.asistanIpucu', 'kasada yazılı asistan: soruları yanıtlar, satış yapar ve ödeme alır; AsilPOS Uzaktan bağlıyken çalışır'],
+  ['ayarlar.kasa.asistanIpucu', 'kasada yazarak ya da konuşarak kullanılan asistan: soruları yanıtlar, satış yapar ve ödeme alır; AsilPOS Uzaktan bağlıyken çalışır'],
   ['ayarlar.kasa.gorsel', 'Ürün kartlarında görsel'],
   ['ayarlar.kasa.gorselIpucu', 'sitedeki fotoğraf, kasa bilgisayarında saklanır'],
   ['ayarlar.secenek.baslik', 'Seçenekleri sor'],

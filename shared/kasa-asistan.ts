@@ -34,6 +34,11 @@ export type KasaKanali = 'yazili' | 'sesli';
 export const KASA_GUNLUK_SINIR: Readonly<Record<KasaKanali, { sube: number; kisi: number }>> = { yazili: { sube: 200, kisi: 60 }, sesli: { sube: 40, kisi: 15 } };
 /** Boşta kalan görüşme kendiliğinden biter (ms) */
 export const KASA_BOSTA_MS: Readonly<Record<KasaKanali, number>> = { yazili: 5 * 60_000, sesli: 60_000 };
+/**
+ * Sesli asistan yalnız ekranı kendiliğinden kilitleyen kasada açılır (Yönetim › Ayarlar, 1 ile bu kadar dakika arası): açık
+ * bırakılan kasada başkası konuşarak iş yaptırmasın. Kasa sunucusu da denetler (server/routes/asistan.ts)
+ */
+export const KASA_SESLI_KILIT_DK = 10;
 /** Bir satışta en çok satır ve satır başına en çok adet: daha büyüğü ekrandan girilir */
 export const SATIR_EN_COK = 10;
 export const ADET_EN_COK = 20;

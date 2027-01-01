@@ -1,45 +1,51 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Bot, Send, Sparkles } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Bot, Mic, Send, Sparkles, Undo2 } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { create } from 'zustand';
 import { aracSonucuIletisi, elevenLabsAdresiMi, gelenOlay, KULLANICI_EN_COK, kullaniciIletisi, pongIletisi } from '@shared/asistan-istemci';
-import { KASA_ASISTAN_OTURUM_YOLU, KASA_BOSTA_MS, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
+import type { DilAnahtari } from '@shared/dil';
+import { KASA_ASISTAN_OTURUM_YOLU, KASA_BOSTA_MS, type KasaKanali, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
 import type { BootstrapDTO } from '@shared/types';
 import { deviceCopyHere, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
-import { withApproval } from '@/lib/approvalStore';
+import { useApproval, withApproval } from '@/lib/approvalStore';
+import { asistanSorusu } from '@/lib/asistan-sorusu';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
-import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, gecersizKilmaReddi, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
+import { mikrofonIzniAl, sesOrtami } from '@/lib/mikrofon';
+import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, GERI_AL_MS, gecersizKilmaReddi, geriAlCalistir, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumaBagla, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
+import { type SesBitisi, SesHatasi, type SesIstemcisi, sesEngeli, sesIstemcisi, sesPaketi } from '@/lib/kasa-asistan-ses';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
 import { onSessionEnd } from '@/lib/sessionEnd';
-import { confirmDialog } from './ui/Confirm';
+import { AsistanSorusu } from './AsistanSorusu';
 import { Button, IconButton } from './ui/Button';
 import { Badge, Notice } from './ui/misc';
 import { Modal } from './ui/Modal';
 
 /**
- * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): kasada yazılı sohbet. Kasa sunucusu imzalı adresi
- * AsilPOS Uzaktan'dan alır, tarayıcı ElevenLabs'e doğrudan WebSocket'le yalnız metin bağlanır (paket yok, mikrofon yok).
+ * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): kasada yazılı sohbet ve bas konuş. Kasa sunucusu imzalı
+ * adresi AsilPOS Uzaktan'dan alır. Yazılı görüşmede tarayıcı ElevenLabs'e doğrudan WebSocket'le yalnız metin bağlanır (paket
+ * yok, mikrofon yok); sesli görüşme mikrofon düğmesi ya da F8 ile açılır (src/lib/kasa-asistan-ses.ts). Satış ve ödemeyi
+ * pencerenin altındaki soru iki kez onaylatır (AsistanSorusu.tsx), ajan onaylayamaz.
  * Ajanın araçları burada, kasanın uçlarıyla çalışır (src/lib/kasa-asistan.ts): "1 latte kredi kartı" tezgâh satışını açar,
  * ödemeyi ödeme penceresinin yolundan alır. Araçlar sırayla çalışır (iki ödeme aynı anda gitmez); satış, ekleme ya da
  * ödeme onay beklerken gelen ikincisi yapılmaz (`aracKuyrugu`).
  *
- * Görüşme pencere kapanınca sürer (sonraki satışta yeniden bağlanılmaz, günlük sınır boşa gitmez); 5 dakika boşta kalınca,
+ * Yazılı görüşme pencere kapanınca sürer (sonraki satışta yeniden bağlanılmaz, günlük sınır boşa gitmez); 5 dakika boşta kalınca,
  * "Görüşmeyi bitir"le ya da oturum kapanınca (kilit, çıkış) biter. Ayar kapalıyken (Yönetim › Ayarlar) ve sipariş alma
- * yetkisi yokken düğme de kısayol (Ctrl J) da yoktur; AsilPOS Uzaktan'da hiç yoktur.
+ * yetkisi yokken düğme de kısayollar (Ctrl J, F8) da yoktur; AsilPOS Uzaktan'da hiç yoktur.
  */
 
 const SATIR_EN_COK = 80;
 
 type Durum = 'kapali' | 'baglaniyor' | 'acik';
-type Satir = { id: number; kim: 'ben' | 'asistan' | 'sistem'; metin: string } | { id: number; kim: 'kart'; kart: SonucKarti };
+type Satir = { id: number; kim: 'ben' | 'asistan' | 'sistem'; metin: string } | { id: number; kim: 'kart'; kart: SonucKarti; /** Kartın düştüğü an ("Geri al" süresi) */ an: number };
 type YeniSatir = Satir extends infer S ? (S extends Satir ? Omit<S, 'id'> : never) : never;
 
 interface AsistanDeposu {
@@ -48,8 +54,11 @@ interface AsistanDeposu {
   satirlar: Satir[];
   hata: string | null;
   calisiyor: number;
+  /** Açık görüşme sesli mi; mikrofon açık mı; ajan konuşuyor mu */
+  sesli: boolean;
+  dinliyor: boolean;
+  konusuyor: boolean;
   ac: () => void;
-  kapat: () => void;
 }
 
 export const useKasaAsistani = create<AsistanDeposu>((set) => ({
@@ -58,12 +67,17 @@ export const useKasaAsistani = create<AsistanDeposu>((set) => ({
   satirlar: [],
   hata: null,
   calisiyor: 0,
+  sesli: false,
+  dinliyor: false,
+  konusuyor: false,
   ac: () => set({ acik: true }),
-  kapat: () => set({ acik: false }),
 }));
 
 let sayac = 0;
 const ekle = (s: YeniSatir) => useKasaAsistani.setState((x) => ({ satirlar: [...x.satirlar.slice(-SATIR_EN_COK), { ...s, id: ++sayac } as Satir] }));
+
+/** Sesli görüşmenin kendiliğinden bitişi → ekrandaki satır */
+const SES_BITISI: Record<SesBitisi, DilAnahtari> = { sessizlik: 'asistan.ses.sessizlik', sure: 'asistan.ses.sure', koptu: 'asistan.koptu', bitti: 'asistan.bitti' };
 
 /** Asistan bu kasada ve bu kişiye açık mı: ayar açık, sipariş alma yetkisi var, Uzaktan değil */
 export function useAsistanAcik(): boolean {
@@ -98,7 +112,8 @@ export function AsistanDugmesi({ yer, className }: { yer: 'ray' | 'telefon'; cla
 }
 
 /**
- * Kabuğa bir kez konur: Ctrl J kısayolu, görüşme ve pencere. Görüşme (WebSocket) burada yaşar, pencere kapansa da sürer
+ * Kabuğa bir kez konur: kısayollar (Ctrl J, F8), görüşme ve pencere. Yazılı görüşme pencere kapansa da sürer; kişi pencereyi
+ * kapatınca sesli görüşme ve açık soru kapanır
  */
 export function KasaAsistaniKoku() {
   const acikMi = useAsistanAcik();
@@ -127,18 +142,36 @@ export function KasaAsistaniKoku() {
   const guncel = useRef({ boot, can, navigate, t, dil });
   guncel.current = { boot, can, navigate, t, dil };
 
-  const bitir = (metin?: string) => {
+  const ses = useRef<SesIstemcisi | null>(null);
+
+  /** Yazılı görüşmenin bağlantısını bırakır; açık mıydı */
+  const yaziyiBirak = (): boolean => {
     kusak.current.yeni();
     if (bosta.current) clearTimeout(bosta.current);
     bosta.current = null;
     const s = ws.current;
     ws.current = null;
-    if (s) {
-      s.onclose = null;
-      s.close();
-      ekle({ kim: 'sistem', metin: metin ?? guncel.current.t('asistan.bitti') });
-    }
+    if (!s) return false;
+    s.onclose = null;
+    s.close();
+    return true;
+  };
+  const bitir = () => {
+    const sesAcikti = ses.current?.gorunum().asama === 'acik';
+    ses.current?.kapat();
+    if (yaziyiBirak() || sesAcikti) ekle({ kim: 'sistem', metin: guncel.current.t('asistan.bitti') });
     useKasaAsistani.setState({ durum: 'kapali', calisiyor: 0 });
+  };
+  /** Kişi görüşmeyi bitirdi: açık soru vazgeçilmiş sayılır */
+  const gorusmeyiBitir = () => {
+    asistanSorusu.vazgec();
+    bitir();
+  };
+  /** Kişi pencereyi kapattı: görünmeyen soruyla iş yapılmaz, mikrofon açık kalmaz */
+  const pencereyiKapat = () => {
+    asistanSorusu.vazgec();
+    if (useKasaAsistani.getState().sesli) bitir();
+    useKasaAsistani.setState({ acik: false });
   };
   const bostaKur = () => {
     if (bosta.current) clearTimeout(bosta.current);
@@ -171,7 +204,8 @@ export function KasaAsistaniKoku() {
     const on = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        useKasaAsistani.setState((s) => ({ acik: !s.acik }));
+        if (useKasaAsistani.getState().acik) pencereyiKapat();
+        else useKasaAsistani.setState({ acik: true });
       }
     };
     window.addEventListener('keydown', on);
@@ -184,7 +218,10 @@ export function KasaAsistaniKoku() {
     get: (yol) => get(yol),
     post: (yol, govde) => post(yol, govde),
     yetkiliyle: (fn) => withApproval(fn),
-    sor: (ask) => confirmDialog({ title: ask.title, body: ask.body, confirmLabel: ask.confirmLabel, cancelLabel: ask.cancelLabel, tone: ask.tone, focus: ask.focus }),
+    sor: (soru) => asistanSorusu.para(soru, false),
+    geriSayim: asistanSorusu.geriSayim,
+    teyit: asistanSorusu.teyit,
+    koruma: asistanSorusu.koruma,
     bekleyenKalem: (orderId) => sepetteBekleyen(useCart.getState(), orderId),
     yazdir: (order, payment) => printAfterPayment({ key: `odeme:${payment.id}`, boot: ortam.boot(), order, payments: [payment] }),
     nushaBurada: () => deviceCopyHere(ortam.boot()),
@@ -201,6 +238,90 @@ export function KasaAsistaniKoku() {
   };
   const ortamRef = useRef(ortam);
   ortamRef.current = ortam;
+  /** Aracı başlatan kişiye bağlı ortam: onay beklerken kişi değişirse kalan istekler gitmez. `kanal` denetim kaydına düşer */
+  const bagliOrtam = (kanal?: KasaKanali): AsistanOrtami => {
+    const kisi = oturum.current.simdi();
+    return oturumaBagla({ ...ortamRef.current, ...(kanal ? { post: (yol, govde) => post(yol, govde, { asistan: kanal }) } : {}) }, () => oturum.current.gecerli(kisi));
+  };
+  const calisiyor = (fark: 1 | -1) => useKasaAsistani.setState((x) => ({ calisiyor: Math.max(0, x.calisiyor + fark) }));
+
+  ses.current ??= sesIstemcisi({
+    mikrofon: mikrofonIzniAl,
+    yukle: sesPaketi,
+    oturum: async () => {
+      const o = await post<KasaAsistanOturumu>(KASA_ASISTAN_OTURUM_YOLU, { kanal: 'sesli' satisfies KasaKanali });
+      if (!elevenLabsAdresiMi(o.signedUrl)) throw new SesHatasi('asistan.adresHatasi');
+      return o;
+    },
+    sorular: asistanSorusu,
+    kuyruk: kuyruk.current,
+    kusak: kusak.current,
+    oturumKusagi: oturum.current,
+    ortam: () => bagliOrtam('sesli'),
+    dil: () => guncel.current.dil,
+    hataMetni: errorMessage,
+    cikis: {
+      gorunum: (g) => useKasaAsistani.setState({ durum: g.asama, sesli: g.asama !== 'kapali', dinliyor: g.dinliyor, konusuyor: g.konusuyor }),
+      satir: (kim, metin) => ekle({ kim, metin }),
+      kart: (kart) => ekle({ kim: 'kart', kart, an: Date.now() }),
+      calisiyor,
+      bitti: (neden) => {
+        useKasaAsistani.setState({ calisiyor: 0, ...(neden === 'koptu' ? { hata: guncel.current.t('asistan.koptu') } : {}) });
+        ekle({ kim: 'sistem', metin: guncel.current.t(SES_BITISI[neden]) });
+      },
+      // ElevenLabs görüşmeyi nedeniyle kapattıysa (kota, ayar) ağ sorunu denmez
+      hata: (e) =>
+        useKasaAsistani.setState({
+          hata: e instanceof ApiError ? errorMessage(e) : guncel.current.t(e instanceof SesHatasi ? e.anahtar : (e as { closeReason?: string } | null)?.closeReason ? 'asistan.baslamadi' : 'asistan.ses.acilamadi'),
+        }),
+    },
+  });
+  /** Bu cihazda ve bu ayarla ses açılamıyorsa nedeni (düğme yerine yazılır) */
+  const sesNedeni = sesEngeli(sesOrtami(boot.settings.autoLockMinutes));
+  const bas = () => {
+    const d = useKasaAsistani.getState();
+    if (!d.sesli && d.durum !== 'kapali') {
+      // Yazılı görüşmenin işi ya da sorusu sürerken ses açılmaz
+      if (d.calisiyor > 0 || asistanSorusu.acikMi()) return useKasaAsistani.setState({ acik: true });
+      yaziyiBirak();
+    }
+    useKasaAsistani.setState({ hata: null });
+    ses.current!.bas();
+    useKasaAsistani.setState({ acik: true });
+  };
+  const birak = () => ses.current!.birak();
+  const basRef = useRef(bas);
+  basRef.current = bas;
+  // F8 (kasa bilgisayarı): basılıyken dinler, pencereyi de açar. Pencere odağı giderse bırakılmış sayılır
+  useEffect(() => {
+    if (!acikMi || sesNedeni) return;
+    const f8 = (e: KeyboardEvent) => e.key === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    const indi = (e: KeyboardEvent) => {
+      if (!f8(e)) return;
+      e.preventDefault();
+      if (!e.repeat) basRef.current();
+    };
+    const kalkti = (e: KeyboardEvent) => e.key === 'F8' && birak();
+    window.addEventListener('keydown', indi);
+    window.addEventListener('keyup', kalkti);
+    window.addEventListener('blur', birak);
+    return () => {
+      window.removeEventListener('keydown', indi);
+      window.removeEventListener('keyup', kalkti);
+      window.removeEventListener('blur', birak);
+    };
+  }, [acikMi, sesNedeni]);
+  // Otomatik kilit ayarı değişip ses kapandıysa sesli görüşme biter
+  useEffect(() => {
+    if (sesNedeni && useKasaAsistani.getState().sesli) bitir();
+  }, [sesNedeni]);
+  // Yetkili PIN'i girilirken mikrofon kapalı: PIN sesten alınmaz
+  useEffect(() => {
+    ses.current!.engelle(!!useApproval.getState().pending);
+    return useApproval.subscribe((s) => ses.current!.engelle(!!s.pending));
+  }, []);
+  // Soru gelince pencere açılır: onaylar orada
+  useEffect(() => asistanSorusu.depo.subscribe((s, o) => void (s.acik && !o.acik && useKasaAsistani.setState({ acik: true }))), []);
 
   const baslat = async () => {
     if (useKasaAsistani.getState().durum !== 'kapali') return;
@@ -255,12 +376,12 @@ export function KasaAsistaniKoku() {
         bostaKur();
         // Sırayla: bir ödeme bitmeden ikinci araç başlamaz (onay penceresi de tek); satış, ekleme ya da ödeme sürerken
         // gelen ikincisi hemen "bekleyen işlem var" döner. Görüşme bu arada biterse sonuç düşer, kart yalnız oturum kapanınca
-        void aracCagrisi({ kuyruk: kuyruk.current, kusak: kusak.current, benim, oturum: { kusak: oturum.current, benim: oturum.current.simdi() } }, olay, () => aracCalistir(ortamRef.current, olay.ad, olay.parametreler), {
+        void aracCagrisi({ kuyruk: kuyruk.current, kusak: kusak.current, benim, oturum: { kusak: oturum.current, benim: oturum.current.simdi() } }, olay, () => aracCalistir(bagliOrtam('yazili'), olay.ad, olay.parametreler), {
           calisiyor: (fark) => {
-            useKasaAsistani.setState((x) => ({ calisiyor: Math.max(0, x.calisiyor + fark) }));
+            calisiyor(fark);
             if (fark < 0 && ws.current === s) bostaKur();
           },
-          kart: (kart) => ekle({ kim: 'kart', kart }),
+          kart: (kart) => ekle({ kim: 'kart', kart, an: Date.now() }),
           gonder: (cagriId, ajana) => {
             if (ws.current === s && s.readyState === WebSocket.OPEN) s.send(aracSonucuIletisi(cagriId, JSON.stringify(ajana), false));
           },
@@ -292,7 +413,12 @@ export function KasaAsistaniKoku() {
 
   const yolla = (metin: string) => {
     const m = metin.trim().slice(0, KULLANICI_EN_COK);
+    if (m && ses.current!.yaz(m)) {
+      ekle({ kim: 'ben', metin: m });
+      return true;
+    }
     if (!m || !ws.current || ws.current.readyState !== WebSocket.OPEN) return false;
+    asistanSorusu.yazdi(m);
     ws.current.send(kullaniciIletisi(m));
     yazdi.current = true;
     ekle({ kim: 'ben', metin: m });
@@ -300,24 +426,46 @@ export function KasaAsistaniKoku() {
     return true;
   };
 
+  /** Kartın "Geri al"ı: düğme hemen kalkar, sonucu yeni kart olur */
+  const geriAl = async (satir: Extract<Satir, { kim: 'kart' }>) => {
+    const g = satir.kart.geriAl;
+    if (!g) return;
+    useKasaAsistani.setState((x) => ({ satirlar: x.satirlar.map((s) => (s.id === satir.id && s.kim === 'kart' ? { ...s, kart: { ...s.kart, geriAl: undefined } } : s)) }));
+    const kisi = oturum.current.simdi();
+    const kart = await geriAlCalistir(bagliOrtam(), g);
+    if (oturum.current.gecerli(kisi)) ekle({ kim: 'kart', kart, an: Date.now() });
+  };
+
   if (!acikMi) return null;
-  return <AsistanPenceresi yolla={yolla} baslat={() => void baslat()} bitir={() => bitir()} />;
+  return <AsistanPenceresi yolla={yolla} baslat={() => void baslat()} bitir={gorusmeyiBitir} kapat={pencereyiKapat} geriAl={(s) => void geriAl(s)} sesNedeni={sesNedeni} bas={bas} birak={birak} />;
 }
 
-function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => boolean; baslat: () => void; bitir: () => void }) {
+interface PencereProps {
+  yolla: (m: string) => boolean;
+  baslat: () => void;
+  bitir: () => void;
+  kapat: () => void;
+  geriAl: (s: Extract<Satir, { kim: 'kart' }>) => void;
+  sesNedeni: DilAnahtari | null;
+  bas: () => void;
+  birak: () => void;
+}
+
+function AsistanPenceresi({ yolla, baslat, bitir, kapat, geriAl, sesNedeni, bas, birak }: PencereProps) {
   const t = useMagazaT();
   const navigate = useNavigate();
-  const { acik, durum, satirlar, hata, calisiyor, kapat } = useKasaAsistani();
+  const { acik, durum, satirlar, hata, calisiyor, sesli } = useKasaAsistani();
+  const soruVar = asistanSorusu.depo((s) => s.acik != null);
   const [metin, setMetin] = useState('');
   const liste = useRef<HTMLOListElement | null>(null);
   const alan = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     liste.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
-  }, [satirlar.length, calisiyor]);
+  }, [satirlar.length, calisiyor, soruVar]);
   useEffect(() => {
-    if (acik && durum === 'acik') requestAnimationFrame(() => alan.current?.focus({ preventScroll: true }));
-  }, [acik, durum]);
+    if (acik && durum === 'acik' && !sesli) requestAnimationFrame(() => alan.current?.focus({ preventScroll: true }));
+  }, [acik, durum, sesli]);
 
   const gonder = (e: FormEvent) => {
     e.preventDefault();
@@ -333,33 +481,37 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
       subtitle={durum === 'baglaniyor' ? t('asistan.baglaniyor') : t('asistan.altBaslik')}
       size="md"
       footer={
-        durum === 'acik' ? (
-          <form onSubmit={gonder} className="flex w-full gap-2">
-            <label htmlFor="kasa-asistan-metin" className="sr-only">
-              {t('asistan.yaz')}
-            </label>
-            <input
-              id="kasa-asistan-metin"
-              ref={alan}
-              value={metin}
-              maxLength={KULLANICI_EN_COK}
-              onChange={(e) => setMetin(e.target.value)}
-              placeholder={t('asistan.ornek')}
-              autoComplete="off"
-              enterKeyHint="send"
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-base text-ink placeholder:text-muted focus:border-[var(--band-accent)] focus:outline-none md:text-sm"
-            />
-            <Button type="submit" variant="primary" icon={<Send className="size-4" />} disabled={!metin.trim()}>
-              {t('asistan.gonder')}
-            </Button>
-          </form>
-        ) : (
-          <div className="flex w-full justify-end">
-            <Button variant="primary" icon={<Bot className="size-4" />} loading={durum === 'baglaniyor'} onClick={baslat}>
-              {t('asistan.yeniden')}
-            </Button>
-          </div>
-        )
+        <div className="flex w-full flex-col gap-3">
+          <AsistanSorusu />
+          {!sesNedeni && (sesli || !soruVar) && <MikrofonDugmesi bas={bas} birak={birak} />}
+          {soruVar ? null : durum === 'acik' ? (
+            <form onSubmit={gonder} className="flex w-full gap-2">
+              <label htmlFor="kasa-asistan-metin" className="sr-only">
+                {t('asistan.yaz')}
+              </label>
+              <input
+                id="kasa-asistan-metin"
+                ref={alan}
+                value={metin}
+                maxLength={KULLANICI_EN_COK}
+                onChange={(e) => setMetin(e.target.value)}
+                placeholder={t('asistan.ornek')}
+                autoComplete="off"
+                enterKeyHint="send"
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-base text-ink placeholder:text-muted focus:border-[var(--band-accent)] focus:outline-none md:text-sm"
+              />
+              <Button type="submit" variant="primary" icon={<Send className="size-4" />} disabled={!metin.trim()}>
+                {t('asistan.gonder')}
+              </Button>
+            </form>
+          ) : (
+            <div className="flex w-full justify-end">
+              <Button variant="primary" icon={<Bot className="size-4" />} loading={durum === 'baglaniyor'} onClick={baslat}>
+                {t('asistan.yeniden')}
+              </Button>
+            </div>
+          )}
+        </div>
       }
     >
       <div className="flex min-h-[18rem] flex-col gap-3 p-4">
@@ -374,6 +526,8 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
               <li key={s.id}>
                 <SonucKartiGorunumu
                   kart={s.kart}
+                  an={s.an}
+                  geriAl={() => geriAl(s)}
                   ac={(yol) => {
                     navigate(yol);
                     kapat();
@@ -387,7 +541,7 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
               </li>
             ),
           )}
-          {calisiyor > 0 && (
+          {calisiyor > 0 && !soruVar && (
             <li role="status" className="text-sm text-muted">
               {t('asistan.calisiyor')}
             </li>
@@ -405,8 +559,12 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <p className="min-w-0 flex-1 text-xs text-muted">{t('asistan.not')}</p>
+        {/* Soru açıkken küçük ekranda yer onundur */}
+        <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3', soruVar && 'hidden')}>
+          <div className="min-w-0 flex-1 space-y-1 text-pretty text-xs text-muted">
+            <p>{t(sesli ? 'asistan.ses.not' : 'asistan.not')}</p>
+            {sesNedeni && <p>{t(sesNedeni)}</p>}
+          </div>
           {durum !== 'kapali' && (
             <Button size="sm" variant="ghost" onClick={bitir}>
               {t('asistan.bitir')}
@@ -418,10 +576,64 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
   );
 }
 
+/**
+ * Bas konuş düğmesi: basılı tutulurken dinler, kısa dokunuş açar ve kapatır (src/lib/kasa-asistan-ses.ts). Boşluk ve Enter
+ * de basılı tutulur; ekran okuyucunun tıklaması kısa dokunuş sayılır
+ */
+function MikrofonDugmesi({ bas, birak }: { bas: () => void; birak: () => void }) {
+  const t = useMagazaT();
+  const { durum, sesli, dinliyor, konusuyor } = useKasaAsistani();
+  const tus = (e: ReactKeyboardEvent<HTMLButtonElement>, is: () => void) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) is();
+  };
+  return (
+    <Button
+      size="xl"
+      block
+      variant={dinliyor ? 'ink' : 'soft'}
+      ring={false}
+      icon={<Mic className={cn('size-5', dinliyor && 'motion-safe:animate-pulse')} />}
+      title={t('asistan.ses.ipucu')}
+      aria-pressed={dinliyor}
+      className="touch-none select-none"
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        bas();
+      }}
+      onPointerUp={birak}
+      onPointerCancel={birak}
+      onKeyDown={(e) => tus(e, bas)}
+      onKeyUp={(e) => tus(e, birak)}
+      onClick={(e) => {
+        if (e.detail !== 0) return;
+        bas();
+        birak();
+      }}
+    >
+      <span aria-live="polite">{t(dinliyor ? 'asistan.ses.dinliyor' : sesli && durum === 'baglaniyor' ? 'asistan.baglaniyor' : konusuyor ? 'asistan.ses.konusuyor' : 'asistan.ses.bas')}</span>
+    </Button>
+  );
+}
+
 const KART_TONU = { ok: 'success', bekliyor: 'blue', uyari: 'warning', bilgi: 'neutral' } as const satisfies Record<SonucKarti['ton'], string>;
 
-function SonucKartiGorunumu({ kart, ac }: { kart: SonucKarti; ac: (yol: string) => void }) {
+/** Kartın "Geri al" süresi sürüyor mu: dolunca düğme kalkar */
+function useGeriAlinir(an: number): boolean {
+  const [acik, setAcik] = useState(() => Date.now() - an < GERI_AL_MS);
+  useEffect(() => {
+    const z = setTimeout(() => setAcik(false), Math.max(0, an + GERI_AL_MS - Date.now()));
+    return () => clearTimeout(z);
+  }, [an]);
+  return acik;
+}
+
+function SonucKartiGorunumu({ kart, an, ac, geriAl }: { kart: SonucKarti; an: number; ac: (yol: string) => void; geriAl: () => void }) {
   const t = useMagazaT();
+  const geriAlinir = useGeriAlinir(an) && !!kart.geriAl;
   const { baslik, satirlar } = kartMetinleri(kart, t);
   return (
     <div className="rounded-[var(--r-tile)] border border-line bg-surface px-3 py-2.5">
@@ -436,11 +648,18 @@ function SonucKartiGorunumu({ kart, ac }: { kart: SonucKarti; ac: (yol: string) 
           ))}
         </ul>
       )}
-      {kart.ac && (
-        <div className="mt-2">
-          <Button size="sm" variant="secondary" onClick={() => ac(kart.ac!.yol)}>
-            {kart.ac.tur === 'odeme' ? t('asistan.odemeEkrani') : t('asistan.adisyonuAc')}
-          </Button>
+      {(kart.ac || geriAlinir) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {kart.ac && (
+            <Button size="sm" variant="secondary" onClick={() => ac(kart.ac!.yol)}>
+              {kart.ac.tur === 'odeme' ? t('asistan.odemeEkrani') : t('asistan.adisyonuAc')}
+            </Button>
+          )}
+          {geriAlinir && (
+            <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} onClick={geriAl}>
+              {t('asistan.kart.geriAl')}
+            </Button>
+          )}
         </div>
       )}
     </div>

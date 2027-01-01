@@ -20,12 +20,17 @@ import {
   ISLEM_BEKLIYOR,
   kalemiCoz,
   kapanisNedeni,
+  geriAlCalistir,
   kartMetinleri,
+  oturumaBagla,
   oturumuAl,
+  type ParaSorusu,
   sepetteBekleyen,
+  SOZ_BASINA_TEK,
   type SonucKarti,
   soketiKapat,
 } from '../src/lib/kasa-asistan';
+import { asistanKorumasi, sozDefteri } from '../src/lib/sesli-onay';
 import { type Harness, startApp } from './harness';
 
 const trT = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('tr', k, d);
@@ -429,7 +434,7 @@ afterAll(() => h.cleanup());
 
 function ortamOf(who: string, degis?: (b: BootstrapDTO) => BootstrapDTO, ek: Partial<AsistanOrtami> = {}) {
   let boot: BootstrapDTO;
-  const kayit = { yazdir: [] as string[], sor: [] as PayConfirm[], ac: [] as string[], postlar: [] as string[], govdeler: [] as [string, unknown][] };
+  const kayit = { yazdir: [] as string[], sor: [] as PayConfirm[], sorular: [] as ParaSorusu[], sayim: 0, teyit: 0, ac: [] as string[], postlar: [] as string[], govdeler: [] as [string, unknown][] };
   const req = async <T,>(method: string, yol: string, govde?: unknown): Promise<T> => {
     const r = await h.call<T & { error?: string; code?: string }>(who, method, yol, govde);
     if (r.status !== 200) {
@@ -448,10 +453,15 @@ function ortamOf(who: string, degis?: (b: BootstrapDTO) => BootstrapDTO, ek: Par
       return req('POST', y, g ?? {});
     },
     yetkiliyle: async (fn) => fn(),
-    sor: async (ask) => {
-      kayit.sor.push(ask);
+    // Her satış ve ödeme sorulur (`sorular`); `sor`: ödeme penceresinin kendi onayı da varsa
+    sor: async (soru) => {
+      kayit.sorular.push(soru);
+      if (soru.ask) kayit.sor.push(soru.ask);
       return true;
     },
+    geriSayim: async () => (kayit.sayim++, true),
+    teyit: async () => (kayit.teyit++, true),
+    koruma: { ...asistanKorumasi(sozDefteri()), paraHakki: () => true, sozdeGecer: () => true },
     bekleyenKalem: () => false,
     yazdir: (_order, p) => void kayit.yazdir.push(p.id),
     nushaBurada: () => false,
@@ -495,8 +505,10 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     expect(a.items[0]!.options.map((x) => x.itemId)).toEqual([NORMAL]);
     expect(a.payments.map((p) => [p.methodName, p.amount])).toEqual([['Kredi kartı', 9000]]);
     expect(kayit.yazdir).toHaveLength(1);
-    // Yazarkasa kapalı, kart: onay sorulmaz (ödeme penceresiyle aynı)
+    // Yazarkasa kapalı, kart: ödeme penceresinin kendi onayı yok; asistanın iki aşamalı sorusu hep sorulur, tutar ve
+    // kalemler sunucunun adisyonundan
     expect(kayit.sor).toEqual([]);
+    expect(kayit.sorular).toEqual([{ adisyonId: a.id, adisyon: { anahtar: 'asistan.kart.tur.tezgah', degerler: { no: a.no } }, tutar: 9000, tur: 'Kredi kartı', verilen: null, satirlar: [{ ham: '1× Zeytin Latte (Orta)' }], ask: null, tekrar: null }]);
   });
 
   it('satış her seferinde YENİ tezgâh adisyonu açar: kasiyerin ekrandaki tezgâh taslağına dokunmaz', async () => {
@@ -542,8 +554,8 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     let pencereAcildi!: () => void;
     const soruldu = new Promise<void>((r) => (pencereAcildi = r));
     const { o, kayit, tazele } = ortamOf('kasa', harici, {
-      sor: async (ask) => {
-        kayit.sor.push(ask);
+      sor: async ({ ask }) => {
+        kayit.sor.push(ask!);
         pencereAcildi();
         return onayda;
       },
@@ -757,7 +769,7 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
 
   it('telefondan yemek kartı: ödeme penceresinin onayı aynı metinle sorulur; vazgeçilince ödeme isteği gitmez', async () => {
     const harici = (b: BootstrapDTO): BootstrapDTO => ({ ...b, paymentMethods: b.paymentMethods.map((m) => (m.name === 'Multinet' ? { ...m, collectVia: 'harici' } : m)) });
-    const { o, kayit, tazele } = ortamOf('kasa', harici, { sor: async (ask) => (kayit.sor.push(ask), false) });
+    const { o, kayit, tazele } = ortamOf('kasa', harici, { sor: async ({ ask }) => (kayit.sor.push(ask!), false) });
     await tazele();
     const r = await aracCalistir(o, 'kasa_satis_yap', { kalemler: [{ urun: 'zeytin latte', adet: 1 }], odeme_turu: 'multinet' });
     expect(kayit.sor.map((x) => x.title)).toEqual([PHONE_MEAL_TITLE]);
@@ -840,7 +852,7 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     }
     // Sepet yokken telefondan yemek kartının onayı sorulur (yol açık)
     kayit.sor.length = 0;
-    await aracCalistir({ ...o, sor: async (ask) => (kayit.sor.push(ask), false) }, 'kasa_adisyonu_ode', { adisyon: 'B9', odeme_turu: 'multinet' });
+    await aracCalistir({ ...o, sor: async ({ ask }) => (kayit.sor.push(ask!), false) }, 'kasa_adisyonu_ode', { adisyon: 'B9', odeme_turu: 'multinet' });
     expect(kayit.sor.map((x) => x.title)).toEqual([PHONE_MEAL_TITLE]);
   });
 
@@ -854,6 +866,152 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
     const r = await aracCalistir(o, 'kasa_adisyonu_ode', { adisyon: 'B2', odeme_turu: 'kredi kartı' });
     expect(r.ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('ödeme ekranından') });
     expect(r.kart?.ac?.tur).toBe('odeme');
+  });
+});
+
+describe('iki aşamalı onay, söz ve geri alma (kasanın uçlarıyla)', () => {
+  const satis = { kalemler: [{ urun: 'zeytin latte', adet: 1 }], odeme_turu: 'kredi kartı' };
+  const paraYazildi = (postlar: string[]) => postlar.filter((y) => y.endsWith('/payments') || y.endsWith('/send'));
+
+  it('soru onaylanmadan hiçbir ödeme isteği gitmez; vazgeçilince satış açık kalır', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    let yanitla!: (v: boolean) => void;
+    t.o.sor = (soru) => (t.kayit.sorular.push(soru), new Promise((r) => (yanitla = r)));
+    const is = aracCalistir(t.o, 'kasa_satis_yap', satis);
+    await expect.poll(() => t.kayit.sorular.length).toBe(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(paraYazildi(t.kayit.postlar)).toEqual([]);
+    yanitla(false);
+    expect((await is).ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('vazgeçildi') });
+    expect(paraYazildi(t.kayit.postlar)).toEqual([]);
+    expect((await adisyon(t.kayit.sorular[0]!.adisyonId)).payments).toEqual([]);
+  });
+
+  it('bir söz bir para işi: model aynı sözde ikinci satışı ya da ödemeyi isterse adisyon bile açılmaz; yeni söz yeni hak', async () => {
+    const defter = sozDefteri();
+    const t = ortamOf('kasa', undefined, { koruma: asistanKorumasi(defter) });
+    await t.tazele();
+    expect((await aracCalistir(t.o, 'kasa_satis_yap', satis)).ajana).toEqual({ tamam: false, hata: SOZ_BASINA_TEK });
+    expect(t.kayit.postlar).toEqual([]);
+    defter.yazdi('1 zeytin latte kredi kartı');
+    expect((await aracCalistir(t.o, 'kasa_satis_yap', satis)).ajana).toMatchObject({ tamam: true });
+    const once = t.kayit.postlar.length;
+    expect((await aracCalistir(t.o, 'kasa_satis_yap', satis)).ajana).toEqual({ tamam: false, hata: SOZ_BASINA_TEK });
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'B12', kalemler: satis.kalemler });
+    const arada = t.kayit.postlar.length;
+    expect((await aracCalistir(t.o, 'kasa_adisyonu_ode', { adisyon: 'B12', odeme_turu: 'nakit' })).ajana).toEqual({ tamam: false, hata: SOZ_BASINA_TEK });
+    expect(arada).toBeGreaterThan(once);
+    expect(t.kayit.postlar).toHaveLength(arada);
+    defter.yazdi('B12 nakit');
+    expect((await aracCalistir(t.o, 'kasa_adisyonu_ode', { adisyon: 'B12', odeme_turu: 'nakit' })).ajana).toMatchObject({ tamam: true });
+    // Ad tutmayan istek hakkı harcamaz: kişi seçince aynı sözün işi sürer
+    defter.yazdi('1 zeytin nakit');
+    expect((await aracCalistir(t.o, 'kasa_satis_yap', { kalemler: [{ urun: 'zeytin', adet: 1 }], odeme_turu: 'nakit' })).ajana).toHaveProperty('adaylar');
+    expect((await aracCalistir(t.o, 'kasa_satis_yap', satis)).ajana).toMatchObject({ tamam: true });
+  });
+
+  it('bir dakika içinde aynı tutar ikinci kez istenirse soru bunu taşır (ekran önce uyarır)', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    await aracCalistir(t.o, 'kasa_satis_yap', satis);
+    await aracCalistir(t.o, 'kasa_satis_yap', satis);
+    await aracCalistir(t.o, 'kasa_satis_yap', { ...satis, kalemler: [{ urun: 'zeytin latte', adet: 2 }] });
+    expect(t.kayit.sorular.map((s) => s.tekrar?.ayni ?? null)).toEqual([null, 'tutar', null]);
+  });
+
+  it('soru beklerken hesap değişirse (başka cihaz kalem ekledi) ödeme alınmaz: onay eski tutar içindi', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'S7', kalemler: satis.kalemler });
+    const baska = ortamOf('patron');
+    await baska.tazele();
+    t.o.sor = async () => (await aracCalistir(baska.o, 'kasa_adisyona_ekle', { adisyon: 'S7', kalemler: satis.kalemler }), true);
+    const r = await aracCalistir(t.o, 'kasa_adisyonu_ode', { adisyon: 'S7', odeme_turu: 'kredi kartı' });
+    expect(r.ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('değişti') });
+    expect(r.kart!.satirlar).toContainEqual({ anahtar: 'asistan.kart.hesapDegisti' });
+    expect(paraYazildi(t.kayit.postlar)).toEqual([]);
+  });
+
+  it('onay beklerken kişi değişirse (kilit, çıkış) onaylansa bile para işi yapılmaz; belirsiz de denmez', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    let ayniKisi = true;
+    t.o.sor = async () => ((ayniKisi = false), true);
+    const r = await aracCalistir(oturumaBagla(t.o, () => ayniKisi), 'kasa_satis_yap', satis);
+    expect(paraYazildi(t.kayit.postlar)).toEqual([]);
+    expect(r.ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('kişi değişti') });
+    expect(r.ajana).not.toHaveProperty('belirsiz');
+    // Ekleme geri sayarken kişi değiştiyse kalem de gitmez
+    ayniKisi = true;
+    t.kayit.postlar.length = 0;
+    t.o.geriSayim = async () => ((ayniKisi = false), true);
+    expect((await aracCalistir(oturumaBagla(t.o, () => ayniKisi), 'kasa_adisyona_ekle', { adisyon: 'S6', kalemler: satis.kalemler })).ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('kişi değişti') });
+    expect(t.kayit.postlar).toEqual([]);
+  });
+
+  it('ekleme geri sayımla yapılır; "Dur" denirse hiçbir istek gitmez; aynı ekleme bir dakika içinde dokunuşla sorulur', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    t.o.geriSayim = async () => false;
+    const ekle = { adisyon: 'S8', kalemler: satis.kalemler };
+    const dur = await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle);
+    expect(dur.ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('durdurdu') });
+    expect(kartMetinleri(dur.kart!, trT)).toEqual({ baslik: 'S8: eklenmedi', satirlar: ['1× Zeytin Latte (Orta)'] });
+    expect(t.kayit.postlar).toEqual([]);
+    t.o.geriSayim = async () => (t.kayit.sayim++, true);
+    expect((await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle)).ajana).toMatchObject({ tamam: true });
+    expect([t.kayit.sayim, t.kayit.teyit]).toEqual([1, 0]);
+    // Model aynı eklemeyi yeniden ister: kendiliğinden eklenmez
+    t.o.teyit = async () => (t.kayit.teyit++, false);
+    const once = t.kayit.postlar.length;
+    expect((await aracCalistir(t.o, 'kasa_adisyona_ekle', ekle)).ajana).toMatchObject({ tamam: false });
+    expect([t.kayit.sayim, t.kayit.teyit]).toEqual([1, 1]);
+    expect(t.kayit.postlar).toHaveLength(once);
+  });
+
+  it('"Geri al" yalnız bu eklemenin kalemlerini onaysız siler; bar başladıysa PIN sormaz, ekrana gönderir', async () => {
+    const t = ortamOf('kasa');
+    await t.tazele();
+    await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'Ü2', kalemler: satis.kalemler });
+    const r = await aracCalistir(t.o, 'kasa_adisyona_ekle', { adisyon: 'Ü2', kalemler: [{ urun: 'zeytin latte', adet: 2 }, { urun: 'zeytin kahve', adet: 1, secenekler: ['sade'] }] });
+    const g = r.kart!.geriAl!;
+    expect(g).toMatchObject({ tur: 'ekleme' });
+    if (g.tur !== 'ekleme') throw new Error('tür');
+    expect(g.kalemler).toHaveLength(2);
+    expect(kartMetinleri(await geriAlCalistir(t.o, g), trT).baslik).toMatch(/Ü2 · ekleme geri alındı$/);
+    const a = await adisyon(g.adisyonId);
+    expect(a.items.filter((i) => !i.voided).map((i) => [i.name, i.qty])).toEqual([['Zeytin Latte', 1]]);
+    // Bar hazırlamaya başladı: sunucu yetkili ister, asistan PIN penceresi açmaz
+    const ilk = a.items.find((i) => !i.voided)!;
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    db.update(schema.orderItems).set({ status: 'hazirlaniyor', startedAt: Date.now() }).where(eq(schema.orderItems.id, ilk.id)).run();
+    let pin = 0;
+    t.o.yetkiliyle = async () => (pin++, null);
+    const kart = await geriAlCalistir(t.o, { ...g, kalemler: [ilk.id] });
+    expect(kart.ton).toBe('uyari');
+    expect(kart.satirlar).toEqual([{ anahtar: 'asistan.kart.ekrandanIptal' }]);
+    expect(pin).toBe(0);
+    expect((await adisyon(g.adisyonId)).items.find((i) => i.id === ilk.id)!.voided).toBe(false);
+  });
+
+  it('Tükendi: ad kişinin sözünde geçiyorsa hemen, model tamamladıysa dokunuşla; "Geri al" çevirir', async () => {
+    const defter = sozDefteri();
+    const t = ortamOf('patron', undefined, { koruma: asistanKorumasi(defter), teyit: async () => (t.kayit.teyit++, false) });
+    await t.tazele();
+    defter.yazdi('lattenin sütü bitti');
+    const p = { ad: 'zeytin latte', tur: 'urun', satista: false };
+    expect((await aracCalistir(t.o, 'kasa_tukendi', p)).ajana).toMatchObject({ tamam: false });
+    expect(t.kayit.teyit).toBe(1);
+    expect(t.kayit.postlar).toEqual([]);
+    defter.yazdi('zeytin latteyi tükendi yap');
+    const r = await aracCalistir(t.o, 'kasa_tukendi', p);
+    expect(r.ajana).toMatchObject({ tamam: true });
+    expect(t.kayit.teyit).toBe(1);
+    expect(kartMetinleri(await geriAlCalistir(t.o, r.kart!.geriAl!), trT)).toEqual({ baslik: 'Zeytin Latte satışa açıldı', satirlar: ['Geri alındı'] });
+    await t.tazele();
+    expect(t.o.boot().products.find((x) => x.id === P2)!.active).toBe(true);
   });
 });
 
