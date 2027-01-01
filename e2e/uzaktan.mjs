@@ -350,11 +350,12 @@ export const REMOTE_STATES = [
       const plan = {
         ajan: 'yeni',
         ajanAdi: 'AsilPOS Kasa Asistanı',
+        oncekiYok: true,
         ortamAtlandi: true,
         yeniAraclar: 10,
         degisenAraclar: 0,
         ayniAraclar: 0,
-        ayarlar: [ayar('giris', true), ayar('izinler', null), ayar('istem', null), ayar('sesKaydi', false), ayar('saklama', 7), ayar('sure', 600), ayar('sinir', 600), ayar('model', 'claude-opus-5-5'), ayar('dusunme', 'medium'), ayar('sabir', 'patient')],
+        ayarlar: [ayar('giris', true), ayar('izinler', null), ayar('istem', null), ayar('ekler', false, true), ayar('sesKaydi', false), ayar('saklama', 7), ayar('sure', 600), ayar('sinir', 600), ayar('model', 'claude-opus-5-5'), ayar('dusunme', 'medium'), ayar('sabir', 'patient')],
         izin: 'bilinmiyor',
         degisiklikVar: true,
         onay: 'e2e-onay',
@@ -377,6 +378,9 @@ export const REMOTE_STATES = [
       let pencere = await ac();
       if (onaylar.length) throw new Error('kasa asistanı: önizleme kurulumu başlattı');
       await pencere.getByText('Yanıttan önce düşünme').waitFor({ timeout: 5000 });
+      await pencere.getByText('Daha önce kurulan ajan ElevenLabs hesabınızda bulunamadı', { exact: false }).waitFor({ timeout: 5000 });
+      await pencere.getByText('Kaldırılır', { exact: true }).waitFor({ timeout: 5000 });
+      await pencere.getByText('600 görüşme', { exact: true }).waitFor({ timeout: 5000 });
       await pencere.getByRole('button', { name: 'Onayla ve kur', exact: true }).click();
       await pencere.getByText('Kasa asistanı hazır').waitFor({ timeout: 8000 });
       await pencere.getByText('ElevenLabs şu ayarları almadı: Dinleme modeli').waitFor({ timeout: 5000 });

@@ -52,9 +52,15 @@ asistanRoutes.post('/oturum', async (c) => {
     // Hata nesnesi yazılmaz: adres ya da yanıt parçası taşıyabilir
     throw new HttpError(502, ASISTAN_METINLERI.ag, 'asistan_ag');
   }
-  const b = (res.json && typeof res.json === 'object' ? res.json : {}) as Partial<KasaAsistanOturumu> & { error?: unknown; code?: unknown };
+  const b = (res.json && typeof res.json === 'object' ? res.json : {}) as Partial<KasaAsistanOturumu> & { error?: unknown; code?: unknown; kural?: unknown };
   if (res.status === 404) throw new HttpError(409, ASISTAN_METINLERI.kurulmadi, 'asistan_kurulmadi');
-  if (res.status === 429) throw new HttpError(429, typeof b.error === 'string' ? b.error.slice(0, 200) : ASISTAN_METINLERI.bulut, 'asistan_sinir');
+  if (res.status === 429) {
+    const neden = typeof b.error === 'string' ? b.error.slice(0, 200) : ASISTAN_METINLERI.bulut;
+    // İngilizce ekran iletiyi koddan kurar: dakikalık, kişinin günlük ve şubenin günlük sınırı ayrı cümledir
+    if (b.code === 'rate_limited') throw new HttpError(429, neden, 'rate_limited', { kural: 'dakika' });
+    if (b.kural === 'kisi') throw new HttpError(429, neden, 'asistan_sinir', { kural: 'kisi' });
+    throw new HttpError(429, neden, 'asistan_sinir');
+  }
   if (res.status !== 200 || !elevenLabsAdresiMi(b.signedUrl)) throw new HttpError(502, ASISTAN_METINLERI.bulut, 'asistan_bulut');
   const out: KasaAsistanOturumu = {
     signedUrl: b.signedUrl,

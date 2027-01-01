@@ -6,6 +6,7 @@ import { type Harness, startApp } from './harness';
 import { REDIS_ONEKI } from '@shared/eski-adlar';
 import { KASA_GUNLUK_SINIR, KASA_OTURUM_BULUT_YOLU, kasaTakvimi } from '@shared/kasa-asistan';
 import { type KasaAjanKaydi, TELEFON_AJANI } from '../api/_asistan-kurulum';
+import { hataCevirisi } from '../src/lib/api';
 
 /**
  * Kasa içi asistanın oturumu uçtan uca (docs/ASISTAN-SES.md "Kasa içi asistan"): kasa sunucusu (server/routes/asistan.ts)
@@ -241,9 +242,22 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     expect((await oturum()).status).toBe(200);
     const gun = [...store.keys()].find((k) => k.includes('asistan:kasa-kisi-gun:'))!;
     store.set(gun, String(sinir));
-    expect((await oturum()).json).toMatchObject({ code: 'asistan_sinir', error: expect.stringContaining(`(${sinir})`) });
+    const dolu = (await oturum()).json;
+    expect(dolu).toMatchObject({ code: 'asistan_sinir', kural: 'kisi', error: `Sizin bugünkü asistan görüşmesi sınırınız doldu (${sinir}). Yarın yeniden açılır` });
+    // İngilizce ekran iletiyi koddan kurar: şubenin sınırı değil, kişinin sınırı
+    expect(hataCevirisi(dolu.code, 429, dolu, 'en', dolu.error)).toMatch(/^Your limit/);
+    const sesDolu = await gonder(SHARED, JSON.stringify({ rol: 'patron', kisi: KISI, kanal: 'sesli' }));
+    expect(sesDolu.status).toBe(200);
+    store.set([...store.keys()].find((k) => k.includes('asistan:kasa-kisi-gun:') && k.includes(':sesli:'))!, String(KASA_GUNLUK_SINIR.sesli.kisi));
+    expect((await gonder(SHARED, JSON.stringify({ rol: 'patron', kisi: KISI, kanal: 'sesli' }))).json).toMatchObject({ kural: 'kisi', error: `Sizin bugünkü sesli görüşme sınırınız doldu (${KASA_GUNLUK_SINIR.sesli.kisi}). Asistanı yazarak kullanabilirsiniz` });
     // Öbür kişi etkilenmez
     expect((await oturum('mudur')).status).toBe(200);
+    store.clear();
+    store.set(KAYIT_KEY, kayit());
+    // Dakikalık sınır kasada da kendi nedeniyle söylenir (günlük sınır değil)
+    for (let i = 0; i < KASA_KISI_DAKIKA_SINIRI; i++) expect((await oturum()).status).toBe(200);
+    const hizli = await oturum();
+    expect(hizli).toMatchObject({ status: 429, json: { code: 'rate_limited', kural: 'dakika', error: expect.stringContaining('bir dakika sonra') } });
     store.clear();
     store.set(KAYIT_KEY, kayit());
     const dene = async (kisi: string) => (await gonder(SHARED, JSON.stringify({ rol: 'patron', kisi, kanal: 'yazili' }))).status;

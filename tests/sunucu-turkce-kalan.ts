@@ -56,6 +56,8 @@ export const KALAN: Record<string, readonly string[]> = {
     'Kasa asistanını yalnız panelin sahibi kurar',
     'Kasa asistanı için üye girişi gerekir',
     'Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır',
+    'Sizin bugünkü asistan görüşmesi sınırınız doldu (${n}). Yarın yeniden açılır',
+    'Sizin bugünkü sesli görüşme sınırınız doldu (${n}). Asistanı yazarak kullanabilirsiniz',
     'Kullanıcıya hangisini kastettiğini sor, tahmin etme.',
     'Yanıt çok uzun; daha dar bir dönem ya da daha az satır isteyin.',
     'Rapor zamanında yanıt vermedi; daha dar bir dönem deneyin.',

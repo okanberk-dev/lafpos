@@ -586,8 +586,8 @@ const urunAra: Arac = async (o, p) => {
 };
 
 /**
- * Gün özeti ve açık adisyonların tutarları ajana (ElevenLabs'e) HİÇ gitmez: yalnız ekrandaki kartta görünür. Sesli
- * asistanda da rakam tezgâhta yüksek sesle okunmaz
+ * Gün özetinin ve açık adisyon LİSTESİNİN tutarları ajana (ElevenLabs'e) gitmez: yalnız ekrandaki kartta görünür. Sesli
+ * asistanda da ciro tezgâhta yüksek sesle okunmaz. Tek adisyonun tutarı gider (`adisyonDetay`: "masa 5 ne kadar")
  */
 const EKRANDA_NOTU = 'Rakamlar kişinin ekranındaki kartta. Yalnız ekranda olduğunu söyle; tutar söyleme, tahmin etme';
 /** Kartta en çok adisyon satırı */

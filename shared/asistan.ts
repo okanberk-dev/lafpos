@@ -115,6 +115,7 @@ export const KASA_AYAR_KODLARI = [
   'izinler',
   'istem',
   'araclar',
+  'ekler',
   'olaylar',
   'temel',
   'sesKaydi',
@@ -149,7 +150,9 @@ export interface KasaKurulumPlani {
   /** `yeni`: ayrı ajan oluşur; `var`: kurulu ajan; `bulundu`: yarıda kalan kurulumun ajanı; `ortam`: Vercel'e girilen boş ajan */
   ajan: 'yeni' | 'var' | 'bulundu' | 'ortam';
   ajanAdi: string;
-  /** Vercel'deki ajan kimliği bu işe uygun değil (Uzaktan'ın asistanı ya da başka araçlar taşıyor): ona dokunulmaz */
+  /** Daha önce kurulan ajan ElevenLabs'te bulunamadı (silinmiş): kopyası varsa ona da dokunulmaz, kasa başka ajana geçer */
+  oncekiYok: boolean;
+  /** Vercel'deki ajan kimliği bu işe uygun değil (boş değil, başka bir kurulumun ya da bulunamadı): ona dokunulmaz */
   ortamAtlandi: boolean;
   yeniAraclar: number;
   degisenAraclar: number;

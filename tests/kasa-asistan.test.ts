@@ -869,7 +869,7 @@ describe('okuma araçları', () => {
     await aracCalistir(o, 'kasa_adisyona_ekle', { adisyon: 'B3', kalemler: [{ urun: 'zeytin latte', adet: 1, not: 'az köpük' }] });
     const liste = await aracCalistir(o, 'kasa_acik_adisyonlar', {});
     expect((liste.ajana.adisyonlar as { adisyon: string }[]).some((x) => x.adisyon.endsWith('B3'))).toBe(true);
-    // G19: açık adisyonların tutarı ajana gitmez, kartta görünür
+    // G19: listenin tutarları ajana gitmez, kartta görünür; tek adisyonunki (detay, aşağıda) gider
     expect(JSON.stringify(liste.ajana)).not.toMatch(/₺|tutar"|kalan"/);
     expect(liste.ajana.not).toContain('ekran');
     const acikKart = kartMetinleri(liste.kart!, trT);

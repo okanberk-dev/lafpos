@@ -429,6 +429,8 @@ export const KASA_OTURUM_METINLERI = {
   hiz: 'Çok sık denendi; bir dakika sonra yeniden deneyin',
   gunluk: (n: number) => `Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır`,
   gunlukSes: (n: number) => `Bugünkü sesli görüşme sınırı doldu (${n}). Asistanı yazarak kullanabilirsiniz`,
+  kisiGunluk: (n: number) => `Sizin bugünkü asistan görüşmesi sınırınız doldu (${n}). Yarın yeniden açılır`,
+  kisiGunlukSes: (n: number) => `Sizin bugünkü sesli görüşme sınırınız doldu (${n}). Asistanı yazarak kullanabilirsiniz`,
   elevenlabs: 'Asistan şu an başlatılamadı (ses hizmeti yanıt vermedi). Biraz sonra yeniden deneyin',
 } as const;
 
@@ -492,13 +494,18 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   if (kisi && (await say(deps.redis, kasaKisiDakikaKey(dk, kisi), 120)) > KASA_KISI_DAKIKA_SINIRI) return hiz();
   if ((await say(deps.redis, kasaDakikaKey(dk, sube), 120)) > KASA_DAKIKA_SINIRI) return hiz();
   const sinirlar = [
-    { key: kasaGunKey(kanal, tarih, sube), sinir: KASA_GUNLUK_SINIR[kanal].sube },
-    ...(kisi ? [{ key: kasaKisiGunKey(kanal, tarih, kisi), sinir: KASA_GUNLUK_SINIR[kanal].kisi }] : []),
+    { key: kasaGunKey(kanal, tarih, sube), sinir: KASA_GUNLUK_SINIR[kanal].sube, kisinin: false },
+    ...(kisi ? [{ key: kasaKisiGunKey(kanal, tarih, kisi), sinir: KASA_GUNLUK_SINIR[kanal].kisi, kisinin: true }] : []),
   ];
-  const doldu = (n: number) => fail(429, (kanal === 'sesli' ? KASA_OTURUM_METINLERI.gunlukSes : KASA_OTURUM_METINLERI.gunluk)(n), 'asistan_sinir');
+  // Kişinin sınırı dolduysa öbür kişiler sürer: ileti bunu söyler
+  const doldu = ({ sinir, kisinin }: (typeof sinirlar)[number]) => {
+    const m = KASA_OTURUM_METINLERI;
+    if (kisinin) return fail(429, (kanal === 'sesli' ? m.kisiGunlukSes : m.kisiGunluk)(sinir), 'asistan_sinir', 'kisi');
+    return fail(429, (kanal === 'sesli' ? m.gunlukSes : m.gunluk)(sinir), 'asistan_sinir');
+  };
   const sayilar = ((await deps.redis('MGET', ...sinirlar.map((x) => x.key))) as unknown[] | null) ?? [];
   const dolan = sinirlar.find((x, i) => Number(sayilar[i] ?? 0) >= x.sinir);
-  if (dolan) return doldu(dolan.sinir);
+  if (dolan) return doldu(dolan);
   let signedUrl: string;
   try {
     signedUrl = await imzaliAdres(deps.fetch ?? fetch, anahtar, ajan, !!kisi);
@@ -506,7 +513,7 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
     uyar('imzali-adres', { hata: e instanceof Error ? e.name : 'hata' });
     return fail(502, KASA_OTURUM_METINLERI.elevenlabs, 'asistan_elevenlabs');
   }
-  for (const x of sinirlar) if ((await say(deps.redis, x.key, 2 * 86_400)) > x.sinir) return doldu(x.sinir);
+  for (const x of sinirlar) if ((await say(deps.redis, x.key, 2 * 86_400)) > x.sinir) return doldu(x);
   const bitis = new Date(nowMs + KASA_ADRES_OMRU_MS).toISOString();
   // Yeni kasa değişkenlerini kendisi kurar (kapalı listeler)
   if (kisi) return json({ signedUrl, bitis } satisfies Omit<KasaAsistanOturumu, 'dinamikDegiskenler'>);

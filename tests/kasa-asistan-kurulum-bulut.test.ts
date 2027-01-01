@@ -123,6 +123,14 @@ describe('kasa asistanının kurulum uçları', () => {
     expect(r).toMatchObject({ status: 409, body: { code: 'asistan_onizleme_eski' } });
     expect(el.yazmalar()).toEqual([]);
     expect(store.has(KILIT)).toBe(false);
+    // Önizlemeden sonra ElevenLabs'te ajanın istemi elle değiştirildi
+    const guncel = await onizle();
+    const a = [...el.ajanlar.values()][0] as Record<string, any>;
+    a.conversation_config.agent.prompt.prompt = 'elle değişti';
+    const sonra = await onizle();
+    a.conversation_config.agent.prompt.prompt = 'yine değişti';
+    for (const onay of [guncel.body.onay, sonra.body.onay]) expect(await kur(onay)).toMatchObject({ status: 409, body: { code: 'asistan_onizleme_eski' } });
+    expect(el.yazmalar()).toEqual([]);
   });
 
   it('anahtar yoksa kapalı ve Redis’e asistan için gidilmez; önizleme dağıtımından canlı hesaba yazılmaz', async () => {

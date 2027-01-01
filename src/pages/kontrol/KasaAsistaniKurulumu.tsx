@@ -81,6 +81,7 @@ export function ayarDegeri(kod: KasaAyarKodu, v: KasaAyarDegeri, t: Ceviri = trC
 
 /** Önizleme satırı: yeni ajanda yalnız yazılacak değer; var olanda eskisi de. Metni uzun ayarda (istem) değer yazılmaz */
 export function ayarMetni(a: KasaAyarDegisikligi, yeniAjan: boolean, t: Ceviri = trCeviri): string {
+  if (a.kod === 'ekler') return t('asistanKurulum.deger.kaldirilir');
   if (a.yeni === null) return yeniAjan ? t('asistanKurulum.deger.yazilir') : t('asistanKurulum.deger.yenilenir');
   const yeni = ayarDegeri(a.kod, a.yeni, t);
   return yeniAjan || a.eski === a.yeni ? yeni : t('asistanKurulum.eskiYeni', { eski: ayarDegeri(a.kod, a.eski, t), yeni });
@@ -162,6 +163,7 @@ function Plan({ p }: { p: KasaKurulumPlani }) {
   const t = useUzaktanT();
   const ad = { ad: p.ajanAdi };
   const satirlar = [
+    p.oncekiYok ? t('asistanKurulum.oncekiYok') : null,
     p.ajan === 'yeni' ? t('asistanKurulum.ajan.yeni', ad) : p.ajan === 'var' ? t('asistanKurulum.ajan.var', ad) : p.ajan === 'bulundu' ? t('asistanKurulum.ajan.bulundu', ad) : t('asistanKurulum.ajan.ortam', ad),
     p.yeniAraclar ? t('asistanKurulum.arac.yeni', { n: p.yeniAraclar }) : null,
     p.degisenAraclar ? t('asistanKurulum.arac.degisen', { n: p.degisenAraclar }) : null,

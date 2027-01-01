@@ -30,7 +30,7 @@ describe('asistanın yanıt dili', () => {
     expect(kasaBaslangicIletisi(D)).toBe(JSON.stringify({ type: 'conversation_initiation_client_data', conversation_config_override: { conversation: { text_only: true } }, dynamic_variables: { ...D, yanit_dili: 'Türkçe' } }));
     // İki ajanın istemi: metin değişirse bilerek değişir (Uzaktan'ınki betikle, kasanınki karttaki "Güncelle" ile yazılır)
     expect(SISTEM_ISTEMI).toBe(UZAKTAN_SISTEM_ISTEMI);
-    expect([ozet(SISTEM_ISTEMI), ozet(KASA_SISTEM_ISTEMI)]).toEqual(['2a7c42814ac8778c', 'f6fd089076e9b7f6']);
+    expect([ozet(SISTEM_ISTEMI), ozet(KASA_SISTEM_ISTEMI)]).toEqual(['2a7c42814ac8778c', '78ddc6f13a70323c']);
   });
 
   it('İngilizcede Uzaktan aynı istemi dil kuralıyla gönderir; kasada kural ajanın istemindedir, görüşme yalnız dili söyler', () => {

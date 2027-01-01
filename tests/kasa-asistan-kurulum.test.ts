@@ -51,6 +51,8 @@ describe('kuru çalıştırma (önizleme)', () => {
     expect(ayar.giris).toEqual({ kod: 'giris', eski: null, yeni: true });
     expect(ayar.sesKaydi).toEqual({ kod: 'sesKaydi', eski: null, yeni: false });
     expect(ayar.saklama!.yeni).toBe(KASA_AJAN_AYARI.saklamaGun);
+    // ElevenLabs'in kendi günlük sınırı yazılır ve önizlemede görünür
+    expect(ayar.sinir).toEqual({ kod: 'sinir', eski: null, yeni: KASA_AJAN_AYARI.gunlukGorusme });
     // İstemin metni önizlemeye konmaz
     expect(ayar.istem).toEqual({ kod: 'istem', eski: null, yeni: null });
     expect(JSON.stringify(r.plan)).not.toContain('kasasının asistanısın');
@@ -186,9 +188,40 @@ describe('yarıda kalan kurulum', () => {
     el.ajanlar.delete(eski);
     el.araclar.delete(Object.values(kayit!.araclar)[0]!);
     const r = await kur();
-    expect(r.plan).toMatchObject({ ajan: 'yeni', yeniAraclar: 1, ayniAraclar: KASA_ARACLARI.length - 1 });
+    expect(r.plan).toMatchObject({ ajan: 'yeni', oncekiYok: true, yeniAraclar: 1, ayniAraclar: KASA_ARACLARI.length - 1 });
     expect(kayit!.ajan).not.toBe(eski);
     expect(kayit!.etkin).toBe(true);
+  });
+
+  it('silinen ajanın etiketlerini taşıyan kopyası alınmaz ve ona yazılmaz: yeni ajan yeni işaretle oluşur', async () => {
+    await kur();
+    const { ajan: eski, isaret } = kayit!;
+    const kopya: Json = { ...structuredClone(ajan()), agent_id: 'agent_kopya0001', name: 'Kopya' };
+    kopya.conversation_config.agent.prompt.prompt = 'Elle değiştirilen kopya';
+    el.ajanlar.set('agent_kopya0001', kopya);
+    const once = structuredClone(kopya);
+    el.ajanlar.delete(eski!);
+    el.istekler.length = 0;
+    expect((await kur({ kuru: true })).plan).toMatchObject({ ajan: 'yeni', oncekiYok: true });
+    // Yeni ajanın kimliği kaydedilemese de sonraki basış kopyayı değil onu bulur
+    let yazma = 0;
+    await expect(
+      kur({
+        kaydet: async (k) => {
+          if (++yazma === 2) throw new Error('redis');
+          kayit = structuredClone(k);
+        },
+      }),
+    ).rejects.toThrow('redis');
+    expect(kayit).toMatchObject({ ajan: null, etkin: false });
+    expect(kayit!.isaret).not.toBe(isaret);
+    const r = await kur();
+    expect(r).toMatchObject({ etkin: true, plan: { ajan: 'bulundu', oncekiYok: false } });
+    expect([eski, 'agent_kopya0001']).not.toContain(kayit!.ajan);
+    expect(ajan().tags).toEqual([KASA_ETIKETI, `asilpos-kasa-${kayit!.isaret}`]);
+    expect(el.ajanlar.get('agent_kopya0001')).toEqual(once);
+    expect(el.yazmalar().filter((i) => i.yol.includes('kopya'))).toEqual([]);
+    expect(el.ajanlar.size).toBe(2);
   });
 });
 
@@ -228,7 +261,53 @@ describe('geri okuma', () => {
     expect(await kur()).toMatchObject({ etkin: false, tutmayan: ['araclar'] });
     dusur((a) => (a.conversation_config.agent.prompt.llm = 'gemini-3.5-flash'));
     expect(await kur()).toMatchObject({ etkin: true, tutmayan: ['model'] });
-    expect(GUVENLIK_KODLARI).toEqual(['giris', 'izinler', 'istem', 'araclar']);
+    expect(GUVENLIK_KODLARI).toEqual(['giris', 'izinler', 'istem', 'araclar', 'ekler', 'olaylar', 'sesKaydi']);
+  });
+
+  it('ses kaydı kapanmazsa ya da görüşmenin olayları eksikse etkinleşmez; etkin ajan da kapanır', async () => {
+    await kur();
+    dusur((a) => (a.platform_settings.privacy.record_voice = true));
+    expect(await kur()).toMatchObject({ etkin: false, tutmayan: ['sesKaydi'] });
+    expect(kayit!.etkin).toBe(false);
+    dusur((a) => (a.conversation_config.conversation.client_events = ['agent_response', 'audio']));
+    expect(await kur()).toMatchObject({ etkin: false, tutmayan: ['olaylar'] });
+  });
+
+  it('elle eklenen bilgi tabanı, MCP sunucusu ve hazır araç önizlemede görünür, onaylanınca kalkar; kalkmazsa etkinleşmez', async () => {
+    await kur();
+    const ekle: [string, (p: Json) => void][] = [
+      ['bilgi tabanı', (p) => (p.knowledge_base = [{ type: 'url', id: 'kb_1', name: 'x' }])],
+      ['MCP', (p) => (p.mcp_server_ids = ['mcp_1'])],
+      ['ElevenLabs MCP', (p) => (p.native_mcp_server_ids = ['mcp_2'])],
+      ['hazır araç', (p) => (p.built_in_tools = { end_call: null, transfer_to_number: { type: 'system', name: 'transfer_to_number' } })],
+    ];
+    for (const [ad, f] of ekle) {
+      const p = ajan().conversation_config.agent.prompt;
+      f(p);
+      const onizleme = (await kur({ kuru: true })).plan;
+      expect(onizleme, ad).toMatchObject({ ajan: 'var', degisiklikVar: true, ayarlar: [{ kod: 'ekler', eski: true, yeni: false }] });
+      expect(await kur(), ad).toMatchObject({ etkin: true, tutmayan: [] });
+      expect((await kur({ kuru: true })).plan, ad).toMatchObject({ degisiklikVar: false, ayarlar: [] });
+    }
+    expect(ajan().conversation_config.agent.prompt).toMatchObject({ knowledge_base: [], mcp_server_ids: [], native_mcp_server_ids: [], built_in_tools: { end_call: null, transfer_to_number: null } });
+    dusur((a) => (a.conversation_config.agent.prompt.built_in_tools = { transfer_to_agent: { type: 'system' } }));
+    expect(await kur()).toMatchObject({ etkin: false, tutmayan: ['ekler'] });
+  });
+
+  it('önizlemeden sonra ajanın istemi ya da başka yönetilen ayarı değişirse onay da değişir; alanların sırası değiştirmez', async () => {
+    await kur();
+    const p = ajan().conversation_config.agent.prompt;
+    p.prompt = 'elle bir';
+    const ilk = (await kur({ kuru: true })).plan;
+    p.prompt = 'elle iki';
+    const iki = (await kur({ kuru: true })).plan;
+    // Ekranda ikisi de yalnız "Yenilenir"
+    expect(iki.ayarlar).toEqual(ilk.ayarlar);
+    expect(JSON.stringify(iki)).not.toContain('elle iki');
+    expect(iki.onay).not.toBe(ilk.onay);
+    ajan().platform_settings.privacy = { retention_days: 7, record_voice: false };
+    ajan().platform_settings.overrides = Object.fromEntries(Object.entries(ajan().platform_settings.overrides).reverse());
+    expect((await kur({ kuru: true })).plan.onay).toBe(iki.onay);
   });
 
   it('ElevenLabs denemelik bir ayarı reddederse zorunlular yine yazılır, reddedilen söylenir', async () => {
@@ -292,6 +371,36 @@ describe('yazma izni listesi', () => {
     expect(kayit!.ajan).not.toBe('agent_uzaktan01');
     expect(el.ajanlar.get('agent_uzaktan01')).toEqual(once);
     expect(el.yazmalar().some((i) => JSON.stringify(i).includes('uzaktan01'))).toBe(false);
+  });
+
+  it('boş sayılmak için istem, ilk ileti, araç, hazır araç, bilgi tabanı ve numara da olmamalı; başka kurulumun işaretini taşıyan alınmaz', async () => {
+    const prompt = (p: Json, agent: Json = {}): Json => ({ conversation_config: { agent: { ...agent, prompt: { prompt: '', tool_ids: [], ...p } } } });
+    const dolu: [string, Json][] = [
+      ['istem', prompt({ prompt: 'Sen bir asistansın' })],
+      ['ilk ileti', prompt({}, { first_message: 'Merhaba' })],
+      ['hazır araç', prompt({ built_in_tools: { end_call: null, transfer_to_number: { type: 'system' } } })],
+      ['MCP', prompt({ mcp_server_ids: ['mcp_1'] })],
+      ['ElevenLabs MCP', prompt({ native_mcp_server_ids: ['mcp_1'] })],
+      ['bilgi tabanı', prompt({ knowledge_base: [{ id: 'kb' }] })],
+      ['telefon numarası', { phone_numbers: [{ phone_number_id: 'x' }] }],
+      ['akış', { workflow: { nodes: { a: {}, b: {} }, edges: { e: {} } } }],
+      ['kasa için kurulmuş ama kaydı yok', { ...prompt({ prompt: KASA_SISTEM_ISTEMI }), tags: [KASA_ETIKETI] }],
+      ['başka kurulumun işareti', { tags: [KASA_ETIKETI, `asilpos-kasa-${'ef'.repeat(9)}`] }],
+    ];
+    for (const [ad, ek] of dolu) {
+      kayit = null;
+      el = sahteElevenLabs(ANAHTAR);
+      bosAjan('agent_ortamdaki1', ek);
+      const once = structuredClone(el.ajanlar.get('agent_ortamdaki1'));
+      expect((await kur({ kuru: true, ortamAjani: 'agent_ortamdaki1' })).plan, ad).toMatchObject({ ajan: 'yeni', ortamAtlandi: true });
+      await kur({ ortamAjani: 'agent_ortamdaki1' });
+      expect(kayit!.ajan, ad).not.toBe('agent_ortamdaki1');
+      expect(el.ajanlar.get('agent_ortamdaki1'), ad).toEqual(once);
+    }
+    // ElevenLabs'in boş ajanda da gönderdiği boş alanlar doluluk değildir
+    kayit = null;
+    bosAjan('agent_ortamdaki2', { ...prompt({ built_in_tools: { end_call: null }, mcp_server_ids: [], knowledge_base: [] }, { first_message: '' }), phone_numbers: [], workflow: { nodes: { start_node: {} }, edges: {} } });
+    expect((await kur({ kuru: true, ortamAjani: 'agent_ortamdaki2' })).plan).toMatchObject({ ajan: 'ortam', ortamAtlandi: false });
   });
 
   it('kapı yalnız kayıttaki ajana ve araçlara PATCH, oluşturmaya POST verir; başka yol ve yabancı kimlik durur', async () => {
