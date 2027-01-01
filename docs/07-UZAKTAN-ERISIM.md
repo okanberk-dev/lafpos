@@ -181,7 +181,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     adisyonu (online ödenmiş sipariş, ikram ve ödenmez dışı), adisyon tutarı olan kapanmış adisyon, İstanbul iş günü.
     Hafta ve ay kıyası Raporlar'ın kıyas dönemiyle (`comparison`) aynı rakamı verir (`tests/patron-kiyas.test.ts`;
     altın testler `tests/today-stats.test.ts`: eksik gün, gün aşırı kapanış, hafta ve ay sınırı, 29-31 gün farkı).
-    Bilinen tek fark: kıyas döneminin önceki bir gününde kıyas saatinden sonra kapanan adisyon (gün ertesi güne açık
+    Bilinen iki fark: ayın 1'inde Raporlar'ın "Bu ay"ı tek gün olduğundan geçen haftanın aynı gününe, buradaki ay kıyası
+    önceki ayın 1'ine bakar; kıyas döneminin önceki bir gününde kıyas saatinden sonra kapanan adisyon (gün ertesi güne açık
     kalıp geç kapanan) burada tam gün sayılır.
   - Upstash bütçesi değişmez: kasa girdiyi patron özetine koyar (`stats`: kıyas günlerinin kapanış dakikaları, hafta ve
     ay için geçmiş günlerin toplamı, en çok satanların geçen haftaki kapanışları; birkaç KB). Girdi saatten bağımsızdır,

@@ -41,9 +41,7 @@ function sabitle(v: unknown): unknown {
       .replace(/\d{4}-\d{2}-\d{2}/g, 'TARIH')
       .replace(/\d{1,2}\.\d{1,2}\.\d{4}/g, 'TARIH')
       .replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, 'SAAT')
-      .replace(/\b1[6-9]\d{11}\b/g, 'AN')
-      // Ayın 1'inde bugünün kıyası geçen hafta değil önceki aydır (comparison): etiket koşunun gününe bağlı, KDV'yle ilgisiz
-      .replace('önceki ayın aynı günleri', 'geçen haftanın aynı günleri');
+      .replace(/\b1[6-9]\d{11}\b/g, 'AN');
   const gez = (x: unknown): unknown => {
     if (x === TEL_KAYNAK) return 'TEL_KAYNAK';
     if (typeof x === 'string') return metin(x);

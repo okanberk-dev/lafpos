@@ -195,7 +195,8 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / who
 
 /**
  * Kıyas dönemi: aynı uzunlukta ve aynı haftanın günlerine hizalı. Ayın 1'inden başlayan dönem önceki ayın aynı
- * günleriyle (1-26 Ekim → 1-26 Eylül), diğerleri bütün haftalar kadar geriyle (Çarşamba Çarşambayla) kıyaslanır.
+ * günleriyle (1-26 Ekim → 1-26 Eylül), diğerleri bütün haftalar kadar geriyle (Çarşamba Çarşambayla) kıyaslanır. Tek gün
+ * ayın 1'i de olsa bir gündür: ayın 1'inde "Bugün" ve "Bu ay" aynı aralıktır, ikisi de geçen haftanın aynı gününe bakar.
  * Bugünü (açık iş günü, `reportToday`) içeren dönemde önceki dönem de aynı saate kadar sayılır (yarım gün bütün
  * günle kıyaslanmaz).
  */
@@ -205,7 +206,7 @@ export function comparison(r: Range, nowMs = Date.now(), today = businessDate(no
   let range: Range;
   let label: string;
   let shiftMs: number;
-  if (fd === 1 && len <= 31 && r.to.slice(0, 7) === r.from.slice(0, 7)) {
+  if (fd === 1 && len > 1 && len <= 31 && r.to.slice(0, 7) === r.from.slice(0, 7)) {
     const prevMonthStart = new Date(Date.UTC(fy!, fm! - 2, 1)).toISOString().slice(0, 10);
     const prevMonthDays = new Date(Date.UTC(fy!, fm! - 1, 0)).getUTCDate();
     range = { from: prevMonthStart, to: addDays(prevMonthStart, Math.min(len, prevMonthDays) - 1) };
