@@ -474,6 +474,7 @@ export const tr = {
   'asistan.kart.etiketNeden.oncekiGitti': 'Önceki etiketler yazıcıya gitmiş: yazıcıya bakın, gerekiyorsa yeniden isteyin',
   'asistan.kart.etiketNeden.sayi': 'Raftaki etiketleri sayıp sayısını ekranda yazın',
   'asistan.kart.stokMagaza': 'Mağaza: {n}',
+  'asistan.kart.stokAyrimYok': 'Mağaza ve depo ayrımı okunamadı: {neden}',
   'asistan.kart.stokYeri': 'Yeri: {yer}',
   'asistan.kart.stokEksi': 'Kayıt eksi: sayım gerekir',
   'asistan.kart.etiketGonderildi': '{n} etiket yazıcıya gönderildi',

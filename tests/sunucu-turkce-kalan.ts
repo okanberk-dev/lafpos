@@ -52,6 +52,7 @@ export const KALAN: Record<string, readonly string[]> = {
     'imzalı adres biçimsiz',
     'Kasa asistanı kurulmadı: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından panelin sahibi kurar',
     'Bugünkü sesli görüşme sınırı doldu (${n}). Asistanı yazarak kullanabilirsiniz',
+    'Kasa asistanı hazırlanıyor. Bir dakika sonra yeniden deneyin',
     'Örnek görünümde değişiklik yapılmaz',
     'Kasa asistanını yalnız panelin sahibi kurar',
     'Kasa asistanı için üye girişi gerekir',

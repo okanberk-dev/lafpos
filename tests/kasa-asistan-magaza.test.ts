@@ -164,6 +164,15 @@ describe('stok sorusu', () => {
     expect(kayit.istekler.map(([y]) => y)).toContain('/stock/havlu/moves');
     expect(r.kart!.ac).toEqual({ yol: '/yonetim/stok', tur: 'stok' });
     expect(kart(r).baslik).toBe('Zeytin Havlu: stokta 7');
+    // Dağılım okunamazsa toplam yine söylenir, eksik kalan nedeniyle yazılır
+    const get = o.get;
+    o.get = (async (yol: string) => {
+      if (yol.endsWith('/moves')) throw new Error('Kasaya ulaşılamadı');
+      return get(yol);
+    }) as typeof o.get;
+    const e = await aracCalistir(o, 'kasa_stok_sor', { urun: 'zeytin havlu' });
+    expect(e.ajana).toMatchObject({ tamam: true, stok: 7 });
+    expect(kart(e).satirlar.filter((x) => x.includes('ayrımı okunamadı'))).toHaveLength(1);
   });
 });
 

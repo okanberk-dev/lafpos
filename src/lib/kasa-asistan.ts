@@ -1171,7 +1171,16 @@ const stokSor: Arac = async (o, p) => {
       kart: { ton: 'bilgi', baslik: sozluk('asistan.kart.stokYok', { ad }), satirlar: yerSatiri },
     };
   const yonetir = o.can('stok.yonet');
-  const dagilim = yonetir ? (await o.get<StokHareketleriDTO>(`/stock/${tek.id}/moves`).catch(() => null))?.dagilim : undefined;
+  let dagilim: StokHareketleriDTO['dagilim'];
+  let dagilimHatasi: KartMetni | null = null;
+  if (yonetir) {
+    try {
+      dagilim = (await o.get<StokHareketleriDTO>(`/stock/${tek.id}/moves`)).dagilim;
+    } catch (e) {
+      // Toplam adet doğrudur; yalnız mağaza ve depo ayrımı eksik kalır, nedeniyle yazılır
+      dagilimHatasi = sozluk('asistan.kart.stokAyrimYok', { neden: o.hataMetni(e) });
+    }
+  }
   return {
     ajana: { tamam: true, urun: ad, stok: n, ...yer, ...(n < 0 ? { not: 'Kayıt eksi: gerçek adet belli değil, sayım gerekir' } : {}) },
     kart: {
@@ -1179,6 +1188,7 @@ const stokSor: Arac = async (o, p) => {
       baslik: sozluk('asistan.kart.stok', { ad, n }),
       satirlar: [
         ...(dagilim ? [sozluk('asistan.kart.stokMagaza', { n: dagilim.magaza }), ...dagilim.depolar.map((d) => ham(`${d.name}: ${d.qty}`))] : []),
+        ...(dagilimHatasi ? [dagilimHatasi] : []),
         ...yerSatiri,
         ...(n < 0 ? [sozluk('asistan.kart.stokEksi')] : []),
       ],

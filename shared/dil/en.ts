@@ -439,6 +439,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'asistan.kart.etiketNeden.oncekiGitti': 'The previous labels did reach the printer: check it, and ask again if needed',
   'asistan.kart.etiketNeden.sayi': 'Count the labels on the shelf and enter the number on screen',
   'asistan.kart.stokMagaza': 'Shop floor: {n}',
+  'asistan.kart.stokAyrimYok': 'Could not read the shop and stockroom split: {neden}',
   'asistan.kart.stokYeri': 'Location: {yer}',
   'asistan.kart.stokEksi': 'The record is below zero: count it',
   'asistan.kart.etiketGonderildi': 'Labels sent to the printer: {n}',
