@@ -14,6 +14,7 @@ const ISLER: readonly { yol: RegExp; mesaj: string; adisyon?: boolean }[] = [
   { yol: /^\/api\/orders\/([^/]+)\/items$/, mesaj: 'Asistanla ürün eklendi', adisyon: true },
   { yol: /^\/api\/option-items\/([^/]+)\/sold-out$/, mesaj: 'Asistanla seçeneğin satışı değişti' },
   { yol: /^\/api\/sync\/products\/([^/]+)\/availability$/, mesaj: 'Asistanla ürünün satışı değişti' },
+  { yol: /^\/api\/etiket\/is$/, mesaj: 'Asistanla etiket yazıcıya gönderildi' },
 ];
 const EYLEMLER = { sesli: 'asistan.sesli', yazili: 'asistan.yazili' } as const;
 
@@ -22,8 +23,9 @@ export const asistanIziMiddleware: MiddlewareHandler<AppEnv> = async (c, next) =
   const kanal = c.req.method === 'POST' ? c.req.header('x-asistan') : undefined;
   if ((kanal !== 'sesli' && kanal !== 'yazili') || !c.res.ok) return;
   for (const { yol, mesaj, adisyon } of ISLER) {
-    const id = yol.exec(c.req.path)?.[1];
-    if (!id) continue;
+    const uyan = yol.exec(c.req.path);
+    if (!uyan) continue;
+    const id = uyan[1] ?? null;
     try {
       const fx = new Effects();
       fx.audit(db, { userId: c.get('user')?.id ?? null, action: EYLEMLER[kanal], message: mesaj, ...(adisyon ? { orderId: id } : { entityId: id }) });

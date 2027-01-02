@@ -42,7 +42,7 @@ const YANKI_MS = 15_000;
 export const KASA_ILETISI = '[KASA]';
 
 /** Kasada bir şey yazan araçlar: kişinin sözünün bitmesini bekler */
-const YAZAN_ARACLAR: readonly string[] = [...TEK_ISLEM_ARACLARI, 'kasa_tukendi'];
+const YAZAN_ARACLAR: readonly string[] = [...TEK_ISLEM_ARACLARI, 'kasa_tukendi', 'kasa_etiket_bas'];
 
 const SOZ_ENGELI: Record<SozEngeli, string> = {
   dokum_yok: 'Kişinin söylediği anlaşılmadı; hiçbir şey yapılmadı. Yeniden söylemesini iste',

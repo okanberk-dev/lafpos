@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { aracSonucuIletisi, elevenLabsAdresiMi, gelenOlay, KULLANICI_EN_COK, kullaniciIletisi, pongIletisi } from '@shared/asistan-istemci';
 import type { DilAnahtari } from '@shared/dil';
 import { KASA_ASISTAN_OTURUM_YOLU, KASA_BOSTA_MS, type KasaKanali, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
+import { ekAcik } from '@shared/profil-ekranlari';
 import type { BootstrapDTO } from '@shared/types';
 import { deviceCopyHere, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
@@ -18,7 +19,7 @@ import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { mikrofonIzniAl, sesOrtami } from '@/lib/mikrofon';
-import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, GERI_AL_MS, gecersizKilmaReddi, geriAlCalistir, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumaBagla, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
+import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, GERI_AL_MS, gecersizKilmaReddi, geriAlCalistir, gorusmeKusagi, KART_DUGMELERI, kapanisNedeni, kartMetinleri, oturumaBagla, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
 import { basisKarari, mikrofonuTut, type SesBitisi, type SesGorunumu, SesHatasi, type SesIstemcisi, sesEngeli, sesIstemcisi, sesPaketi } from '@/lib/kasa-asistan-ses';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
@@ -490,6 +491,7 @@ const ALCAK_SORU = '[@media(max-height:34rem)]:max-h-[calc(100dvh-7rem)] [@media
 
 function AsistanPenceresi({ yolla, baslat, bitir, kapat, geriAl, sesNedeni, bas, birak }: PencereProps) {
   const t = useMagazaT();
+  const boot = useBoot();
   const navigate = useNavigate();
   const { acik, durum, satirlar, hata, calisiyor, sesli } = useKasaAsistani();
   const soruVar = asistanSorusu.depo((s) => s.acik != null);
@@ -509,7 +511,7 @@ function AsistanPenceresi({ yolla, baslat, bitir, kapat, geriAl, sesNedeni, bas,
     e.preventDefault();
     if (yolla(metin)) setMetin('');
   };
-  const oneriler = [t('asistan.oneri.satis'), t('asistan.oneri.acik'), t('asistan.oneri.ciro')];
+  const oneriler = [t('asistan.oneri.satis'), t(ekAcik('magazaStok', boot.profil) ? 'asistan.oneri.stok' : 'asistan.oneri.acik'), t('asistan.oneri.ciro')];
 
   return (
     <Modal
@@ -690,7 +692,7 @@ function SonucKartiGorunumu({ kart, an, ac, geriAl }: { kart: SonucKarti; an: nu
         <div className="mt-2 flex flex-wrap gap-2">
           {kart.ac && (
             <Button size="sm" variant="secondary" onClick={() => ac(kart.ac!.yol)}>
-              {kart.ac.tur === 'odeme' ? t('asistan.odemeEkrani') : t('asistan.adisyonuAc')}
+              {t(KART_DUGMELERI[kart.ac.tur])}
             </Button>
           )}
           {geriAlinir && (

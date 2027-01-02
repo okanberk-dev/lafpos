@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.147.0 (2 Ocak 2027)
+
+- Mağazada kasa asistanı stoğu da söyler: "Gri havlu kaldı mı?" deyin; adedini ve yerini söyler, birden çok ürün uyarsa ekranda listeler.
+- Mağazada etiketi asistana bastırabilirsiniz: "Zeytin mumundan 3 etiket bas". Dört saniye bekler, "Dur" derseniz göndermez; ürün
+  indirimdeyse ürün etiketi mi indirim etiketi mi diye sorar. "Değişen etiket var mı?" diye de sorabilirsiniz.
+- Aynı adı taşıyan ürünleri asistan artık renk ve ebadıyla ayırır.
+
 ## 0.146.0 (2 Ocak 2027)
 
 - Kasa asistanını kurmak için artık AsilPOS Uzaktan'da düğmeye basmanız gerekmez: kasada asistan ilk açıldığında kendisi kurulur,

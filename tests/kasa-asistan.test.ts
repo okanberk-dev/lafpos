@@ -63,7 +63,7 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
   });
 
   it('onay penceresi bekleyebilen araçlar süresiz (-1, yalnız yanıt beklerken); okuma araçları 1-120 sn', () => {
-    const bekleyen = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_tukendi'];
+    const bekleyen = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_tukendi', 'kasa_etiket_bas'];
     for (const a of KASA_ARACLARI) {
       // ElevenLabs: istemci aracında 1-120 ya da -1; -1 yalnız expects_response ile
       if (a.response_timeout_secs === ONAY_BEKLER) expect(a.expects_response, a.name).toBe(true);

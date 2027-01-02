@@ -12,16 +12,18 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 1 Ocak 2027.
+Son güncelleme: 2 Ocak 2027.
 
-## 0. Şu anki durum (1 Ocak 2027)
+## 0. Şu anki durum (2 Ocak 2027)
 
+- **Kasa asistanının mağaza işleri (0.147.0, K5, göç yok; docs/ASISTAN-SES.md "Mağaza işleri").** Stok adedi sorma, etiket basma, raftaki
+  etiketlerin durumu, Etiket bas ve Stok ekranını açma. Kafede kapalı. Mağazada denenecek: gerçek etiket yazıcısı ve mikrofonla, iki dilde.
 - **Kasa asistanıyla sesle konuşma ve iki aşamalı onay (0.145.0, K3, göç yok; docs/ASISTAN-SES.md "Sesle konuşma").** Yazılı
   asistanda da satış ve ödeme artık ekranda iki kez onaylanır. Ses, kasada
   otomatik kilit 1 ile 10 dakika arasındayken açılır (ajan 0.146.0'dan beri kendiliğinden kurulur ve güncellenir). Mağazada denenecek, hiçbiri denenmedi: gerçek
   mikrofonla ve gerçek ElevenLabs görüşmesiyle iki dilde konuşma, Windows kasa penceresinde ilk basışta izin sorusunun görünmesi ve
   hatırlanması (Chrome, Edge), F8. Bilinen sınırlar: vazgeçilen satışın tezgâh adisyonu açık kalır; iki basış bir buçuk saniyeden sık gelirse ikinci söz
-  sayılmayabilir, asistan yeniden söylenmesini ister. Sıradaki dilimler: K4 (iptal, indirim, ikram), K5 (mağaza araçları).
+  sayılmayabilir, asistan yeniden söylenmesini ister. Sıradaki dilim: K4 (iptal, indirim, ikram).
 - **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** 0.146.0'dan
   beri düğmeye basmak gerekmez: canlı yayında kasada asistan ilk açılınca kurulur, yeni sürümden sonraki ilk açılışta
   güncellenir; düğme yedektir. Gerçek ElevenLabs'e karşı denenmedi. Sahibin işi: kasada bir deneme görüşmesi açmak (anahtarda

@@ -423,7 +423,34 @@ listesinin tutarları seste de ajana gitmez.
 adlarının gürültüde tanınması, yanıtın gecikmesi, sesin hoparlörden anlaşılması; Windows kasa penceresinde (Chrome ve Edge) ilk basışta izin
 sorusunun görünmesi ve hatırlanması; F8'in mağazanın klavyesinde çalışması.
 
-**Yok:** iptal, indirim ve ikram (K4), mağaza araçları (K5), uyandırma sözü, sormadan satış.
+**Yok:** iptal, indirim ve ikram (K4), uyandırma sözü, sormadan satış; mağazada stok düzeltme, sayım, transfer, mal
+kabulü ve fiyat değişikliği (ekranından yapılır).
+
+## Mağaza işleri (0.147.0, K5, 2 Ocak 2027)
+
+Yalnız mağaza şubesinde (`ekAcik`: `magazaStok`, `magazaEtiket`). Kafede araçlar hiçbir istek göndermeden "yalnız mağaza şubesinde var"
+der. Yazılı ve sesli aynıdır. Kod `src/lib/kasa-asistan.ts` ("Mağaza işleri"), testler `tests/kasa-asistan-magaza.test.ts`.
+
+| Araç | Ne yapar |
+|---|---|
+| `kasa_stok_sor` | Bir ürünün adedini ve raf yerini okur. Ad, barkod ya da stok koduyla. Birden çok ürün uyarsa adetler yalnız ekrandaki kartta listelenir |
+| `kasa_etiket_bas` | Ürün ya da indirim etiketini yazıcıya gönderir: 4 saniyelik geri sayım, "Dur" durdurur. Bir istekte en çok 10 ürün, ürün başına en çok 20 etiket |
+| `kasa_raf_etiketleri` | Fiyatı değişen, indirimi biten ve rafta indirim etiketi olan ürün sayısı; kartın düğmesi Etiket bas'ı açar |
+| `kasa_ekran_ac` | "etiket" (Etiket bas, `etiket.bas`) ve "stok" (Yönetim › Stok, `stok.yonet`) |
+
+- **Stok adedi** satış ekranının "Ürün bul"undan gelir (`GET /urunler/ara`): kör sayım sürerken, adet gösterme kapalıyken ya da ürünün
+  stoğu tutulmuyorsa adet ne ajana ne karta gider, asistan "şu an gösterilmiyor" der. Yerlere dağılımı yalnız `stok.yonet` yetkilisinin
+  kartı gösterir, ajana gitmez. Eksi kayıtta "sayım gerekir" der.
+- **Etiket** Etiket bas ekranının yolundan gider: fiyat önizlemeden okunur, sunucu kendi kaydıyla karşılaştırır ve kendi kaydından basar.
+  İndirimdeki üründe etiketin türü söylenmediyse sorulur, tahmin edilmez. Sayısı kişiye gizli ürün, süren ya da yarıda kalan iş, bağlı ya
+  da ayarlı olmayan yazıcı: gönderilmez, kart nedeniyle Etiket bas'ı açar.
+- Asistan "yazıcıya gönderildi" der, "basıldı" demez: kâğıda çıktığını kasa görmez.
+- Aynı etiketler bir dakika içinde yinelenirse geri sayım yerine dokunuşla sorulur. Yanıtı kaybolan iş kimliğiyle sorulur; bulunamazsa kart
+  "yazıcıya bakın" der ve bir dakika içindeki yineleme aynı kimlikle gider, iki kez basılmaz.
+- Aynı adı taşıyan çeşitler nitelikleriyle ayrılır ("Nevresim · Beyaz"), o da aynıysa stok koduyla; satışta da böyle.
+- Denetim kaydı: "Asistanla etiket yazıcıya gönderildi".
+
+**Mağazada denenecek:** gerçek etiket yazıcısı ve mikrofonla bütün bu işler, iki dilde.
 
 ## Kasa asistanının ajanı (0.144.0, 1 Ocak 2027)
 
