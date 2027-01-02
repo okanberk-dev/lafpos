@@ -4093,6 +4093,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 | Yöntem ve yol | Kim, ne zaman | Gövde | 200 yanıtı |
 | --- | --- | --- | --- |
 | `GET /api/panel/pos/baglanti` (var olan soru) | kasa, 10 dakikada bir | sorguya `stok` | yanıta `stok: { isaret, v }` |
+| `GET /api/panel/pos/stok/isaret?sube=` | kasa, panelin söylediği aralıkla (3, 15 ya da 60 sn) | yok | `{ ok, stok: { isaret, v }, sonra, suren, simdi }` (Kısa stok sorusu) |
 | `GET /api/panel/pos/stok/belgeler?sube=&kasa=&v=&devam=` | kasa, `stok.isaret` değişince | yok | `{ v, sube, simdi, isaret, depolar, belgeler, acik, devam }` |
 | `POST /api/panel/pos/stok/belge/sonuc?sube=` | kasa, `kasada` sayımın farkını hesaplayınca | sayım sonucu | `{ ok, simdi, tekrar }` |
 | `POST /api/panel/pos/stok/belge/durum?sube=` | kasa, belgeyi işleyemeyince | bekliyor ve nedeni | `{ ok, simdi, tekrar }` |
@@ -4128,7 +4129,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
   (32 KB) düşülünce sığmıyorsa eylem geri alınır ("kasaya tek parça gidemeyecek kadar büyük"). Böylece kasaya giden her
   belge tek sayfaya sığar. 10.000 satırlık sayım listede yaklaşık 700 KB, sonucu 250 KB; 10.000 ürünlük özet yaklaşık
   150 KB tutar. Belge listesi ve bildirimler şube başına dakikada 30 istek; olaylar ayrı sayılır, kasa kimliği başına
-  dakikada 60; bağlantı sorusu bu sınırlara girmez. Aşan 429 ve `Retry-After` alır.
+  dakikada 60; kısa stok sorusu da ayrı, şube başına dakikada 60; bağlantı sorusu bu sınırlara girmez. Aşan 429 ve `Retry-After` alır.
 - **Bilinmeyen alan:** kasa yanıttaki bilmediği alanı ve satır dizisinin sonuna eklenmiş konumu yok sayar; panel gövdedeki
   bilinmeyen alanı reddeder (400 `invalid`, `field`). Bu yüzden kasa → panel gövdesine yeni alan yalnız seviye artınca
   girer ve kasa onu yalnız panelin bildirdiği seviye izin verince gönderir (Sürüm uyumu).
@@ -4148,6 +4149,26 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
   **Tuzla'nın ve Marina'nın bağlantı sorusu ve yanıtı bayt bayt aynıdır; sorularında stok tablosu okunmaz.** Okunamazsa
   alan gitmez, yanıtın gerisi döner.
 - Panel son sorudaki `stok` değerini şubenin satırına yazar (yanıttan sonra, `ksurum` gibi).
+
+### Kısa stok sorusu
+
+`GET /api/panel/pos/stok/isaret`; sorgu yalnız `sube` (denetim). Bağlantı sorusu 10 dakikada bir gittiği için biten sayım ve
+onaylanan belge kasayı o kadar bekletirdi; bu soru yalnız "yeni belge var mı" der, belge vermez, hiçbir şey yazmaz.
+
+| Alan | Tür | Anlamı | Yokken |
+| --- | --- | --- | --- |
+| `ok` | `true` | kabul | kasa yanıtı geçersiz sayar |
+| `stok` | `{ isaret, v }` | bağlantı yanıtındaki alanın aynısı; kasa ikisini aynı yerde saklar | kasa yanıtı geçersiz sayar |
+| `sonra` | sayı (saniye) | sıradaki soruya kadar bekleme: şubenin bir belgesine ya da okutan telefonuna son 15 dakikada dokunulduysa 3, açık belge var ama durmuşsa 15, yoksa (ya da 48 saattir dokunulmadıysa) 60. Kasa 3 ile 300 arasına kırpar | 60 |
+| `suren` | `true`/`false` | sürmekte olan iş var mı: son 15 dakikada bir belgeye ya da okutan telefona, ya da son 2 saatte açık bir belgeye dokunulduysa `true` | `true` |
+| `simdi` | ISO an | panelin saati | okunmaz |
+
+- Kasa yalnız `perakende` ve `stok` açıkken, panel bağlı ve şube seçiliyken sorar. Gün kapalıyken `suren` `false`
+  gelince sormayı bırakır (son listede açık belge dursa da: unutulan taslak geceyi uyanık geçirtmez); gün açılınca, kasa
+  yeniden başlayınca ya da bağlantı sorusu yeni işaret getirince yeniden başlar.
+- `isaret` kasanın son işlediğinden farklıysa kasa belge listesini hemen çeker (Sıklık'taki bekleme kuralları aynen geçerlidir).
+- 404 (eski panel): bir saat sorulmaz, belgeler bağlantı sorusuyla gelir. 409 `perakende_degil`, 401 ve 503: bir saat. 429:
+  `Retry-After`. Ağ hatası ve 5xx: 30 sn'den başlayıp iki katına, en çok 15 dakika. Ağ hatası kasanın internet durumunu değiştirmez.
 
 ### Belge listesi
 
@@ -4482,7 +4503,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 
 ### Sıklık
 
-- **Belge listesi:** kendi zamanlayıcısı yok. Bağlantı yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret
+- **Kısa stok sorusu:** aralığı panel söyler (3, 15, 60 sn); kasa bir şey sürmüyorken ve gün kapalıyken sormaz.
+- **Belge listesi:** kendi zamanlayıcısı yok. Bağlantı yanıtındaki ya da kısa sorunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret
   başına bir kez; yanıtta `devam` varsa aynı turda sonraki sayfa (sayfa başına bir) ve işaret ancak son sayfa işlenince
   "işlendi" sayılır. Ayrıca kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge
   varken panel menüsü uygulanınca ve gün açılınca birer kez (o sırada süren tur varsa bitince; kasa arada kapansa da açılınca).
@@ -4512,6 +4534,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   belgesi tablolarını okumaz.
 - **Eski kasa** (perakende şubede KP-16b'den önceki sürüm): sorguda `stok` yok, yanıttaki `stok`'u okumaz. Belgeler panelde
   bekler; panel "Kasanın sürümü stok belgesini desteklemiyor" der.
+- **Kısa stok sorusu yokken** (eski kasa sormaz, eski panel 404 der): belge ve onay kasaya en geç 10 dakikada, bağlantı sorusuyla
+  iner.
 - **Eski panel:** yanıtta `stok` yok; kasa belge çekmez, özeti kuyrukta tek kayıt olarak bekletir. Uç yoksa (gövdesiz
   404) saatte bir yeniden dener.
 - **Panel bağlantısı ya da şube yok, profil perakende değil, `stok` kapalı:** kasada yeni istek doğmaz.
@@ -4526,6 +4550,13 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   dönemleri, sonucu hesaplanan belgelerin aynı kasa ürününe düşen satır grupları, panelin bildirdiği seviye, işaretin işlendiği derleme, `urun_yok` ya da `depo_yok` ile bekleyen belge var mı (alanın adı `urunYok`),
   panelin `stok` alanını en son gönderdiği an). Bağlantı sorusu yalnız haber verir (`menu` ve `modpos` gibi istek atmaz); çekimi zamanlayıcının
   turu yapar.
+- **Kısa stok sorusu (kasa 0.148.0):** `server/sync/stok-sinyali.ts`, saniyelik tik; durumu (sıradaki an, hata sayısı, son `suren`) yalnız bellekte,
+  açılıştan 10 sn sonra ilk soru. Yanıt `stokHaber`'e verilir (aynı işaret dakikada birden sık yazılmaz) ve `sinyal` turu başlar: aynı anda tek tur,
+  listenin bekleme kuralları (2 dk, 10 dk, saatlik, `Retry-After`) yeni işarette de geçerli, üçüncü ağ hatasından sonrası bağlantı sorusunun; bağlantı
+  sorusunun son işlerini (belge günlüğü, arşiv, devir) başlatmaz. Sayımın sonucu ve
+  `uygulandi` turun sonunda hemen gider, zamanlayıcı beklemez. Kısa soru menünün işaretini taşımaz: bu turda biten sayımın bir ürünü kasada yoksa
+  sonuç hesaplanmadan önce bağlantı sorusu bir kez sorulur, menü işareti değiştiyse ürün listesi çekilir (panelde az önce açılan ürün `kasadaYok`
+  olmasın).
 - **Eşleme:** "Belge listesi"ndeki tek kural: perakende kimliği, yoksa barkod (`barkodYaz`), yoksa stok kodu
   (`urunKoduYaz`); eşlenen ürün satırın `perakendeId`'siyle bildirilir. Perakende kimliği (KP-22b, 16 Aralık 2026) panelden
   gelen mağaza ürününün `extId`'sinden okunur (`r184` → 184; shared/urun-kaynagi.ts `urunPerakendeKimligi`, gün yükünün
@@ -4713,7 +4744,7 @@ ekranda yazan kısa kod (`K-301` kasa, `P-101` panel, `U-105` Uzaktan). Kasanın
 | Karaoke rezervasyonları (§2.4) | `karaoke` işareti değişince ya da gün dönünce, gün açıkken en sık 5 dk ("Online siparişleri çek" kapalıyken de); oda kutusu açılınca ve sayaç dururken liste geride kaldıysa; elle (en sık 30 sn); gece yok; planda oda yoksa hiç | küçük okuma |
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
-| ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
+| ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; mağaza kasasında kısa stok sorusunun getirdiği biten sayımda kasada olmayan ürün varsa o turda bir kez (menü işareti için, §4l); şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken yalnız ürünü kasada olmayan stok belgesi (`urun_yok`) beklerken ve öyle bir sayımın sonucu hesaplanmadan önce, bağlantı sorusunun işareti için, yoksa hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi. Panel yanıt veremediyse dönüşünde bekleyenler bir kez hemen (iki dönüş arası en az 5 dk; dönüş var olan isteklerin yanıtından anlaşılır, §4.2a); kesintide turda yalnız en eski gün sorulur, bekleyen gün sayısı isteği artırmaz (§4.2) | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle. Siteye bağlı olmayan ürünler aynı istekte (`v=2`, §4.1) | yok |
@@ -4723,7 +4754,8 @@ ekranda yazan kısa kod (`K-301` kasa, `P-101` panel, `U-105` Uzaktan). Kasanın
 | lafmaliyet gider kategorileri (§4.7) | yalnız harcama penceresi açılınca (tembel), gün açıkken, en sık 5 dakikada bir; bağlantı yoksa hiç | yok |
 | lafmaliyet personel listesi (§4.8) | yalnız Yönetim › Personel'de kişinin "lafmaliyet personeli" bölümü açılınca ve bağlarken (tembel), bellekte 5 dakika; "Listeyi yenile" en sık 30 saniyede bir; kendiliğinden hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
-| Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn), orada `urun_yok` kaldıysa ve "Ürünleri yenile"de "Menüyü yenile"nin istekleri (panelin menü ucuna en sık 60 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
+| Mağaza kasasının kısa stok sorusu (§4l; `GET /api/panel/pos/stok/isaret`) | aralığı panel söyler (`sonra`: iş sürerken 3, açık iş durmuşken 15, yokken 60 sn; 3 ile 300 sn arasına kırpılır); gün kapalıyken, süren iş yoksa (`suren: false`) sormaz, son listede açık belge dursa da (gün açılınca, kasa yeniden başlayınca ya da bağlantı sorusu yeni işaret getirince sürer); 404, 401, 409 ve 503 bir saat, 429 `Retry-After`, ağ hatası ve 5xx 30 sn … 15 dk; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
+| Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun ya da kısa stok sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn), orada `urun_yok` kaldıysa ve "Ürünleri yenile"de "Menüyü yenile"nin istekleri (panelin menü ucuna en sık 60 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
 | Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez, önizleme son 10 dakikada okunanı kullanır | yok |

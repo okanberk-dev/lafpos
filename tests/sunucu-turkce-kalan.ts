@@ -566,6 +566,8 @@ export const KALAN: Record<string, readonly string[]> = {
     'panelde yok, iptal edilmiş ya da onaylı değil: ${liste(s.sorun.yok)}',
     'panelde başka bir kasaya ait: ${liste(s.sorun.baskaKasa)}',
   ],
+  // Kısa stok sorusunun iç durumu: ekran çizmez
+  'server/sync/stok-sinyali.ts': ['yanıt beklenen biçimde değil'],
   // Canlı olayın iletisi: ekran çizmez
   'server/sync/surum-donusu.ts': [
     'Önceki sürüme dönüş başlamadı',

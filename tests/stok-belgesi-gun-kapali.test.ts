@@ -45,6 +45,7 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   }
   if (yol === 'stok/belge/sonuc') sonuclar.push(JSON.parse(String(init?.body)));
   if (yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, menu: { isaret: menu.isaret(), kaynak: menu.kaynak }, stok: { isaret: String(stok.isaret), v: 1 } });
+  if (yol === 'stok/isaret') return Response.json({ ok: true, stok: { isaret: String(stok.isaret), v: 1 }, sonra: 3, suren: true, simdi: an });
   if (yol === 'stok/belgeler') {
     if (stok.ag) throw new TypeError('fetch failed');
     const sonraki = url.searchParams.has('devam');
@@ -261,6 +262,25 @@ describe('biten sayımda kasada olmayan ürün: sonuç hesaplanmadan önce ürü
     await soru();
     expect(say('menu')).toBe(0);
     expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [], kasadaYok: [no(11)] }]);
+  });
+
+  it('belgeyi kısa stok sorusu getirdiyse menü işareti önce bağlantı sorusundan alınır: panelde az önce açılan ürün sonuçta sayılır', async () => {
+    const { stokSinyaliniSifirla, stokSinyaliTick } = await import('../server/sync/stok-sinyali');
+    satista(1, no(11));
+    panelde(sayim(no(1), no(11)));
+    ilerle(2 * DK);
+    stokSinyaliniSifirla(simdi);
+    expect(await stokSinyaliTick(simdi)).toBe('soruldu');
+    await durul();
+    expect([say('baglanti'), say('menu')]).toEqual([1, 1]);
+    expect(sonuclar).toMatchObject([{ belge: no(1), satirlar: [[no(11), 0, 4, 0]], kasadaYok: [] }]);
+    // Ürünleri kasada olan sayımda bağlantı sorusu da gitmez
+    yollar = [];
+    panelde(sayim(no(2), no(11)));
+    ilerle(DK);
+    await stokSinyaliTick(simdi);
+    await durul();
+    expect([say('baglanti'), say('menu'), sonuclar.length]).toEqual([0, 0, 2]);
   });
 
   it('ürünü kasada olan sayım için istek yok', async () => {

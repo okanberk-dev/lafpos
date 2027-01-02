@@ -36,6 +36,7 @@ import { type PriceTiming, priceInstant } from './sync/laffogato-menu';
 import { startCloudSync } from './sync/cloud';
 import { startMerkez } from './sync/merkez';
 import { startKomutSinyali } from './sync/komut-sinyali';
+import { startStokSinyali } from './sync/stok-sinyali';
 import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
 import { afterDeviceEod, anlikBildirim, closingNoticeTick, startNotices } from './sync/bildirim';
@@ -416,7 +417,7 @@ export function startJobs() {
   // Kasadan mal girişi kuyruğu (ST1-4k): yalnız vakti gelmiş bekleyen giriş varsa panele gider
   timers.push(setInterval(() => void stokKuyrugunuGonder(), 60_000));
   // Mağaza stok belgeleri (KP-16b): yalnız vakti gelmiş bildirimler ve vakti gelmiş yeniden deneme (2 dk, 10 dk,
-  // Retry-After); yeni liste çekimi bağlantı sorusundan doğar. Kafe kasasında hiçbir şey yapmaz
+  // Retry-After); yeni liste çekimi bağlantı sorusundan ya da kısa stok sorusundan doğar. Kafe kasasında hiçbir şey yapmaz
   timers.push(
     setInterval(() => {
       void stokBelgeKuyrugunuGonder();
@@ -481,6 +482,8 @@ export function startJobs() {
   timers.push(...startMerkez());
   // Hızlı komut sorusu (K1): Uzaktan'dan gelen komut nabzı beklemesin (sync/komut-sinyali.ts)
   timers.push(...startKomutSinyali());
+  // Kısa stok sorusu: biten sayım ve onaylı belge mağaza kasasına birkaç saniyede iner (kafe kasasında istek yok)
+  timers.push(...startStokSinyali());
   // Platform anahtarları buluttan: açılışta ve 10 dakikada bir (Uzaktan'ın Vercel ortamı, Redis'e dokunmaz)
   timers.push(...startPlatformKeys());
   // İnternet dönünce bekleyen bildirimler ve uzun kesinti haberi
