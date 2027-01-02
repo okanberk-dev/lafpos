@@ -90,6 +90,8 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  * - **Yalnız mağaza kasasında:** profil `perakende` ve `stok` özelliği açık, panel bağlantısı ve şube tanımlı. Kafe
  *   kasasının bağlantı sorusu bayt bayt aynıdır (sorguda `stok` yok), yanıttaki `stok`'u okumaz, bu uçlara hiç gitmez
  *   (tests/stok-belgesi-kafe-sabit.test.ts).
+ * - **Kısa stok sorusu** (server/sync/stok-sinyali.ts; birkaç saniyede bir) aynı haberi verir ve işaret değiştiyse turu hemen
+ *   başlatır (`sinyal`): beklemelere her zaman uyar, bağlantı sorusunun son işlerini (günlük, devir) başlatmaz.
  * - **Bağlantı sorusu yalnız haber verir** (`stokHaber`; `menu` ve `modpos` gibi): işaret, panelin seviyesi ve alanın
  *   geldiği an saklanır. Çekimi turu yapar (`stokBelgeTuru`): bağlantı sorusundan sonra, işaret kasanın son işlediğinden
  *   farklıysa işaret başına bir kez; sayfalı yanıtta aynı turda sonraki sayfa ve işaret ancak son sayfa işlenince
@@ -238,22 +240,32 @@ const konusulan = (d: Durum = oku()) => Math.max(1, Math.min(STOK_BELGE_SEVIYESI
 /** Denemenin devri konuşulabiliyor mu: panel `stok` gönderiyor ve iki taraf da seviye 4'ü biliyor */
 const devirAcik = (d: Durum = oku()) => !!d.alan && konusulan(d) >= STOK_DEVIR_SEVIYESI;
 
+/** Geçerli yanıtın (`ok: true`) `stok` alanı; alan yoksa ya da işaret okunamıyorsa null. `v` yoksa ya da tam sayı değilse 1 */
+export function stokIsaretiOku(json: unknown): { isaret: string; v: number } | null {
+  const o = json && typeof json === 'object' ? (json as { ok?: unknown; stok?: unknown }) : null;
+  const s = o?.ok === true && o.stok && typeof o.stok === 'object' && !Array.isArray(o.stok) ? (o.stok as { isaret?: unknown; v?: unknown }) : null;
+  if (!s || typeof s.isaret !== 'string' || !ISARET_RE.test(s.isaret)) return null;
+  return { isaret: s.isaret, v: typeof s.v === 'number' && Number.isInteger(s.v) && s.v >= 1 ? s.v : 1 };
+}
+
+/** Aynı işaret bu süre içinde yeniden gelirse durum yazılmaz (kısa stok sorusu birkaç saniyede bir gelir) */
+const AYNI_HABER_MS = 60_000;
+
 /**
- * Bağlantı yanıtının `stok: { isaret, v }` alanı (yalnız geçerli yanıtta, yalnız mağaza kasasında): saklanır, istek atmaz.
- * Alan yoksa kasa belge çekmez. `v` yoksa ya da tam sayı değilse 1 sayılır. Alan yeniden gelince saatlik bekleme kalkar
- * (`perakende_degil`'den sonra "hemen")
+ * Bağlantı yanıtının ve kısa stok sorusunun `stok: { isaret, v }` alanı (yalnız geçerli yanıtta, yalnız mağaza kasasında):
+ * saklanır, istek atmaz. Alan yoksa kasa belge çekmez. Alan yeniden gelince saatlik bekleme kalkar (`perakende_degil`'den
+ * sonra "hemen")
  */
 export function stokHaber(json: unknown, now = Date.now()): void {
-  const o = json && typeof json === 'object' ? (json as { ok?: unknown; stok?: unknown }) : null;
-  if (!o || o.ok !== true || !stokPerakende()) return;
+  if (!json || typeof json !== 'object' || (json as { ok?: unknown }).ok !== true || !stokPerakende()) return;
   const d = oku();
-  const s = o.stok && typeof o.stok === 'object' && !Array.isArray(o.stok) ? (o.stok as { isaret?: unknown; v?: unknown }) : null;
-  const isaret = s && typeof s.isaret === 'string' && ISARET_RE.test(s.isaret) ? s.isaret : null;
-  if (!s || !isaret) {
+  const s = stokIsaretiOku(json);
+  if (!s) {
     if (d.alan !== false) yaz({ alan: false });
     return;
   }
-  const v = typeof s.v === 'number' && Number.isInteger(s.v) && s.v >= 1 ? s.v : 1;
+  const { isaret, v } = s;
+  if (d.alan && d.panelIsaret === isaret && d.panelV === v && d.panelAt != null && now >= d.panelAt && now - d.panelAt < AYNI_HABER_MS) return;
   const geriGeldi = d.alan === false && d.hataTuru === 'saatlik';
   yaz({ alan: true, panelIsaret: isaret, panelV: v, panelAt: now, ...(geriGeldi ? { hataTuru: null, sonraki: 0 } : {}) });
 }
@@ -285,6 +297,15 @@ function hazir(): { sube: string } | null {
   return sube ? { sube } : null;
 }
 
+/**
+ * Kısa stok sorusunun (server/sync/stok-sinyali.ts) sorulacağı şube ve kasanın bildiği son işaret. Sorulmayacak kasada (kafe,
+ * stok kapalı, panel ya da şube yok) null
+ */
+export function stokSinyalKosulu(): { sube: string; isaret: string | null } | null {
+  const h = stokPerakende() ? hazir() : null;
+  return h && { sube: h.sube, isaret: oku().panelIsaret ?? null };
+}
+
 /** Deneme satışlarını stok belgeleri dururken silmenin engeli; hiçbiri yoksa null. İstek atmaz, yazmaz */
 export type StokDevirEngeli = 'stok_kapali' | 'panel_eski' | 'sayim_ayrintisi';
 
@@ -306,7 +327,13 @@ export function stokDevirBaglami(): { sube: string; kasa: string; fark: number }
   return h && devirAcik(d) ? { sube: h.sube, kasa: stokKasaKimligi(), fark: d.saatFarki ?? 0 } : null;
 }
 
-export type TurNedeni = 'soru' | 'zamanlayici' | 'menu' | 'gun' | 'ekran' | 'elle';
+export type TurNedeni = 'soru' | 'sinyal' | 'zamanlayici' | 'menu' | 'gun' | 'ekran' | 'elle';
+export interface TurSecenekleri {
+  neden: TurNedeni;
+  now?: number;
+  /** Kısa stok sorusunun turunda: biten sayımda kasada olmayan ürün varsa ürün listesinden önce menü işaretini getirir */
+  menuIsaretiniAl?: () => Promise<void>;
+}
 export interface TurSonucu {
   cekildi: boolean;
   neden?: string;
@@ -347,6 +374,11 @@ function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
       // Ağ hatası: yeni işarette hemen; aynı işarette 2 dk ve 10 dk dolunca, sonra her soruda
       if (d.hataIsaret !== d.panelIsaret || (d.hataSayisi ?? 0) >= 3 || vakit) return null;
       return 'bekleme sürüyor';
+    case 'sinyal':
+      // Kısa stok sorusu birkaç saniyede bir gelir: beklemeyi yeni işaret de kaldırmaz, üçüncü ağ hatasından sonrası bağlantı sorusunun
+      if (!gerek) return 'işaret işlendi';
+      if (d.hataTuru === 'ag' && (d.hataSayisi ?? 0) >= 3) return 'bağlantı sorusunu bekler';
+      return d.hataTuru && !vakit ? 'bekleme sürüyor' : null;
   }
 }
 
@@ -357,8 +389,9 @@ let calisanNeden: TurNedeni | null = null;
  * Belge turu: gerekiyorsa listeyi (sayfa sayfa) çeker ve belgeleri sırayla işler. Aynı anda tek tur; süren tur varsa onu
  * bekler. Hata dışarı çıkmaz (durumda ve sonuçta)
  */
-export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu> {
-  if (calisan) return calisan;
+export function stokBelgeTuru(opts: TurSecenekleri): Promise<TurSonucu> {
+  // Bağlantı sorusunun son işleri (belge günlüğü, devir) kısa sorunun turuna takılıp atlanmasın: o biter, sonra kendi turu
+  if (calisan) return opts.neden === 'soru' && calisanNeden === 'sinyal' ? calisan.then(() => stokBelgeTuru(opts)) : calisan;
   calisanNeden = opts.neden;
   calisan = tur(opts)
     .then(async (r) => {
@@ -524,7 +557,7 @@ function hataYaz(d: Durum, h: { metin: string; tur: HataTuru; bekle?: number }, 
   console.warn(`[stok belgesi] liste alınamadı: ${h.metin.slice(0, 160)}`);
 }
 
-async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu> {
+async function tur(opts: TurSecenekleri): Promise<TurSonucu> {
   const now = opts.now ?? Date.now();
   const h = hazir();
   if (!h) return { cekildi: false, neden: 'hazır değil' };
@@ -570,6 +603,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     is.saatiOlc(liste);
     const okunan = liste.belgeler.map((x) => belgeOku(x, v));
     if (is.sayimdaEksikUrunVar(okunan)) {
+      await opts.menuIsaretiniAl?.();
       await sayimdanOnceUrunler();
       if (oku().sifirlama !== d.sifirlama) {
         is.bitir(false);

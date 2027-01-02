@@ -100,6 +100,8 @@ export class KesintiPaneli {
       return json(200, { ok: true, kayit: 1, tekrar: false });
     }
     if (i.yol === '/api/panel/pos/stok/belgeler') return json(200, { v: 1, sube: 'marina', simdi, isaret: (this.ek.stok as { isaret?: string } | undefined)?.isaret ?? '1', belgeler: [], acik: [] });
+    // Kısa stok sorusu: panel stok konuşuyorsa bağlantı yanıtındaki alan; sürmekte olan iş yok
+    if (i.yol === KISA_SORU && this.ek.stok) return json(200, { ok: true, stok: this.ek.stok, sonra: 60, suren: false, simdi });
     if (i.yol === '/api/panel/pos/stok/ozet' || i.yol.startsWith('/api/panel/pos/stok/belge/')) return json(200, { ok: true, simdi, tekrar: false });
     if (i.yol === '/api/panel/pos/gun-fotografi') return json(200, { ok: true, date: i.gun, durum: 'acik', istenir: true, var: 0 });
     return json(404, { error: 'not_found' });
@@ -150,6 +152,7 @@ async function sorgulariBirak() {
 }
 
 export const SORU = '/api/panel/pos/baglanti';
+export const KISA_SORU = '/api/panel/pos/stok/isaret';
 export const GUN_UCU = '/api/pos/gun';
 export const GIRIS_UCU = '/api/panel/pos/stok/giris';
 

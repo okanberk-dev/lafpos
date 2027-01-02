@@ -151,4 +151,19 @@ describe('profili varsayılan kasada panelden stok belgesi yok: bağlantı sorus
     if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
     expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
   });
+
+  it('kısa stok sorusu (server/sync/stok-sinyali.ts) kafe kasasından hiç çıkmaz: gün açık da kapalı da', async () => {
+    const { stokSinyaliniSifirla, stokSinyaliTick } = await import('../server/sync/stok-sinyali');
+    istekler.length = 0;
+    const t = Date.now();
+    const birSaat = async (bas: number) => {
+      stokSinyaliniSifirla(bas);
+      for (let sn = 0; sn <= 3600; sn += 20) expect(await stokSinyaliTick(bas + sn * 1000)).toBe('sorulmadi');
+    };
+    await birSaat(t);
+    expect((await h.call('mudur', 'POST', '/cash/day/open', { openingCash: 0 })).status).toBeLessThan(500);
+    await birSaat(t + 3600_000);
+    await bekle();
+    expect(istekler.filter((s) => s.includes('/api/panel/pos/stok/'))).toEqual([]);
+  });
 });

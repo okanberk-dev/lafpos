@@ -4,6 +4,10 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.148.0 (2 Ocak 2027)
+
+- Mağazada sayım telefonda bitince ve panelde onaylanınca kasa belgeyi artık birkaç saniyede alır; eskiden on dakikayı bulabiliyordu.
+
 ## 0.147.0 (2 Ocak 2027)
 
 - Mağazada kasa asistanı stoğu da söyler: "Gri havlu kaldı mı?" deyin; adedini ve yerini söyler, birden çok ürün uyarsa ekranda listeler.

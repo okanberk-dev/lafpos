@@ -58,6 +58,7 @@ export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
   'server/sync/platform-anahtar.ts': { sessiz: 2, yutulan: 1 },
   'server/sync/site-outbox.ts': { sessiz: 1 },
   'server/sync/sitesiz-kurulum.ts': { sessiz: 1, yutulan: 1 },
+  'server/sync/stok-sinyali.ts': { sessiz: 1 },
   'server/sync/yedek.ts': { yutulan: 3 },
   'src/components/admin/DenemeCard.tsx': { bildirim: 3 },
   'src/components/admin/StokluBitir.tsx': { bildirim: 1, yutulan: 2 },

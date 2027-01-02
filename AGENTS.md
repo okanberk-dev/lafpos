@@ -49,11 +49,14 @@ Bu repoda çalışan her ajan ve geliştirici için.
    işareti (`modpos.isaret`) değişince işaret başına bir kez ve başarısız denemeden 30 dakika sonra çekilir; başarısız
    kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),
    çekimler arası en az 5 dakika (docs/03-ENTEGRASYON.md §4.5). Mağaza kasasında panelin stok belgeleri
-   (`GET /api/panel/pos/stok/belgeler`) kendi zamanlayıcısıyla yoklanmaz: bağlantı sorusunun yanıtındaki `stok`
-   işareti değişince, işaret başına bir kez çekilir (sayfa başına bir; başarısızlıkta 2 dk, 10 dk, sonra bağlantı sorusu
+   (`GET /api/panel/pos/stok/belgeler`) kendi zamanlayıcısıyla yoklanmaz: bağlantı sorusunun ya da kısa stok sorusunun
+   (`GET /api/panel/pos/stok/isaret`; aralığını panel söyler: iş sürerken 3, açık iş durmuşken 15, yokken 60 sn; gün
+   kapalıyken, süren iş yoksa sormaz; 404, 401, 409 ve 503'te bir saat, 429'da `Retry-After`, ağ
+   hatası ve 5xx'te 30 sn'den 15 dk'ya) yanıtındaki `stok` işareti değişince, işaret başına bir kez çekilir (sayfa başına bir; başarısızlıkta 2 dk, 10 dk, sonra bağlantı sorusu
    başına bir; 401, gövdesiz 404, 409 ve 503'te saatte bir, 429'da `Retry-After` kadar); ayrıca derleme ya da seviye
    değişince ve ürünü kasada olmayan belge beklerken menü uygulanınca ve gün açılınca birer kez, Yönetim › Stok açılınca
-   en sık 60 sn, "Panelden belgeleri al" ile en sık 30 sn; gün kapalıyken de (gece sayımı). Panelin belge arşivi ayrıca "Eksik stok
+   en sık 60 sn, "Panelden belgeleri al" ile en sık 30 sn; gün kapalıyken de (gece sayımı). Kısa sorunun getirdiği biten
+   sayımda kasada olmayan ürün varsa menü işareti için bağlantı sorusu o turda bir kez sorulur. Panelin belge arşivi ayrıca "Eksik stok
    belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez okunur. Stok özeti gün kapanınca,
    belge uygulamasından sonra ve deneme bitince birer kez; sonuç, durum ve uygulandı bildirimleri giden kutusundan gider.
    Kafe kasasında, stok kapalıyken ya da panel bağlantısı yokken hiç istek gitmez (docs/03-ENTEGRASYON.md §4l).

@@ -1,14 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { OrderDTO } from '@shared/types';
-import { DK, type Istek, type KesintiKasasi, kesintiKasasi, magazaYap, SAAT } from './sahte-kesinti';
+import { DK, type Istek, KISA_SORU, type KesintiKasasi, kesintiKasasi, magazaYap, SAAT } from './sahte-kesinti';
 
 /**
  * Panel kesintisi yaşamamış kasanın iki günü: gerçek zamanlayıcılar, sahte saat (bağlantı sorusu, gün sonu, mal girişi, eski
  * bir günün elle yeniden gönderimi; ardından mağaza profiliyle bir gün: stok belgesi listesi ve stok özeti). Panele giden isteklerin sayısı,
  * sırası, anı ve sonucu dosyayla aynıdır; Uzaktan'a gidenler yalnız sayılır (özetin itildiği an gerçek sıkıştırmanın
  * süresine bağlıdır: yüklü bilgisayarda bir eksik ya da bir fazla çıkabilir). Dosya (tests/fixtures/panel-normal-gun.golden.json) panel dönüşü ve gün sırası gelmeden ÖNCEKİ
- * kodla üretildi: kesintisiz kasanın istekleri o işle değişmedi. Yalnız bilerek yeniden üretilir:
+ * kodla üretildi: kesintisiz kasanın istekleri o işle değişmedi. Sonradan bilerek değişen: mağazanın iki belge listesi kısa
+ * stok sorusuyla gelir (ilki ilk bağlantı sorusundan önce, ikincisi on dakika yerine bir dakikada). Mağazanın kısa stok soruları dosyaya yazılmaz, sayılır. Yalnız bilerek
+ * yeniden üretilir:
  * ASILPOS_GOLDEN=1 npx vitest run --project node tests/panel-normal-gun.test.ts
  */
 const DOSYA = new URL('./fixtures/panel-normal-gun.golden.json', import.meta.url);
@@ -69,7 +71,13 @@ it('kafenin iki, mağazanın bir normal gününde panele giden istekleri: aynı 
   const satir = (i: Istek) => `${saat(i.at)} ${i.method} ${i.yol}${i.gun ? ` ${i.gun}` : ''} ${i.durum}`;
   const sayi: Record<string, number> = {};
   for (const u of panel.uzaktan) sayi[u] = (sayi[u] ?? 0) + 1;
-  const metin = `${JSON.stringify({ kafe: panel.istekler.slice(0, magaza).map(satir), magaza: panel.istekler.slice(magaza).map(satir), uzaktan: sayi, bildirim: panel.bildirimler.length }, null, 1)}\n`;
+  // Kısa stok sorusu (server/sync/stok-sinyali.ts): kafede hiç; mağazada gün açıkken panelin dediği gibi dakikada bir, kapanınca hiç
+  const kisa = panel.giden(KISA_SORU);
+  const kapanis = panel.giden('/api/panel/pos/stok/ozet').at(-1)!.at;
+  expect(panel.istekler.slice(0, magaza).filter((i) => i.yol === KISA_SORU)).toEqual([]);
+  expect(Math.abs(kisa.length - 240)).toBeLessThanOrEqual(1);
+  expect(kisa.filter((i) => i.at > kapanis)).toEqual([]);
+  const metin = `${JSON.stringify({ kafe: panel.istekler.slice(0, magaza).map(satir), magaza: panel.istekler.slice(magaza).filter((i) => i.yol !== KISA_SORU).map(satir), uzaktan: sayi, bildirim: panel.bildirimler.length }, null, 1)}\n`;
   if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
   const { uzaktan: beklenen, ...dosya } = JSON.parse(readFileSync(DOSYA, 'utf8')) as { uzaktan: Record<string, number> };
   const { uzaktan, ...simdi } = JSON.parse(metin) as { uzaktan: Record<string, number> };

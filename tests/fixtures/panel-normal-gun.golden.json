@@ -269,8 +269,8 @@
   "41:30 GET /api/panel/pos/baglanti 200"
  ],
  "magaza": [
-  "49:00 GET /api/panel/pos/baglanti 200",
   "49:00 GET /api/panel/pos/stok/belgeler 200",
+  "49:00 GET /api/panel/pos/baglanti 200",
   "49:10 GET /api/panel/pos/baglanti 200",
   "49:20 GET /api/panel/pos/baglanti 200",
   "49:30 GET /api/panel/pos/baglanti 200",
@@ -283,8 +283,8 @@
   "50:40 GET /api/panel/pos/baglanti 200",
   "50:50 GET /api/panel/pos/baglanti 200",
   "51:00 GET /api/panel/pos/baglanti 200",
+  "51:00 GET /api/panel/pos/stok/belgeler 200",
   "51:10 GET /api/panel/pos/baglanti 200",
-  "51:10 GET /api/panel/pos/stok/belgeler 200",
   "51:20 GET /api/panel/pos/baglanti 200",
   "51:30 GET /api/panel/pos/baglanti 200",
   "51:40 GET /api/panel/pos/baglanti 200",

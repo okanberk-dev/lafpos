@@ -77,6 +77,10 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     hatalar: [] as string[],
     /** Bildirimler gitmesin (panel hata veriyor) */
     kapali: false,
+    /** Kısa stok sorusunun yanıtındaki aralık ve iş; `isaretYaniti` doluysa yanıtın kendisi ('ag': yanıt gelmez) */
+    sonra: 3 as unknown,
+    suren: true as unknown,
+    isaretYaniti: null as null | (() => Response | 'ag'),
   };
   const gercekFetch = globalThis.fetch;
   async function sahtePanel(input: string | URL | Request, init?: RequestInit): Promise<Response> {
@@ -85,6 +89,11 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     panel.istekler.push(i);
     const an = new Date().toISOString();
     if (i.yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
+    if (i.yol === 'stok/isaret') {
+      const y = panel.isaretYaniti?.();
+      if (y === 'ag') throw new TypeError('fetch failed');
+      return y ?? Response.json({ ok: true, stok: { isaret: String(panel.isaret), v: panel.v }, sonra: panel.sonra, suren: panel.suren, simdi: an });
+    }
     if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi: an, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: panel.acik });
     if (i.yol === 'stok/uygulananlar') {
       const ids = i.q.get('belge')?.split(',').map(Number);
