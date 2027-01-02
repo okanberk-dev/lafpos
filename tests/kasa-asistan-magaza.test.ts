@@ -53,6 +53,8 @@ beforeAll(async () => {
   const { etiketKoprusuAyarla } = await import('../server/services/etiket-yazici');
   etiketKoprusuAyarla();
   await h.ok('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
+  // Canlı mağazada yazarkasa bağlantısı yoktur (deneme kasasının varsayılanı benzetimdir)
+  ayar.updateSettings({ okcProvider: 'kapali' });
 });
 afterAll(async () => {
   (await import('../server/services/etiket-yazici')).etiketKoprusunuKur(null);
