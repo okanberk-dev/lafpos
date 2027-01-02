@@ -25,19 +25,22 @@
  * Yan etkiler `AsistanOrtami` ile içeri verilir (testler sahtesini verir); bu dosya DOM'a dokunmaz.
  */
 import { type Degerler, type DilAnahtari, etkinDil, magazaAnahtari } from '@shared/dil';
-import { adaGore, type Adli, anahtar, asistanDisi, boyOku, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
+import { ADET_EN_COK, adaGore, type Adli, anahtar, asistanDisi, boyOku, ETIKET_TURLERI, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
+import type { EtiketEkraniDTO, EtiketIsiDTO, EtiketOnizlemeDTO, RafSayilariDTO } from '@shared/etiket-ekrani';
 import { tl } from '@shared/money';
 import { deviceRoute, offDeviceLabel } from '@shared/odeme-fisi';
 import { type PayConfirm, payConfirmFor } from '@shared/odeme-onay';
 import type { Permission } from '@shared/permissions';
-import type { BootstrapDTO, OrderDTO, OrderItemDTO, PaymentMethodDTO, ProductDTO, Size } from '@shared/types';
+import type { BootstrapDTO, OrderDTO, OrderItemDTO, PaymentMethodDTO, ProductDTO, Size, StokHareketleriDTO } from '@shared/types';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
-import { ekAcik } from '@shared/profil-ekranlari';
+import { ekAcik, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { kodluMetin } from '@shared/uyari-kodlari';
 import { tokenOperatorFor } from '@shared/yemek-karti';
 import type { AsistanKorumasi, Yineleme } from './sesli-onay';
 import { bekleyenOku, denemeEkle, gonderilmedi, gonderimBitti, gonderimKimligi, gonderimYaz, odemeBekliyor, type OdemeIstegi } from './cihaz-gonderimi';
+import { basilir, etiketIstegiKabul, sorulur, yanitsizEtiketIstegi } from './etiket-listesi';
 import { hazirAd } from './kafe-dil';
 import { sonUyariEkle } from './son-uyarilar';
 import { etkinMagaza } from './sunucu-metni';
@@ -136,11 +139,14 @@ export interface SonucKarti {
   adisyon?: KartMetni;
   baslik: KartMetni;
   satirlar: KartMetni[];
-  /** Kartın düğmesi: adisyonu açar; `odeme`: ödeme alınamadı, ödeme adisyondan alınır (adı: `asistan.adisyonuAc`, `asistan.odemeEkrani`) */
-  ac?: { yol: string; tur: 'adisyon' | 'odeme' };
+  /** Kartın düğmesi: adisyonu, Etiket bas'ı ya da Stok'u açar; `odeme`: ödeme alınamadı, ödeme adisyondan alınır (adı: `KART_DUGMELERI`) */
+  ac?: { yol: string; tur: KartDugmesi };
   /** Kartın "Geri al" düğmesi (`geriAlCalistir`); kısa süre görünür */
   geriAl?: GeriAl;
 }
+
+export const KART_DUGMELERI = { adisyon: 'asistan.adisyonuAc', odeme: 'asistan.odemeEkrani', etiket: 'asistan.etiketAc', stok: 'asistan.stokAc' } as const satisfies Record<string, DilAnahtari>;
+export type KartDugmesi = keyof typeof KART_DUGMELERI;
 
 /** Hemen yapılan işin geri alınması: eklenen kalemler ya da Tükendi/Satışa aç */
 export type GeriAl =
@@ -189,13 +195,35 @@ export const SOZ_BASINA_TEK =
   'Kişinin bu sözüyle bir satış ya da ödeme zaten istendi; bu istek yapılmadı. Sıradakini ayrıca söylemesini iste, kendiliğinden yeniden çağırma';
 const aday = (hata: string, adaylar: string[]): AracCalismasi => red(hata, adaylar.length ? { adaylar } : {});
 
-/** Satışta görünen ürün (gizli, sitede kaldırılmış ve servis ücreti dışı); adları: kasadaki ad, kısa ad, POS adı */
+/**
+ * Satışta görünen ürün (gizli, sitede kaldırılmış ve servis ücreti dışı); adları: kasadaki ad, kısa ad, POS adı. Mağazada
+ * barkodu ve stok kodu da. Orada aynı adı birden çok çeşit taşıyabilir (renk, ebat): görünen adına nitelikleri, yine ayrılmıyorsa
+ * kodu eklenir ("Nevresim · Beyaz"). Yoksa adaylar tek ada iner, kişi seçemezdi
+ */
 function urunler(boot: BootstrapDTO): (ProductDTO & Adli)[] {
-  return boot.products.filter((p) => satistaGorunur(p) && !p.isService).map((p) => ({ ...p, adlar: [p.name, p.shortName ?? '', p.posName ?? ''].filter((a) => a.trim()) }));
+  const liste = boot.products.filter((p) => satistaGorunur(p) && !p.isService).map((p) => ({ ...p, adlar: [p.name, p.shortName ?? '', p.posName ?? ''].filter((a) => a.trim()) }));
+  if (!ekAcik('magazaUrun', boot.profil)) return liste;
+  const say = (adlar: string[]) => {
+    const n = new Map<string, number>();
+    for (const a of adlar) n.set(anahtar(a), (n.get(anahtar(a)) ?? 0) + 1);
+    return (a: string) => n.get(anahtar(a))! > 1;
+  };
+  const ayniAd = say(liste.map((p) => p.name));
+  const kod = (p: ProductDTO) => p.sku ?? p.barcode;
+  // Niteliği olmayan eş adlı ürün yalın adıyla kalsaydı o ad ötekilere de uyar, aday seçilemezdi: kodunu taşır
+  const nitelikli = liste.map((p) => (ayniAd(p.name) ? [p.name, ...(p.attributes?.length ? p.attributes.map((x) => x.value) : [kod(p)])].filter(Boolean).join(' · ') : p.name));
+  const ayniNitelik = say(nitelikli);
+  return liste.map((p, i) => {
+    const gorunen = ayniNitelik(nitelikli[i]!) ? [nitelikli[i], kod(p)].filter(Boolean).join(' · ') : nitelikli[i]!;
+    return { ...p, adlar: [...new Set([gorunen, ...p.adlar])], kodlar: [p.barcode ?? '', p.sku ?? ''].filter((a) => a.trim()) };
+  });
 }
 
 const boyAdi = (boot: BootstrapDTO, size: Size) => (size === 'TEK' ? '' : boot.settings.sizeLabels[size]);
 const satirAdi = (boot: BootstrapDTO, ad: string, size: Size, secenek: string) => [ad, boyAdi(boot, size) && `(${boyAdi(boot, size)})`, secenek && `· ${secenek}`].filter(Boolean).join(' ');
+
+/** Adisyon satırının adı; mağazada çeşidin nitelikleriyle ("Nevresim · Beyaz"): onayda hangi çeşidin satıldığı görünür */
+const kalemAdi = (boot: BootstrapDTO, i: OrderItemDTO) => satirAdi(boot, cesitliAd(i.name, i.nitelikOzeti), i.size, i.optionsText);
 
 /** Kasaya giden satır (`POST /orders/:id/items`'in kalemi) ve ekrandaki adı */
 export interface CozulenKalem {
@@ -217,7 +245,7 @@ export function kalemiCoz(boot: BootstrapDTO, k: KalemIstegi): { kalem: CozulenK
   const bul = adaGore(liste, k.urun);
   if (!bul.tek) return { hata: bul.adaylar.length ? `"${k.urun}" birden çok ürüne uyuyor` : `"${k.urun}" menüde yok`, adaylar: bul.adaylar };
   const p = bul.tek;
-  if (!p.active) return { hata: `${p.name} tükendi`, adaylar: [] };
+  if (!p.active) return { hata: `${p.adlar[0]} tükendi`, adaylar: [] };
   const tap = productTap(boot, p);
   if (!tap.twoSizes && p.price <= 0) return { hata: `${p.name}: fiyatı ekrandan girilir`, adaylar: [] };
   let size: Size = tap.size;
@@ -264,7 +292,7 @@ export function kalemiCoz(boot: BootstrapDTO, k: KalemIstegi): { kalem: CozulenK
       return o.qty > 1 ? `${o.qty}× ${ad}` : ad;
     })
     .join(', ');
-  return { kalem: { productId: p.id, size, qty: k.adet, options: gonderilen, note: k.not, ad: satirAdi(boot, p.name, size, secenekMetni) } };
+  return { kalem: { productId: p.id, size, qty: k.adet, options: gonderilen, note: k.not, ad: satirAdi(boot, p.adlar[0]!, size, secenekMetni) } };
 }
 
 /** Bütün satırlar çözülmeden hiçbir istek gitmez: ilk sorunlu satırın hatası ve adayları */
@@ -541,7 +569,7 @@ async function odemeyiYurut(o: AsistanOrtami, order: OrderDTO, method: PaymentMe
     tutar: kalan,
     tur: hazirAd('odeme', method.name),
     verilen: given,
-    satirlar: order.items.filter((i) => !i.voided).map((i) => ham(`${i.qty}× ${satirAdi(boot, i.name, i.size, i.optionsText)}`)),
+    satirlar: order.items.filter((i) => !i.voided).map((i) => ham(`${i.qty}× ${kalemAdi(boot, i)}`)),
     ask,
     tekrar: o.koruma.odemeTekrari({ adisyonId: order.id, tutar: kalan }),
   });
@@ -666,14 +694,14 @@ const urunAra: Arac = async (o, p) => {
   const sorgu = kisaMetin(p.sorgu);
   if (!sorgu) return red('Aranacak ad söylenmedi');
   const k = anahtar(sorgu).split(' ');
-  const liste = urunler(boot).filter((x) => x.adlar.some((a) => k.every((s) => ` ${anahtar(a)}`.includes(` ${s}`))));
+  const liste = urunler(boot).filter((x) => [...x.adlar, ...(x.kodlar ?? [])].some((a) => k.every((s) => ` ${anahtar(a)}`.includes(` ${s}`))));
   const bulunan = (liste.length ? liste : urunler(boot).filter((x) => x.adlar.some((a) => anahtar(a).includes(anahtar(sorgu))))).slice(0, 8);
   if (!bulunan.length) return red(`"${sorgu}" menüde yok`);
   return {
     ajana: {
       tamam: true,
       urunler: bulunan.map((x) => ({
-        ad: x.name,
+        ad: x.adlar[0],
         fiyat: tl(x.price),
         ...(x.priceL != null ? { boylar: { [boot.settings.sizeLabels.M]: tl(x.price), [boot.settings.sizeLabels.L]: tl(x.priceL) } } : {}),
         satista: x.active,
@@ -713,7 +741,7 @@ const acikListesi: Arac = async (o) => {
   };
 };
 
-const kalemOzeti = (i: OrderItemDTO, boot: BootstrapDTO) => `${i.qty}× ${satirAdi(boot, i.name, i.size, i.optionsText)}${i.voided ? ' (iptal)' : i.complimentary ? ' (ikram)' : i.held ? ' (ödeme bekliyor)' : ''}`;
+const kalemOzeti = (i: OrderItemDTO, boot: BootstrapDTO) => `${i.qty}× ${kalemAdi(boot, i)}${i.voided ? ' (iptal)' : i.complimentary ? ' (ikram)' : i.held ? ' (ödeme bekliyor)' : ''}`;
 
 const adisyonDetay: Arac = async (o, p) => {
   const b = await adisyonBul(o, p.adisyon);
@@ -826,7 +854,7 @@ function adisyondakiler(boot: BootstrapDTO, order: OrderDTO, kalemler: CozulenKa
   const adet = new Map<string, number>();
   for (const i of order.items) {
     if (i.voided || !i.productId || !istenen.has(i.productId)) continue;
-    const ad = satirAdi(boot, i.name, i.size, i.optionsText);
+    const ad = kalemAdi(boot, i);
     adet.set(ad, (adet.get(ad) ?? 0) + i.qty);
   }
   return [...adet].map(([ad, n]) => `${n}× ${ad}`);
@@ -906,7 +934,7 @@ const adisyonaEkle: Arac = async (o, p) => {
           tur: 'ekleme',
           adisyonId: order.id,
           adisyon: kartAdisyonu(order),
-          kalemler: kalemler.map((i) => ({ id: i.id, adet: i.qty, ad: `${i.qty}× ${satirAdi(boot, i.name, i.size, i.optionsText)}` })),
+          kalemler: kalemler.map((i) => ({ id: i.id, adet: i.qty, ad: `${i.qty}× ${kalemAdi(boot, i)}` })),
           // Masada adisyon yoktu, dönen adisyon boş ve bu kişinin: bu ekleme açtı
           actik: 'bos' in b && !hedef.items.length && hedef.waiterId === boot.me.id,
         }
@@ -967,7 +995,9 @@ const tukendi: Arac = async (o, p) => {
   if (p.satista !== true && p.satista !== false) return red('Tükendi mi satışa açma mı anlaşılmadı');
   const baslik = (isim: string) => sozluk(satista ? 'asistan.kart.satisaAcildi' : 'asistan.kart.tukendi', { ad: isim });
   /** Ad kişinin son sözünde geçmiyorsa (ajan adı kendisi tamamladı) bir dokunuşla sorulur */
-  const izinli = async (x: Adli) => o.koruma.sozdeGecer(x.adlar) || o.teyit({ baslik: sozluk(satista ? 'asistan.soru.satisaAc' : 'asistan.soru.tukendi', { ad: x.adlar[0]! }), satirlar: [] });
+  // Aynı adı birden çok çeşit taşıyorsa yalın ad yetmez: "nevresim tükendi" sözü Beyaz'ı seçmiş sayılmaz
+  const sozdekiAdlar = (x: Adli & { name?: string }) => [...(x.name !== undefined && x.adlar[0] !== x.name ? [x.adlar[0]!] : x.adlar), ...(x.kodlar ?? [])];
+  const izinli = async (x: Adli & { name?: string }) => o.koruma.sozdeGecer(sozdekiAdlar(x)) || o.teyit({ baslik: sozluk(satista ? 'asistan.soru.satisaAc' : 'asistan.soru.tukendi', { ad: x.adlar[0]! }), satirlar: [] });
   const vazgecti = () => red('Yapılmadı (kişi vazgeçti)');
   /** Zaten o durumdaysa geri alınacak bir şey yok: düğme önceki hâlin tersini yapardı */
   const geri = (oncekiSatista: boolean, g: { ne: 'urun' | 'secenek'; id: string; ad: string }): { geriAl?: GeriAl } => (oncekiSatista === satista ? {} : { geriAl: { tur: 'satista', ...g, satista: oncekiSatista } });
@@ -992,13 +1022,13 @@ const tukendi: Arac = async (o, p) => {
   try {
     // Kasadaki Tükendi penceresinin yolu ve bildirimi (site ve şube notu dahil); ajana bildirimin metni
     const sonuc = await o.post<AvailabilityResultDTO>(`/sync/products/${r.tek.id}/availability`, { active: satista });
-    bildirim = availabilityNotice(r.tek.name, satista, sonuc, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
+    bildirim = availabilityNotice(r.tek.adlar[0]!, satista, sonuc, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
     site = tukendiSiteSatiri(satista, sonuc, boot);
   } catch (e) {
     return red(o.hataMetni(e));
   }
   o.tazele();
-  return { ajana: { tamam: true, durum: bildirim.text }, kart: { ton: bildirim.tone === 'ok' ? 'ok' : 'bekliyor', baslik: baslik(r.tek.name), satirlar: site ? [site] : [], ...geri(r.tek.active, { ne: 'urun', id: r.tek.id, ad: r.tek.name }) } };
+  return { ajana: { tamam: true, durum: bildirim.text }, kart: { ton: bildirim.tone === 'ok' ? 'ok' : 'bekliyor', baslik: baslik(r.tek.adlar[0]!), satirlar: site ? [site] : [], ...geri(r.tek.active, { ne: 'urun', id: r.tek.id, ad: r.tek.adlar[0]! }) } };
 };
 
 /**
@@ -1093,9 +1123,230 @@ export function oturumaBagla(o: AsistanOrtami, gecerli: () => boolean): AsistanO
   };
 }
 
+// ─── Mağaza işleri (K5): stok sorusu ve etiket ───────────────────────────────
+
+/** Kafede yok; mağazada ilgili özellik (stok, etiket) açılmamış olabilir */
+const ekKapali = (boot: BootstrapDTO): AracCalismasi => red(ekAcik('magazaUrun', boot.profil) ? 'Bu özellik bu mağazada açılmamış' : 'Bu iş yalnız mağaza şubesinde var; bu şubede kapalı');
+/** Kartta en çok stok satırı */
+const KARTTA_STOK = 8;
+
+/**
+ * Stok adedi satış ekranının "Ürün bul"undan okunur: sunucu kör sayımda, ayar kapalıyken ve stoğu tutulmayan üründe adedi
+ * göndermez, asistan da söylemez. Yerlere dağılım yalnız stoğu yönetenin kartında
+ */
+const stokSor: Arac = async (o, p) => {
+  const boot = o.boot();
+  if (!ekAcik('magazaStok', boot.profil)) return ekKapali(boot);
+  const sorgu = kisaMetin(p.urun);
+  if (!sorgu) return red('Ürün söylenmedi');
+  const r = await o.get<{ products: ProductDTO[]; more: boolean; similarFrom: number; stock?: Record<string, number> }>(`/urunler/ara?limit=20&q=${encodeURIComponent(sorgu.replace(/·/g, ' ').replace(/\s+/g, ' '))}`);
+  const bulunan = new Set(r.products.map((x) => x.id));
+  // Sunucunun sırası: kesin sonuçlar önce
+  const sira = new Map(r.products.map((x, i) => [x.id, i]));
+  const liste = urunler(boot)
+    .filter((x) => bulunan.has(x.id))
+    .sort((a, b) => sira.get(a.id)! - sira.get(b.id)!);
+  if (!liste.length) return red(`"${sorgu}" ürünlerde yok`);
+  const adet = (id: string) => (r.stock && Object.hasOwn(r.stock, id) ? r.stock[id]! : null);
+  // Yazım yanlışına ya da eş anlamlıya bakılarak bulunan benzer ürün sorulan ürün sayılmaz: ancak aday olur
+  const uyan = liste.filter((x) => sira.get(x.id)! < r.similarFrom);
+  const tek = uyan.length === 1 && !r.more ? uyan[0]! : adaGore(uyan, sorgu).tek;
+  if (!tek) {
+    const satirlar = liste.slice(0, KARTTA_STOK).map((x) => {
+      const n = adet(x.id);
+      return n === null ? sozluk('asistan.kart.stokSatiriYok', { ad: x.adlar[0]! }) : sozluk('asistan.kart.stokSatiri', { ad: x.adlar[0]!, n });
+    });
+    return {
+      ajana: { tamam: true, ekranda: true, urunler: liste.slice(0, 6).map((x) => x.adlar[0]!), not: `${uyan.length ? 'Birden çok ürün uyuyor' : 'Tam bu adla ürün yok, benzerleri bulundu'}; adetleri ekrandaki kartta. Ekranda olduğunu söyle; biri soruluyorsa adıyla yeniden çağır` },
+      kart: { ton: 'bilgi', baslik: sozluk('asistan.kart.stokListesi', { sorgu }), satirlar: [...satirlar, ...(r.more ? [sozluk('asistan.kart.dahaUrunVar')] : liste.length > KARTTA_STOK ? [sozluk('asistan.kart.dahaUrun', { n: liste.length - KARTTA_STOK })] : [])] },
+    };
+  }
+  const ad = tek.adlar[0]!;
+  const n = adet(tek.id);
+  const yer = tek.shelf ? { yer: tek.shelf } : {};
+  const yerSatiri = tek.shelf ? [sozluk('asistan.kart.stokYeri', { yer: tek.shelf })] : [];
+  if (n === null)
+    return {
+      ajana: { tamam: true, urun: ad, stok: null, ...yer, not: 'Adet şu an gösterilmiyor: sayım sürüyor, adet gösterme ayarı kapalı ya da bu ürünün stoğu tutulmuyor. Adet söyleme' },
+      kart: { ton: 'bilgi', baslik: sozluk('asistan.kart.stokYok', { ad }), satirlar: yerSatiri },
+    };
+  const yonetir = o.can('stok.yonet');
+  let dagilim: StokHareketleriDTO['dagilim'];
+  let dagilimHatasi: KartMetni | null = null;
+  if (yonetir) {
+    try {
+      dagilim = (await o.get<StokHareketleriDTO>(`/stock/${tek.id}/moves`)).dagilim;
+    } catch (e) {
+      // Toplam adet doğrudur; yalnız mağaza ve depo ayrımı eksik kalır, nedeniyle yazılır
+      dagilimHatasi = sozluk('asistan.kart.stokAyrimYok', { neden: o.hataMetni(e) });
+    }
+  }
+  return {
+    ajana: { tamam: true, urun: ad, stok: n, ...yer, ...(n < 0 ? { not: 'Kayıt eksi: gerçek adet belli değil, sayım gerekir' } : {}) },
+    kart: {
+      ton: 'bilgi',
+      baslik: sozluk('asistan.kart.stok', { ad, n }),
+      satirlar: [
+        ...(dagilim ? [sozluk('asistan.kart.stokMagaza', { n: dagilim.magaza }), ...dagilim.depolar.map((d) => ham(`${d.name}: ${d.qty}`))] : []),
+        ...(dagilimHatasi ? [dagilimHatasi] : []),
+        ...yerSatiri,
+        ...(n < 0 ? [sozluk('asistan.kart.stokEksi')] : []),
+      ],
+      ...(yonetir ? { ac: { yol: KASA_EKRANLARI.stok, tur: 'stok' as const } } : {}),
+    },
+  };
+};
+
+const ETIKETE_GIT = { yol: KASA_EKRANLARI.etiket, tur: 'etiket' as const };
+/** Yinelenen etiket isteğinin korumadaki hedefi (`AsistanKorumasi`; adisyon eklemesinin yolu) */
+const ETIKET_HEDEFI = 'etiket';
+
+/** Etiketin gönderilmeme nedeni: ajana söylenecek cümle ve kartın satırı */
+type EtiketEngeli = [ajana: string, kart: KartMetni];
+
+/** Yazıcı ya da süren iş baskıya engelse nedeni (Etiket bas ekranının engelleriyle aynı) */
+function etiketEngeli({ yazici: y, is }: EtiketEkraniDTO): EtiketEngeli | null {
+  if (is?.asama === 'suruyor' || is?.asama === 'bekliyor') return ['Yazıcıda süren bir etiket işi var; önce o bitmeli', sozluk('asistan.kart.etiketNeden.suruyor')];
+  if (y.yarim) return ['Yazıcıda yarım etiket kaldı; yazıcı kapatılıp açılmalı', sozluk('asistan.kart.etiketNeden.yarim')];
+  if (is?.asama === 'yarida') return ['Önceki etiket işi yarıda kaldı; Etiket bas ekranında tamamlanmalı ya da bitirilmeli', sozluk('asistan.kart.etiketNeden.yarida')];
+  if (!y.bagli) return ['Etiket yazıcısı bağlı değil', sozluk('asistan.kart.etiketNeden.bagliDegil')];
+  if (y.deneme) return ['Yazıcıda deneme etiketi sürüyor', sozluk('asistan.kart.etiketNeden.deneme')];
+  if (!y.dil || !y.dpi) return ['Etiket yazıcısı daha ayarlanmamış; önce deneme etiketi basılmalı', sozluk('asistan.kart.etiketNeden.ayar')];
+  return null;
+}
+
+/** Asistanın yanıtı gelmeyen son etiket işinin kimliği (görüşmenin korumasıyla yaşar) */
+const yanitsizIsler = new WeakMap<AsistanOrtami['koruma'], string>();
+
+/**
+ * Yanıtı gelmemiş önceki iş (Etiket bas ekranının ya da asistanın): başladıysa yenisi aynı etiketleri iki kez basabilirdi, bir kez
+ * söylenir ve kişi isterse yeniden ister. Kasada yoksa hiç başlamamıştır, yenisine engel değil; sorulamıyorsa gönderilmez
+ */
+async function oncekiEtiketIsi(o: AsistanOrtami): Promise<EtiketEngeli | null> {
+  for (const [id, birak] of [
+    [yanitsizEtiketIstegi(), etiketIstegiKabul],
+    [yanitsizIsler.get(o.koruma) ?? null, () => yanitsizIsler.delete(o.koruma)],
+  ] as const) {
+    if (!id) continue;
+    try {
+      await o.get<EtiketIsiDTO>(`/etiket/is/${id}`);
+      birak(id);
+      return ['Yanıtı gelmeyen önceki etiketler yazıcıya gitmiş; bu istek gönderilmedi. Kişi yine de isterse yeniden çağır', sozluk('asistan.kart.etiketNeden.oncekiGitti')];
+    } catch (e) {
+      if (o.hataDurumu(e) !== 404) return ['Önceki etiketlerin gidip gitmediği kasadan öğrenilemedi; kişi yazıcıya bakmalı', sozluk('asistan.kart.etiketBelirsiz')];
+    }
+  }
+  return null;
+}
+
+/**
+ * Etiket bas ekranının yolu: ürünün fiyatı önizlemeden okunur ve işle birlikte gönderilir, sunucu kendi kaydıyla karşılaştırıp
+ * kendi kaydından basar. İndirimdeki üründe etiketin türü sorulmadan basılmaz. Sayısı kişiye gizli ürün ekrandan basılır.
+ * Yanıtı gelmeyen iş kimliğiyle sorulur; bir dakika içinde yinelenirse aynı kimlikle gider, iki kez basılmaz
+ */
+const etiketBas: Arac = async (o, p) => {
+  const boot = o.boot();
+  if (!ekAcik('magazaEtiket', boot.profil)) return ekKapali(boot);
+  if (!o.can('etiket.bas')) return red('Bu kişinin etiket basma yetkisi yok');
+  const k = kalemleriOku(p.urunler);
+  if ('hata' in k) return red(k.hata);
+  const tur = ETIKET_TURLERI.find((x) => x === p.etiket_turu) ?? null;
+  const katalog = urunler(boot);
+  const kopya = new Map<string, number>();
+  for (const x of k.kalemler) {
+    const r = adaGore(katalog, x.urun);
+    if (!r.tek) return aday(r.adaylar.length ? `"${x.urun}" birden çok ürüne uyuyor` : `"${x.urun}" ürünlerde yok`, r.adaylar);
+    kopya.set(r.tek.id, (kopya.get(r.tek.id) ?? 0) + x.adet);
+  }
+  const adi = (id: string) => katalog.find((x) => x.id === id)!.adlar[0]!;
+  const cok = [...kopya].find(([, n]) => n > ADET_EN_COK);
+  if (cok) return red(`${adi(cok[0])}: bir seferde en çok ${ADET_EN_COK} etiket; fazlası Etiket bas ekranından`);
+  const ekrandan = ([hata, neden]: EtiketEngeli): AracCalismasi => ({ ajana: { tamam: false, hata }, kart: { ton: 'uyari', baslik: sozluk('asistan.kart.etiketGonderilmedi'), satirlar: [neden, ...[...kopya].map(([id, n]) => ham(`${n}× ${adi(id)}`))], ac: ETIKETE_GIT } });
+  const onceki = await oncekiEtiketIsi(o);
+  if (onceki) return ekrandan(onceki);
+  const ekran = await o.get<EtiketEkraniDTO>('/etiket');
+  const engel = etiketEngeli(ekran);
+  if (engel) return ekrandan(engel);
+  const bilgi = new Map((await o.post<EtiketOnizlemeDTO>('/etiket/onizleme', { productIds: [...kopya.keys()] })).etiketler.map((e) => [e.productId, e.urun]));
+  const satirlar: { productId: string; kopya: number; fiyat: number; eski: NonNullable<ReturnType<typeof bilgi.get>>['eski'] }[] = [];
+  const indirimde: string[] = [];
+  for (const [productId, n] of kopya) {
+    const u = bilgi.get(productId);
+    if (!basilir(u)) return red(`${adi(productId)} satışta değil ya da fiyatı yok; etiketi basılmaz`);
+    if (u.sayiGizli) return ekrandan([`${adi(productId)}: raftaki etiketler sayılıp ekranda yazılmalı`, sozluk('asistan.kart.etiketNeden.sayi')]);
+    if (tur === 'indirim' && !u.eski) return red(`${adi(productId)} indirimde değil; yalnız ürün etiketi basılır`);
+    // Eski fiyatı yalnız son etiketinden bilinen ürün indirimde olmayabilir: toplu "indirim" yanıtı onu kapsamaz (ekranda da)
+    if (tur === 'indirim' && !sorulur(u) && kopya.size > 1) return red(`${adi(productId)}: indirimde olduğu kesin değil; kişi istiyorsa onu tek başına iste`);
+    if (sorulur(u)) indirimde.push(adi(productId));
+    satirlar.push({ productId, kopya: n, fiyat: u.fiyat, eski: tur === 'indirim' ? u.eski : null });
+  }
+  if (!tur && indirimde.length) return red(`${indirimde.join(', ')} indirimde: ürün etiketi mi, indirim etiketi mi, kişiye sor; yanıtı etiket_turu ile gönder`, { eksik: 'etiket_turu' });
+  const toplam = satirlar.reduce((x, s) => x + s.kopya, 0);
+  const yazilan = satirlar.map((s) => sozluk(s.eski ? 'asistan.kart.etiketIndirimSatiri' : 'asistan.kart.etiketSatiri', { n: s.kopya, ad: adi(s.productId), fiyat: tl(s.fiyat) }));
+  const govde = { ruloSurumu: ekran.ayar.surum, satirlar };
+  const imza = JSON.stringify(govde);
+  const belirsiz = o.koruma.belirsizEkleme(ETIKET_HEDEFI, imza, ETIKET_HEDEFI);
+  const tekrar = !belirsiz?.kimlik && (!!belirsiz || o.koruma.eklemeTekrari(ETIKET_HEDEFI, imza));
+  const soru: IsSorusu = { baslik: sozluk(tekrar ? 'asistan.soru.etiketTekrar' : 'asistan.soru.etiket', { n: toplam }), satirlar: yazilan, ...(tekrar ? { onayla: 'asistan.soru.etiketOnayla' as const } : {}) };
+  if (!(await (tekrar ? o.teyit(soru) : o.geriSayim(soru)))) return { ajana: { tamam: false, hata: 'Gönderilmedi (kişi durdurdu)' }, kart: { ton: 'uyari', baslik: sozluk('asistan.kart.etiketGonderilmedi'), satirlar: yazilan } };
+  const kimlik = belirsiz?.kimlik ?? o.istekKimligi();
+  try {
+    await o.post<EtiketIsiDTO>('/etiket/is', { id: kimlik, ...govde });
+  } catch (e) {
+    const durum = o.hataDurumu(e) ?? 500;
+    // Kasanın gerekçesi yalnız kartta: içinde stoktan gelen sayı olabilir
+    if (durum >= 400 && durum < 500) return ekrandan(['Kasa etiketleri kabul etmedi; nedeni ekrandaki kartta', ham(o.hataMetni(e))]);
+    o.koruma.eklemeBelirsiz(ETIKET_HEDEFI, imza, { adisyonId: ETIKET_HEDEFI, kimlik });
+    // Yanıt kayboldu: iş başladıysa kimliğiyle bulunur
+    const basladi = await o.get<EtiketIsiDTO>(`/etiket/is/${kimlik}`).then(
+      () => true,
+      () => false,
+    );
+    if (!basladi) {
+      yanitsizIsler.set(o.koruma, kimlik);
+      return {
+        ajana: { tamam: false, belirsiz: true, hata: 'Kasadan yanıt gelmedi; etiketler yazıcıya gitmiş olabilir. Kişiye yazıcıya bakmasını söyle, kendiliğinden yeniden çağırma' },
+        kart: { ton: 'bekliyor', baslik: sozluk('asistan.kart.etiketBelirsiz'), satirlar: yazilan, ac: ETIKETE_GIT },
+      };
+    }
+  }
+  yanitsizIsler.delete(o.koruma);
+  o.koruma.eklendi(ETIKET_HEDEFI, imza);
+  return {
+    ajana: { tamam: true, etiket: toplam, urunler: satirlar.map((s) => `${s.kopya}× ${adi(s.productId)}`), durum: 'yazıcıya gönderildi' },
+    kart: { ton: 'ok', baslik: sozluk('asistan.kart.etiketGonderildi', { n: toplam }), satirlar: yazilan, ac: ETIKETE_GIT },
+  };
+};
+
+const rafEtiketleri: Arac = async (o) => {
+  if (!ekAcik('magazaEtiket', o.boot().profil)) return ekKapali(o.boot());
+  if (!o.can('etiket.bas')) return red('Bu kişinin etiket basma yetkisi yok');
+  const s = await o.get<RafSayilariDTO>('/etiket/raf');
+  const is = s.degisen + s.biten;
+  return {
+    ajana: { tamam: true, fiyatiDegisen: s.degisen, indirimiBiten: s.biten, raftaIndirimEtiketi: s.rafta, ...(is ? { not: 'Listeler Etiket bas ekranında; karttaki düğme açar' } : { durum: 'yenilenecek etiket yok' }) },
+    kart: {
+      ton: 'bilgi',
+      baslik: sozluk(is ? 'asistan.kart.raf' : 'asistan.kart.rafTamam'),
+      satirlar: [
+        ...(s.degisen ? [sozluk('asistan.kart.rafDegisen', { n: s.degisen })] : []),
+        ...(s.biten ? [sozluk('asistan.kart.rafBiten', { n: s.biten })] : []),
+        ...(s.rafta ? [sozluk('asistan.kart.rafIndirimli', { n: s.rafta })] : []),
+      ],
+      ac: ETIKETE_GIT,
+    },
+  };
+};
+
+/** Yalnız mağazada olan ekranlar: eki kapalı şubede ve yetkisi olmayana açılmaz */
+const MAGAZA_EKRANLARI: Partial<Record<KasaEkrani, { ek: ProfilEkAnahtari; yetki: Permission }>> = { etiket: { ek: 'magazaEtiket', yetki: 'etiket.bas' }, stok: { ek: 'magazaStok', yetki: 'stok.yonet' } };
+
 const ekranAc: Arac = async (o, p) => {
   const e = typeof p.ekran === 'string' && Object.hasOwn(KASA_EKRANLARI, p.ekran) ? (p.ekran as KasaEkrani) : null;
   if (!e) return red(`Bu ekran açılamaz; açılabilenler: ${Object.keys(KASA_EKRANLARI).join(', ')}`);
+  const kosul = MAGAZA_EKRANLARI[e];
+  if (kosul && !ekAcik(kosul.ek, o.boot().profil)) return ekKapali(o.boot());
+  if (kosul && !o.can(kosul.yetki)) return red('Bu kişinin bu ekrana yetkisi yok');
   o.ac(KASA_EKRANLARI[e]);
   return { ajana: { tamam: true, durum: 'ekran açıldı' } };
 };
@@ -1110,6 +1361,9 @@ export const KASA_ARAC_ISLEVLERI: Record<string, Arac> = {
   kasa_adisyona_ekle: adisyonaEkle,
   kasa_adisyonu_ode: adisyonuOde,
   kasa_tukendi: tukendi,
+  kasa_stok_sor: stokSor,
+  kasa_etiket_bas: etiketBas,
+  kasa_raf_etiketleri: rafEtiketleri,
   kasa_ekran_ac: ekranAc,
 };
 
@@ -1126,11 +1380,11 @@ export async function aracCalistir(o: AsistanOrtami, ad: string, p: Record<strin
 
 /** Satış, ekleme ya da ödeme sürerken gelen ikinci işlemin ajana yanıtı (yapılmadı) */
 export const ISLEM_BEKLIYOR =
-  'Kasada başka bir satış ya da ödeme sürüyor (onay bekliyor olabilir); bu istek yapılmadı. Kişiden ekrana bakmasını iste; aynı işlemi kendiliğinden yeniden çağırma';
+  'Kasada başka bir satış, ödeme ya da etiket işi sürüyor (onay bekliyor olabilir); bu istek yapılmadı. Kişiden ekrana bakmasını iste; aynı işlemi kendiliğinden yeniden çağırma';
 
 /**
- * Araçların sırası: hepsi sırayla çalışır (onay penceresi tek, iki ödeme aynı anda gitmez). Satış, ekleme ve ödeme
- * (`TEK_ISLEM_ARACLARI`) biri çalışırken ya da sıradayken gelirse sıraya girmez, hemen `ISLEM_BEKLIYOR` döner: kişi onay
+ * Araçların sırası: hepsi sırayla çalışır (onay penceresi tek, iki ödeme aynı anda gitmez). Satış, ekleme, ödeme ve
+ * etiket (`TEK_ISLEM_ARACLARI`) biri çalışırken ya da sıradayken gelirse sıraya girmez, hemen `ISLEM_BEKLIYOR` döner: kişi onay
  * penceresinde yavaş kalırken ajan aynı satışı yeniden isterse ikinci satış açılmaz. `calistir` atarsa ajana hata döner,
  * sıra sürer
  */

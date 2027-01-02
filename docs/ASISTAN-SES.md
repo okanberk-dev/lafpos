@@ -24,12 +24,11 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
 - Asistan yalnız **okur** (ciro, fiş sayısı, ortalama sepet, ödeme türleri, açık adisyon, indirim/ikram/iptal, en çok
   satanlar, saatlik yoğunluk, şube karşılaştırma, dönem kıyası, platformlar). Hiçbir şeyi değiştiremez. Maliyet ve kâr
   hiçbir rolde söylenmez; personel ve müşteri bilgisi asistana gitmez.
-- **Kasadaki asistan ayrıdır** ve yalnız `ELEVENLABS_API_KEY` ister: aynı kartın altındaki "Kasa asistanını kur" düğmesi onun
-  ajanını oluşturur (önce önizleme, sonra onay). Düğmeye basılmadan ElevenLabs hesabında hiçbir şey değişmez. **Kasa asistanını
-  0.143 ve öncesinde kullanan kasa güncellendikten sonra bu düğmeyle bir kez kurulmalıdır:** kurulana kadar kasa "Asistan henüz
-  kurulmadı" der; satış ve öbür ekranlar etkilenmez.
-- **Kasadaki asistanla sesle konuşulur** (0.145.0): asistan penceresindeki mikrofon düğmesi ya da F8 basılı tutulur. İki koşulu var:
-  aynı karttan bir kez **Güncelle** (sesi ve harcama sınırlarını yazar) ve kasada otomatik kilit 1 ile 10 dakika arası. Satış ve
+- **Kasadaki asistan ayrıdır** ve yalnız `ELEVENLABS_API_KEY` ister. Ajanı canlı yayında, kasada asistan ilk açılınca
+  **kendiliğinden kurulur** ve AsilPOS'un her yeni sürümünden sonraki ilk açılışta güncellenir (0.146.0; aşağıda "Kasa asistanının
+  ajanı"). Aynı karttaki "Kasa asistanını kur / Güncelle" düğmesi yedektir: kurulum olmuyorsa önizlemesi nedenini yazar.
+- **Kasadaki asistanla sesle konuşulur** (0.145.0): asistan penceresindeki mikrofon düğmesi ya da F8 basılı tutulur. Koşulu:
+  kasada otomatik kilit 1 ile 10 dakika arası (harcama sınırlarını kurulum kendisi yazar). Satış ve
   ödeme, yazılı da sesli de olsa, ekranda iki kez onaylanmadan alınmaz.
 
 ## Ortam değişkenleri (adlar; değerler hiçbir yere yazılmaz)
@@ -177,6 +176,7 @@ satışın ayrı aracı da yok (tutar `reports/summary` › `offDevice`'ta var).
 | `lafpos:asistan:kasa-kisi-gun:<tarih>:<kanal>:<kişi>` | Kişinin günlük görüşme sayacı, EX 2 gün |
 | `lafpos:asistan:kasa-ajan` | Kasa asistanının ajanı ve araçları: `{ isaret, ajan, araclar, etkin, surum, at, kim }`. Kurulumun yazabildiği kimliklerin listesi budur; kalıcı |
 | `lafpos:asistan:kasa-kurulum-kilit` | Aynı anda tek kurulum, EX 90 sn |
+| `lafpos:asistan:kasa-kurulum-oto` | Kendiliğinden kurulumun son denemesi (`suruyor` ya da `olmadi`), EX 10 dk |
 
 Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz (kasa anahtarları için yalnız `ELEVENLABS_API_KEY`).
 
@@ -245,9 +245,9 @@ Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, sınırlar, ad eşleme)
 `api/_asistan-kurulum.ts` `kasaKur` (kurulum), `src/pages/kontrol/KasaAsistaniKurulumu.tsx` (kurulum düğmesi).
 
 **Açmak:** (1) Vercel'de (AsilPOS Uzaktan'ın projesi) `ELEVENLABS_API_KEY` olmalı; öbür değerler gerekmez. (2) AsilPOS Uzaktan ›
-Uzaktan yönetim › Erişim › Asistan kartında **Kasa asistanını kur**: önizlemeye bakıp onaylayın. (3) Kasada Yönetim › Ayarlar
+Uzaktan yönetim › Erişim › Asistan kartında kurmak gerekmez: ajan ilk açılışta kendiliğinden kurulur (düğme yedektir). (3) Kasada Yönetim › Ayarlar
 ve yedek › Kasa ve gün › **Kasa asistanı**'nı açın (varsayılan kapalı; şube başına). Kasa AsilPOS Uzaktan'a bağlı olmalı.
-Kurulmadan ayar açılırsa kasa "Asistan henüz kurulmadı" der. Ajanın ayarı bu sürümle uyuşmazsa ElevenLabs görüşmeyi
+İlk açılışta kurulum yetişmezse kasa asistanın hazırlandığını söyler, bir dakika sonra açılır; kurulamıyorsa "Asistan henüz kurulmadı" der. Ajanın ayarı bu sürümle uyuşmazsa ElevenLabs görüşmeyi
 başlatmadan kapatır (`error` olayı `override_error`); kasa bunu yalnız o rette "ajanın ayarları bu sürümle uyuşmuyor" diye
 söyler ve sahibi aynı karttan günceller. Görüşme başka bir nedenle başlamadan kapanırsa (kota, ElevenLabs'in hatası, kopan ağ)
 kurulum söylenmez, yeniden denenmesi istenir. Hiç açılmayan bağlantı "bağlantı koptu" der.
@@ -350,7 +350,7 @@ dinamik değişkenini taşır, webhook onu Uzaktan'ın görüşme geçmişine ya
 
 **Kapalıyken:** ayar kapalıysa kasa buluta istek göndermez, düğme görünmez. Vercel'de ElevenLabs anahtarı yoksa bulut ucu
 404 döner, Redis'e ve ElevenLabs'e gitmez. Kasa asistanı kurulmadıysa ya da kurulum güvenlik ayarlarını doğrulayamadıysa da 404
-döner; kasa "Asistan henüz kurulmadı" der. Uzaktan'ın ajanı kasaya yedek olarak verilmez. İstemi kendisi gönderen eski kasa
+döner (canlı yayında önce kendiliğinden kurulur, `kendindenKur`); kasa "Asistan henüz kurulmadı" der. Uzaktan'ın ajanı kasaya yedek olarak verilmez. İstemi kendisi gönderen eski kasa
 sürümü (0.143 ve öncesi) bulutta bugünkü gibi Uzaktan'ın ajanını alır, güncellenince yeni ajana geçer.
 
 ## Sesle konuşma (0.145.0, 1 Ocak 2027)
@@ -423,7 +423,38 @@ listesinin tutarları seste de ajana gitmez.
 adlarının gürültüde tanınması, yanıtın gecikmesi, sesin hoparlörden anlaşılması; Windows kasa penceresinde (Chrome ve Edge) ilk basışta izin
 sorusunun görünmesi ve hatırlanması; F8'in mağazanın klavyesinde çalışması.
 
-**Yok:** iptal, indirim ve ikram (K4), mağaza araçları (K5), uyandırma sözü, sormadan satış.
+**Yok:** iptal, indirim ve ikram (K4), uyandırma sözü, sormadan satış; mağazada stok düzeltme, sayım, transfer, mal
+kabulü ve fiyat değişikliği (ekranından yapılır).
+
+## Mağaza işleri (0.147.0, K5, 2 Ocak 2027)
+
+Yalnız mağaza şubesinde (`ekAcik`: `magazaStok`, `magazaEtiket`). Kafede araçlar hiçbir istek göndermeden "yalnız mağaza şubesinde var"
+der. Yazılı ve sesli aynıdır. Kod `src/lib/kasa-asistan.ts` ("Mağaza işleri"), testler `tests/kasa-asistan-magaza.test.ts`.
+
+| Araç | Ne yapar |
+|---|---|
+| `kasa_stok_sor` | Bir ürünün adedini ve raf yerini okur. Ad, barkod ya da stok koduyla. Birden çok ürün uyarsa adetler yalnız ekrandaki kartta listelenir |
+| `kasa_etiket_bas` | Ürün ya da indirim etiketini yazıcıya gönderir: 4 saniyelik geri sayım, "Dur" durdurur. Bir istekte en çok 10 ürün, ürün başına en çok 20 etiket |
+| `kasa_raf_etiketleri` | Fiyatı değişen, indirimi biten ve rafta indirim etiketi olan ürün sayısı; kartın düğmesi Etiket bas'ı açar |
+| `kasa_ekran_ac` | "etiket" (Etiket bas, `etiket.bas`) ve "stok" (Yönetim › Stok, `stok.yonet`) |
+
+- **Stok adedi** satış ekranının "Ürün bul"undan gelir (`GET /urunler/ara`): kör sayım sürerken, adet gösterme kapalıyken ya da ürünün
+  stoğu tutulmuyorsa adet ne ajana ne karta gider, asistan "şu an gösterilmiyor" der. Kasanın ret gerekçesi de ajana
+  değil karta yazılır. Yerlere dağılımı yalnız `stok.yonet` yetkilisinin
+  kartı gösterir, ajana gitmez. Eksi kayıtta "sayım gerekir" der.
+- **Etiket** Etiket bas ekranının yolundan gider: fiyat önizlemeden okunur, sunucu kendi kaydıyla karşılaştırır ve kendi kaydından basar.
+  İndirimdeki üründe etiketin türü söylenmediyse sorulur, tahmin edilmez. Sayısı kişiye gizli ürün, süren ya da yarıda kalan iş, bağlı ya
+  da ayarlı olmayan yazıcı: gönderilmez, kart nedeniyle Etiket bas'ı açar.
+- Asistan "yazıcıya gönderildi" der, "basıldı" demez: kâğıda çıktığını kasa görmez.
+- Aynı etiketler bir dakika içinde yinelenirse geri sayım yerine dokunuşla sorulur. Yanıtı kaybolan iş kimliğiyle sorulur; bulunamazsa kart
+  "yazıcıya bakın" der. Sonraki etiket isteğinde o iş (ya da Etiket bas ekranının yanıtsız işi) yeniden sorulur: gitmişse yenisi
+  gönderilmeden söylenir; gitmemişse bir dakika içindeki yineleme aynı kimlikle gider, iki kez basılmaz.
+- Aynı adı taşıyan çeşitler nitelikleriyle ayrılır ("Nevresim · Beyaz"), o da aynıysa stok koduyla; satışta, ödeme onayında ve
+  Tükendi'de de böyle. Barkod ve stok kodu yalnız bütünüyle söylenince uyar. Yazım yanlışıyla bulunan benzer ürünün adedi yanıt sayılmaz,
+  ekranda listelenir.
+- Denetim kaydı: "Asistanla etiket yazıcıya gönderildi".
+
+**Mağazada denenecek:** gerçek etiket yazıcısı ve mikrofonla bütün bu işler, iki dilde.
 
 ## Kasa asistanının ajanı (0.144.0, 1 Ocak 2027)
 
@@ -432,6 +463,18 @@ kurar, günceller ya da ayarlarını denetler. İki adım: **önizleme** hiçbir
 döneceğini ve anahtarın ajanlara yazıp yazamadığını gösterir; **onay** yalnız o planı yazar (arada bir şey değiştiyse yazmadan
 yeni önizleme ister). Vercel'in önizleme dağıtımından kurulmaz.
 
+- **Kendiliğinden kurulur ve güncellenir** (0.146.0, sahibin kararı, 2 Ocak 2027; `kendindenKur`). Kasada asistan açılınca (imzalı
+  `kasa-oturum` isteği; ayarı kasada yönetici açmıştır) ajan yoksa ya da bu yayının ayarında değilse aynı akış kişisiz ve önizlemesiz
+  çalışır: kuru çalıştırma, yazma, geri okuma. Ajan yoksa kişi en çok 7 saniye bekler; bitmezse iş arkada sürer ve kasa "hazırlanıyor;
+  bir dakika sonra yeniden deneyin" der. Kurulu ajan eski ayardaysa görüşme onunla hemen açılır, güncelleme arkada biter. Ajan güncelken
+  Redis'e ve ElevenLabs'e fazladan istek gitmez. Denemeler arası en az 10 dakika (`…:asistan:kasa-kurulum-oto`); kurulamazsa (anahtar, izin,
+  ağ) kasa "henüz kurulmadı" deyip sahibi karta yollar; karttaki önizleme nedenini yazar. Yalnız canlı yayında (`VERCEL_ENV=production`) çalışır.
+  Ajana elle eklenenler (aşağıda) sonraki sürümde sorulmadan kalkar.
+  Kişisiz kurulum `ELEVENLABS_POS_AGENT_ID`'ye hiç bakmaz (Uzaktan'ın yarım girilmiş ajanı olabilir), hep kendi ajanını açar. Ajan
+  ElevenLabs'ten silinirse aynı sürümde kendiliğinden yeniden kurulmaz: karttan kurulur ya da sonraki sürümü bekler.
+- **Araç değişikliği geriye uyumlu yazılır:** ajan bulutun yeni sürümüyle ilk açılışta güncellenir, kasalar ise gün kapanınca. Arada
+  eski kasa yeni ajanla konuşur: bilmediği araca "Bu araç kasada yok" der (`aracCalistir`); var olan aracın adı ve alanlarının
+  anlamı değiştirilmez.
 - **Yazabildiği yerler bir izin listesidir** (`YazmaKapisi`, `kasaKur`): Redis kaydındaki ajan ve araç kimlikleri, yeni ajan ve
   yeni araç oluşturma. Kayıtta ajan yokken `ELEVENLABS_POS_AGENT_ID` doluysa ve o ajan **boşsa** o kullanılır. Boş ajanın istemi,
   ilk iletisi, aracı, ElevenLabs'in hazır aracı, MCP sunucusu, bilgi tabanı, kendi dil modeli, topladığı veri, başarı ölçütü,
@@ -462,7 +505,7 @@ yeni önizleme ister). Vercel'in önizleme dağıtımından kurulmaz.
   türü (`sube_turu`), rol ve yanıt dili kasanın kapalı listelerinden, bugünün tarihi (`takvim`) kasanın saatinden değişken
   olarak her görüşmede gider; işletme adı gibi serbest metin isteme girmez.
 - **Model ve ses ayarları** tek yerdedir: `shared/asistan-model.ts` `KASA_AJAN_AYARI` (dil modeli ve yedeği, ses, dinleme, söz
-  sırası, süre, saklama, sınırlar; `realtime` doluysa tek parça ses modeli kullanılır). Seçim 1 Ocak 2027'deki yazılı
+  sırası, süre, saklama, sınırlar; ses modeli 2 Ocak 2027'den beri en üst model `eleven_v4`; `realtime` doluysa tek parça ses modeli kullanılır). Seçim 1 Ocak 2027'deki yazılı
   denemeye dayanır (uydurma veriyle panel asistanının soruları; kasanın kendi araçlarıyla ve canlı sesle ölçülmedi). Oradan
   gelen istem kuralları: birden çok okunabilen sayıyı sormak ("on beş elli"), aracın sonucu gelmeden "yaptım" dememek,
   kişinin dilinde yanıt vermek. İstem, araç ya da bu değerler değişince

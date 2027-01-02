@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KasaAjanKaydi } from '../api/_asistan-kurulum';
 import { TELEFON_AJANI } from '../api/_asistan-kurulum';
-import { KASA_ARACLARI } from '../shared/kasa-asistan';
+import { signedHeaders } from '../server/lib/signature';
+import { KASA_ARACLARI, KASA_OTURUM_BULUT_YOLU } from '../shared/kasa-asistan';
 import { sahteElevenLabs } from './fake-elevenlabs';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
@@ -24,6 +25,8 @@ const log: UpstashCall[] = [];
 const saved = process.env;
 let el: ReturnType<typeof sahteElevenLabs>;
 let redisBoz: ((cmd: string[]) => boolean) | null = null;
+/** Doluysa ElevenLabs'in imzalı adres dışındaki yanıtları bunu bekler */
+let bekleyen: Promise<void> | null = null;
 const ortam = (ek: Record<string, string> = {}) => {
   process.env = { ...TABAN, ELEVENLABS_API_KEY: ANAHTAR, ...ek } as NodeJS.ProcessEnv;
 };
@@ -36,7 +39,13 @@ beforeAll(() => {
       if (redisBoz?.(cmd)) return new Response('{}', { status: 500 });
       return new Response(JSON.stringify({ result: upstashCommand(store, cmd, log) }));
     }
-    if (url.startsWith('https://api.elevenlabs.io/')) return el.fetch(input, init);
+    if (url.startsWith('https://api.elevenlabs.io/')) {
+      if (bekleyen && !url.includes('get-signed-url')) {
+        el.istekler.push({ yontem: 'BEKLIYOR', yol: new URL(url).pathname } as never);
+        await bekleyen;
+      }
+      return el.fetch(input, init);
+    }
     return new Response('yok', { status: 404 });
   });
 });
@@ -63,6 +72,7 @@ let yonetici = '';
 beforeEach(async () => {
   store.clear();
   redisBoz = null;
+  bekleyen = null;
   el = sahteElevenLabs(ANAHTAR);
   ortam();
   sahip = (await call<{ token: string }>('POST', 'uzaktan/uye', { body: { eposta: OWNER, parola: 'sahip-parola-2026', davet: INVITE } })).body.token;
@@ -214,5 +224,161 @@ describe('kasa asistanının kurulum uçları', () => {
     expect((await call('GET', YOL, { token })).body).toMatchObject({ demo: true, anahtar: false, etkin: false });
     for (const yol of [`${YOL}/onizle`, YOL]) expect(await call('POST', yol, { token, body: { onay: 'a'.repeat(24) } })).toMatchObject({ status: 403, body: { code: 'remote_readonly' } });
     expect(el.istekler).toEqual([]);
+  });
+});
+
+describe('kendiliğinden kurulum: kasa asistanı açınca', () => {
+  const KAPI = `${REDIS_ONEKI}asistan:kasa-kurulum-oto`;
+  const BAGLAM = Symbol.for('@vercel/request-context');
+  const arkada: Promise<unknown>[] = [];
+  beforeEach(() => {
+    arkada.length = 0;
+    (globalThis as Record<symbol, unknown>)[BAGLAM] = { get: () => ({ waitUntil: (p: Promise<unknown>) => arkada.push(p) }) };
+    ortam({ VERCEL_ENV: 'production' });
+  });
+  afterAll(() => {
+    delete (globalThis as Record<symbol, unknown>)[BAGLAM];
+  });
+  /** Kasanın imzalı oturum isteği */
+  const ac = async (kanal = 'yazili') => {
+    const { POST } = await import('../api/uzaktan');
+    const url = new URL(`${ORIGIN}/api/${KASA_OTURUM_BULUT_YOLU}`);
+    const govde = JSON.stringify({ rol: 'kasiyer', sube: 'MARINA', kisi: 'k'.repeat(22), kanal });
+    const res = await POST(new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...signedHeaders(TABAN.ASILPOS_CLOUD_SECRET!, 'POST', url, govde) }, body: govde }));
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  const bitsin = () => Promise.all(arkada);
+  /** ElevenLabs'e giden yazmaları ve okumaları bekletir (imzalı adres hariç); dönen işlev bırakır */
+  const tut = () => {
+    let birak = () => {};
+    bekleyen = new Promise<void>((r) => (birak = r));
+    return () => {
+      bekleyen = null;
+      birak();
+    };
+  };
+
+  it('ajan yokken ilk basış kurar ve aynı basışta açar; güncelken kurulum için ne Redis’e ne ElevenLabs’e gidilir', async () => {
+    const r = await ac('sesli');
+    expect(r.status).toBe(200);
+    expect(r.body.signedUrl).toMatch(/^wss:/);
+    await bitsin();
+    expect(kayit()).toMatchObject({ etkin: true, ses: true, kim: null });
+    expect(el.ajanlar.size).toBe(1);
+    expect(store.has(KILIT)).toBe(false);
+    expect((await durum()).body).toMatchObject({ etkin: true, guncel: true });
+    const yazma = el.yazmalar().length;
+    log.length = 0;
+    expect((await ac()).status).toBe(200);
+    expect(log.some((c) => c.key === KAPI || c.key === KILIT)).toBe(false);
+    expect(el.yazmalar().length).toBe(yazma);
+    expect(arkada).toHaveLength(1);
+  });
+
+  it('yeni sürümde kurulu ajan hemen açılır, güncelleme arkada yapılır; aynı on dakikada ikinci kez denenmez', async () => {
+    await ac();
+    await bitsin();
+    store.set(KAYIT, JSON.stringify({ ...kayit(), surum: 'eski' }));
+    store.delete(KAPI);
+    const birak = tut();
+    expect((await ac()).status).toBe(200);
+    expect((await ac()).status).toBe(200);
+    // İkisi de güncelleme sürerken açıldı
+    expect(kayit().surum).toBe('eski');
+    birak();
+    await bitsin();
+    expect(kayit().surum).not.toBe('eski');
+    expect(el.ajanlar.size).toBe(1);
+    // Kapı doluyken eski sürüm yeniden denenmez
+    store.set(KAYIT, JSON.stringify({ ...kayit(), surum: 'eski' }));
+    await ac();
+    await bitsin();
+    expect(kayit().surum).toBe('eski');
+  });
+
+  it('sahibin düğmesi sürerken "hazırlanıyor" der, ikinci ajan açmaz; düğme biter bitmez sıradaki açılış dener', async () => {
+    store.set(KILIT, 'baskasi');
+    for (let i = 0; i < 2; i++) {
+      const r = await ac();
+      expect([r.status, r.body.code]).toEqual([409, 'asistan_kuruluyor']);
+    }
+    await bitsin();
+    expect(el.istekler).toEqual([]);
+    expect(store.get(KILIT)).toBe('baskasi');
+    store.delete(KILIT);
+    expect((await ac()).status).toBe(200);
+    expect(el.ajanlar.size).toBe(1);
+  });
+
+  it('kurulum sürerken kapı kilit kadar yaşar (yarıda kesilen işlev on dakika bekletmez), bitince on dakika', async () => {
+    const yazilan: [string, number][] = [];
+    redisBoz = (c) => {
+      if (c[0] === 'SET' && c[1] === KAPI) yazilan.push([c[2]!, Number(c[c.indexOf('EX') + 1])]);
+      return false;
+    };
+    await ac();
+    await bitsin();
+    expect(yazilan).toEqual([['suruyor', 90], ['bitti', 600]]);
+  });
+
+  it('bitmeyen kurulumda kişi yedi saniyede "hazırlanıyor" yanıtını alır; ses öncesi kurulu ajanda ses için de', async () => {
+    const birak = tut();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const ilk = ac();
+      await vi.waitFor(() => expect(el.istekler.length).toBeGreaterThan(0));
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect((await ilk).body.code).toBe('asistan_kuruluyor');
+    } finally {
+      vi.useRealTimers();
+      birak();
+    }
+    await bitsin();
+    // Ses öncesi sürümün ajanı: yazılı açılır, ses güncelleme bitene dek hazırlanıyor
+    store.set(KAYIT, JSON.stringify({ ...kayit(), ses: false, surum: 'eski' }));
+    store.set(KAPI, 'suruyor');
+    expect((await ac()).status).toBe(200);
+    expect((await ac('sesli')).body.code).toBe('asistan_kuruluyor');
+    store.set(KAPI, 'olmadi');
+    expect((await ac('sesli')).body.code).toBe('asistan_ses');
+  });
+
+  it('yarım girilmiş Uzaktan kimliğine dokunmaz: kişisiz kurulum yalnız kendi ajanını açar', async () => {
+    el.ajanlar.set('agent_uzaktan0001', { agent_id: 'agent_uzaktan0001', name: 'Uzaktan', tags: [], conversation_config: {}, platform_settings: {} } as never);
+    ortam({ VERCEL_ENV: 'production', ELEVENLABS_POS_AGENT_ID: 'agent_uzaktan0001' });
+    const once = JSON.stringify(el.ajanlar.get('agent_uzaktan0001'));
+    expect((await ac()).status).toBe(200);
+    await bitsin();
+    expect(kayit().ajan).not.toBe('agent_uzaktan0001');
+    expect(JSON.stringify(el.ajanlar.get('agent_uzaktan0001'))).toBe(once);
+    expect(el.istekler.some((i) => i.yol.includes('agent_uzaktan0001'))).toBe(false);
+  });
+
+  it('kurulum düşerse kart yolunu söyler ve on dakika yeniden denemez; sonra dener', async () => {
+    el.kanca.araya = () => new Response('{}', { status: 500 });
+    expect((await ac()).body.code).toBe('asistan_kapali');
+    await bitsin();
+    expect(store.has(KILIT)).toBe(false);
+    el.kanca.araya = null;
+    el.istekler.length = 0;
+    expect((await ac()).body.code).toBe('asistan_kapali');
+    expect(el.istekler).toEqual([]);
+    store.delete(KAPI);
+    expect((await ac()).status).toBe(200);
+    expect(el.ajanlar.size).toBe(1);
+  });
+
+  it('önizleme dağıtımında, yerelde, anahtarsızken ve imzasız istekte kurulmaz', async () => {
+    for (const ek of [{ VERCEL_ENV: 'preview' }, {}] as Record<string, string>[]) {
+      ortam(ek);
+      const r = await ac();
+      expect([r.status, r.body.code]).toEqual([404, 'asistan_kapali']);
+    }
+    process.env = { ...TABAN, VERCEL_ENV: 'production' } as NodeJS.ProcessEnv;
+    expect((await ac()).status).toBe(404);
+    ortam({ VERCEL_ENV: 'production' });
+    expect((await call('POST', KASA_OTURUM_BULUT_YOLU, { body: { rol: 'kasiyer', kisi: 'k'.repeat(22) } })).status).toBe(401);
+    expect(el.istekler).toEqual([]);
+    expect(arkada).toEqual([]);
   });
 });

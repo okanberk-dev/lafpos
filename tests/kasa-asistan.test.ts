@@ -63,7 +63,7 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
   });
 
   it('onay penceresi bekleyebilen araçlar süresiz (-1, yalnız yanıt beklerken); okuma araçları 1-120 sn', () => {
-    const bekleyen = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_tukendi'];
+    const bekleyen = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_tukendi', 'kasa_etiket_bas'];
     for (const a of KASA_ARACLARI) {
       // ElevenLabs: istemci aracında 1-120 ya da -1; -1 yalnız expects_response ile
       if (a.response_timeout_secs === ONAY_BEKLER) expect(a.expects_response, a.name).toBe(true);
@@ -211,7 +211,7 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
     expect(k.bekleyen()).toBe(1);
     // Kişi onay penceresindeyken ajan ödemeyi ya da satışı yeniden ister: hiçbir şey çalışmaz, hemen yanıt
     let calisti = false;
-    for (const ad of ['kasa_satis_yap', 'kasa_adisyonu_ode', 'kasa_adisyona_ekle']) {
+    for (const ad of ['kasa_satis_yap', 'kasa_adisyonu_ode', 'kasa_adisyona_ekle', 'kasa_etiket_bas']) {
       const r = k.ekle(ad, async () => ((calisti = true), ok(ad)), String);
       expect(r.reddedildi, ad).toBe(true);
       expect((await r.sonuc).ajana).toEqual({ tamam: false, hata: ISLEM_BEKLIYOR, bekleyenIslem: true });

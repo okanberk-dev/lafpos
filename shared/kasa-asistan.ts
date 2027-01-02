@@ -1,7 +1,7 @@
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS kasasının ekranında ElevenLabs ajanıyla yazılı
- * sohbet ve bas konuş. Kasanın ajanı AYRIDIR (AsilPOS Uzaktan'ın rapor asistanı değil): Uzaktan › Erişim › Asistan kartındaki düğme
- * oluşturur (api/_asistan-kurulum.ts `kasaKur`), yalnız buradaki `kasa_` araçlarını taşır. Bu araçlar İSTEMCİ aracıdır,
+ * sohbet ve bas konuş. Kasanın ajanı AYRIDIR (AsilPOS Uzaktan'ın rapor asistanı değil): kasada asistan ilk
+ * açılınca kendiliğinden oluşur (api/_asistan.ts `kendindenKur`, api/_asistan-kurulum.ts `kasaKur`), yalnız buradaki `kasa_` araçlarını taşır. Bu araçlar İSTEMCİ aracıdır,
  * kasanın tarayıcısında çalışır ve kasanın kendi uçlarını oturumdaki kişinin yetkisiyle çağırır (sunucu her uçta
  * `requirePermission` ile denetler). Asistan satış yapar ve ödeme alır ("1 latte kredi kartı"): yeni para hesabı yoktur,
  * tutarı sunucu hesaplar.
@@ -136,8 +136,10 @@ const arac = (name: string, description: string, properties: Record<string, Ozel
 });
 
 /** Ekranlar: ajan yalnız bunları açar (kişinin yetkisi yoksa ekran açılmaz) */
-export const KASA_EKRANLARI = { masalar: '/masalar', satis: '/satis', siparisler: '/siparisler', kasa: '/kasa', raporlar: '/raporlar', mutfak: '/mutfak' } as const;
+export const KASA_EKRANLARI = { masalar: '/masalar', satis: '/satis', siparisler: '/siparisler', kasa: '/kasa', raporlar: '/raporlar', mutfak: '/mutfak', etiket: '/etiket', stok: '/yonetim/stok' } as const;
 export type KasaEkrani = keyof typeof KASA_EKRANLARI;
+/** Etiketin türü: indirimdeki üründe kişi seçer (Etiket bas ekranındaki soru gibi) */
+export const ETIKET_TURLERI = ['urun', 'indirim'] as const;
 
 const KALEMLER: Ozellik = {
   type: 'array',
@@ -197,14 +199,43 @@ export const KASA_ARACLARI: readonly KasaAraci[] = [
     ['ad', 'tur', 'satista'],
     ONAY_BEKLER,
   ),
-  arac('kasa_ekran_ac', 'Kasada bir ekranı açar. Yalnız kişi isterse.', { ekran: { type: 'string', description: 'Açılacak ekran', enum: Object.keys(KASA_EKRANLARI) } }, ['ekran']),
+  arac(
+    'kasa_stok_sor',
+    'Yalnız mağaza: bir ürünün stok adedini ve biliniyorsa raf yerini okur ("gri havludan kaç tane var", "kaldı mı", "nerede"). Birden çok ürün uyarsa adetler kişinin EKRANINDA listelenir.',
+    { urun: { type: 'string', description: 'Ürünün adı, barkodu ya da stok kodu (kişinin söylediği gibi)' } },
+    ['urun'],
+  ),
+  arac(
+    'kasa_etiket_bas',
+    'Yalnız mağaza: ürünün raf ya da ürün etiketini etiket yazıcısına gönderir. Birkaç saniye bekler, kişi durdurabilir. Fiyatı kasa yazar. Ürün indirimdeyse ve hangi etiket olduğu söylenmediyse yanıt sorar. Sonucu gelmeden yapıldı deme; "basıldı" hiç deme (kâğıda çıktığını kasa görmez).',
+    {
+      urunler: {
+        type: 'array',
+        description: `Etiketi basılacak ürünler (en çok ${SATIR_EN_COK})`,
+        items: {
+          type: 'object',
+          description: 'Bir ürün',
+          properties: {
+            urun: { type: 'string', description: 'Ürünün adı, barkodu ya da stok kodu (kişinin söylediği gibi)' },
+            adet: { type: 'integer', description: `Etiket sayısı (1-${ADET_EN_COK}), yalnız sayı; söylenmediyse 1` },
+          },
+          required: ['urun', 'adet'],
+        },
+      },
+      etiket_turu: { type: 'string', description: 'urun: ürün etiketi; indirim: eski fiyatı üstü çizili indirim etiketi. Söylenmediyse boş bırak', enum: [...ETIKET_TURLERI] },
+    },
+    ['urunler'],
+    ONAY_BEKLER,
+  ),
+  arac('kasa_raf_etiketleri', 'Yalnız mağaza: raftaki etiketlerin durumu: fiyatı değiştiği için yenilenecek, indirimi bittiği için kaldırılacak ve rafta duran indirim etiketi olan ürün sayısı.', {}, []),
+  arac('kasa_ekran_ac', 'Kasada bir ekranı açar. Yalnız kişi isterse. "etiket" (Etiket bas) ve "stok" yalnız mağazada var.', { ekran: { type: 'string', description: 'Açılacak ekran', enum: Object.keys(KASA_EKRANLARI) } }, ['ekran']),
 ];
 export const KASA_ARAC_ADLARI: readonly string[] = KASA_ARACLARI.map((a) => a.name);
 /**
- * Satış, ekleme ve ödeme: biri kasada çalışırken ya da sıradayken ikincisi yapılmaz, ajana "bekleyen işlem var" döner
+ * Satış, ekleme, ödeme ve etiket: biri kasada çalışırken ya da sıradayken ikincisi yapılmaz, ajana "bekleyen işlem var" döner
  * (src/lib/kasa-asistan.ts `aracKuyrugu`). Onay penceresi açıkken ajan aynı satışı yeniden isterse ikinci satış açılmasın
  */
-export const TEK_ISLEM_ARACLARI: readonly string[] = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode'];
+export const TEK_ISLEM_ARACLARI: readonly string[] = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_etiket_bas'];
 
 /**
  * Kasa ajanının sistem istemi (AJANDA durur; `kasaKur` yazar). Değişkenler kapalı listelerden ve kasanın saatinden:
@@ -224,7 +255,7 @@ export const KASA_SISTEM_ISTEMI = [
   '7. Araç "yetki" derse kişinin bu işleme yetkisi yoktur; zorlamadan söyle.',
   '8. Maliyet, kâr ve personel bilgisi bu kanalda yok. İşin kasa değilse (genel soru, metin yazma, çeviri) kısaca yalnız kasa işlerine yardım ettiğini söyle.',
   '9. Günün özeti ve açık adisyon listesinin tutarları kişinin EKRANINDAKİ kartta görünür, sana gelmez. Yalnız ekranda olduğunu söyle ("Özet ekranda"); ciro ya da toplam söyleme, tahmin etme, toplama. TEK adisyonun tutarı sorulursa ("masa 5 ne kadar") kasa_adisyon_detay ile okuyup söyle.',
-  '10. Satış, ekleme ya da ödeme aracı zaman aşımı, hata ya da "bekleyen işlem var" dönerse aynı işlemi KENDİLİĞİNDEN YENİDEN ÇAĞIRMA: iş kasada yapılmış ya da onay bekliyor olabilir. Kişiden ekrana bakmasını iste; yeniden yapılmasını açıkça isterse yap.',
+  '10. Satış, ekleme, ödeme ya da etiket aracı zaman aşımı, hata ya da "bekleyen işlem var" dönerse aynı işlemi KENDİLİĞİNDEN YENİDEN ÇAĞIRMA: iş kasada yapılmış ya da onay bekliyor olabilir. Kişiden ekrana bakmasını iste; yeniden yapılmasını açıkça isterse yap.',
   '11. Adisyonu numarasıyla söylerken "#12" yaz; yalnız sayı ("5") masa adı sayılır.',
   '12. Sayı: "iki yüz" 200, "iki yüz elli" 250, "bin beş yüz" 1500, "on iki buçuk" 12,50; İngilizcede iki parçalı fiyat yüzlüktür ("four eighty" 480). Kişi sayıyı düzelttiyse ("on beş, yok elli") son söylediği geçerlidir. Birden çok okunabilen sayıda ("on beş elli": 15,50 mi, 1550 mi; 15 ile 50 mi) araç çağırma, hangisi olduğunu sor.',
   '13. Bir iletide birden çok iş varsa sırayla yap: bir satışın, eklemenin ya da ödemenin sonucu gelmeden ötekini çağırma. Bir iletiyle en çok BİR satış ya da ödeme yapılır: birden çoksa ilkini yap, bitince ötekini ayrıca söylemesini iste. Kişi iş istemeyip yalnız bilgi verdiyse araç çağırma, anladığını söyle. Daha önce söylediği bilgiyi yeniden sorma.',
@@ -233,7 +264,8 @@ export const KASA_SISTEM_ISTEMI = [
   '',
   'Dil: kişinin SON iletisi hangi dildeyse (Türkçe ya da İngilizce) yanıtın BÜTÜNÜ o dilde olur, sorular da. Dili belli olmayan iletide ("1 latte") ekranının dilini kullan. English message → answer only in English, in every turn, including questions.',
   '',
-  'Şube türü "mağaza" ise: masa, mutfak, bar ve servis yoktur. Masa sorma, "bara gönderildi" deme; adisyon yerine "satış" de.',
+  'Şube türü "mağaza" ise: masa, mutfak, bar ve servis yoktur. Masa sorma, "bara gönderildi" deme; adisyon yerine "satış" de. Stok ve etiket sorularını YALNIZ kasa_stok_sor, kasa_etiket_bas ve kasa_raf_etiketleri ile yanıtla. Ürün adı belirsizse aracı yine çağır, adayları yanıt verir. Etikette "yazıcıya gönderildi" de, "basıldı" deme. Stok düzeltme, sayım, transfer, mal kabulü ve fiyat değişikliği yapamazsın: ekranından yapılacağını söyle.',
+  'Şube türü "kafe" ise: stok ve etiket araçlarını çağırma; kafede stok adedi ve etiket basımı olmadığını söyle.',
   '',
   'İngilizce yanıtta: YALNIZ sade Birleşik Krallık İngilizcesiyle, çok kısa yaz. Araç yanıtındaki Türkçe cümleyi İngilizceye çevirerek söyle; ürün, masa, müşteri ve ödeme türü adını, tutarı ve fiş numarasını aynen yaz. Araca ürün adını kişinin yazdığı gibi gönder. Ödeme türünde kişinin yazdığı ad tutmazsa Türkçesini gönder ("credit card" yerine "kredi kartı", "cash" yerine "nakit", "meal card" yerine "yemek kartı"); boyda "large" yerine "büyük". Ekrandaki adlar İngilizcedir: Tükendi "Sold out", Gün sonu "End of day", İptal "Void", Yazarkasa "cash register".',
 ].join('\n');
@@ -264,6 +296,8 @@ export interface Adli {
   id: string;
   /** Eşleşmede bakılan adlar (ilki görünen ad) */
   adlar: string[];
+  /** Barkod ve stok kodu: yalnız bütünüyle söylenince uyar ("mum" stok kodu MUM-001 olan havluyu bulmaz) */
+  kodlar?: string[];
 }
 
 /**
@@ -277,7 +311,7 @@ const sozcukUyar = (adSozcukleri: string[], s: string) =>
 export function adaGore<T extends Adli>(liste: readonly T[], ad: string): { tek: T | null; adaylar: string[] } {
   const k = anahtar(ad);
   if (!k) return { tek: null, adaylar: [] };
-  const birebir = liste.filter((x) => x.adlar.some((a) => anahtar(a) === k));
+  const birebir = liste.filter((x) => [...x.adlar, ...(x.kodlar ?? [])].some((a) => anahtar(a) === k));
   if (birebir.length === 1) return { tek: birebir[0]!, adaylar: [] };
   if (birebir.length > 1) return { tek: null, adaylar: [...new Set(birebir.map((x) => x.adlar[0]!))].slice(0, 6) };
   // Her sözcük adda bir sözcüğün başı: "lat" → "Latte", "buzlu lat" → "Buzlu Latte"; "atte" tutmaz. Sayı ise addaki

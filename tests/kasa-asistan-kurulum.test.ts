@@ -90,7 +90,7 @@ describe('ilk kurulum', () => {
     for (const t of el.araclar.values()) expect(t.type).toBe('client');
     expect(a.conversation_config).toMatchObject({
       asr: { provider: 'scribe_v3_live' },
-      tts: { model_id: 'eleven_v4_turbo' },
+      tts: { model_id: 'eleven_v4' },
       turn: { turn_model: 'turn_v3', turn_eagerness: 'patient', speculative_turn: false },
       conversation: { max_duration_seconds: 600 },
       realtime_model: null,
