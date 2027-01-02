@@ -201,13 +201,13 @@ export const KASA_ARACLARI: readonly KasaAraci[] = [
   ),
   arac(
     'kasa_stok_sor',
-    'Yalnız mağaza: bir ürünün stok adedini ve biliniyorsa yerini okur ("gri havludan kaç tane var", "kaldı mı", "nerede"). Birden çok ürün uyarsa adetler kişinin EKRANINDA listelenir.',
+    'Yalnız mağaza: bir ürünün stok adedini ve biliniyorsa raf yerini okur ("gri havludan kaç tane var", "kaldı mı", "nerede"). Birden çok ürün uyarsa adetler kişinin EKRANINDA listelenir.',
     { urun: { type: 'string', description: 'Ürünün adı, barkodu ya da stok kodu (kişinin söylediği gibi)' } },
     ['urun'],
   ),
   arac(
     'kasa_etiket_bas',
-    'Yalnız mağaza: ürünün raf ya da ürün etiketini etiket yazıcısına gönderir. Birkaç saniye bekler, kişi durdurabilir. Fiyatı kasa yazar. Ürün indirimdeyse ve hangi etiket olduğu söylenmediyse yanıt sorar. Sonucu gelmeden gönderildi deme; "basıldı" hiç deme (kâğıda çıktığını kasa görmez).',
+    'Yalnız mağaza: ürünün raf ya da ürün etiketini etiket yazıcısına gönderir. Birkaç saniye bekler, kişi durdurabilir. Fiyatı kasa yazar. Ürün indirimdeyse ve hangi etiket olduğu söylenmediyse yanıt sorar. Sonucu gelmeden yapıldı deme; "basıldı" hiç deme (kâğıda çıktığını kasa görmez).',
     {
       urunler: {
         type: 'array',
@@ -232,10 +232,10 @@ export const KASA_ARACLARI: readonly KasaAraci[] = [
 ];
 export const KASA_ARAC_ADLARI: readonly string[] = KASA_ARACLARI.map((a) => a.name);
 /**
- * Satış, ekleme ve ödeme: biri kasada çalışırken ya da sıradayken ikincisi yapılmaz, ajana "bekleyen işlem var" döner
+ * Satış, ekleme, ödeme ve etiket: biri kasada çalışırken ya da sıradayken ikincisi yapılmaz, ajana "bekleyen işlem var" döner
  * (src/lib/kasa-asistan.ts `aracKuyrugu`). Onay penceresi açıkken ajan aynı satışı yeniden isterse ikinci satış açılmasın
  */
-export const TEK_ISLEM_ARACLARI: readonly string[] = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode'];
+export const TEK_ISLEM_ARACLARI: readonly string[] = ['kasa_satis_yap', 'kasa_adisyona_ekle', 'kasa_adisyonu_ode', 'kasa_etiket_bas'];
 
 /**
  * Kasa ajanının sistem istemi (AJANDA durur; `kasaKur` yazar). Değişkenler kapalı listelerden ve kasanın saatinden:
@@ -296,6 +296,8 @@ export interface Adli {
   id: string;
   /** Eşleşmede bakılan adlar (ilki görünen ad) */
   adlar: string[];
+  /** Barkod ve stok kodu: yalnız bütünüyle söylenince uyar ("mum" stok kodu MUM-001 olan havluyu bulmaz) */
+  kodlar?: string[];
 }
 
 /**
@@ -309,7 +311,7 @@ const sozcukUyar = (adSozcukleri: string[], s: string) =>
 export function adaGore<T extends Adli>(liste: readonly T[], ad: string): { tek: T | null; adaylar: string[] } {
   const k = anahtar(ad);
   if (!k) return { tek: null, adaylar: [] };
-  const birebir = liste.filter((x) => x.adlar.some((a) => anahtar(a) === k));
+  const birebir = liste.filter((x) => [...x.adlar, ...(x.kodlar ?? [])].some((a) => anahtar(a) === k));
   if (birebir.length === 1) return { tek: birebir[0]!, adaylar: [] };
   if (birebir.length > 1) return { tek: null, adaylar: [...new Set(birebir.map((x) => x.adlar[0]!))].slice(0, 6) };
   // Her sözcük adda bir sözcüğün başı: "lat" → "Latte", "buzlu lat" → "Buzlu Latte"; "atte" tutmaz. Sayı ise addaki

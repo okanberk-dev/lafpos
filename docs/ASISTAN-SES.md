@@ -439,15 +439,19 @@ der. Yazılı ve sesli aynıdır. Kod `src/lib/kasa-asistan.ts` ("Mağaza işler
 | `kasa_ekran_ac` | "etiket" (Etiket bas, `etiket.bas`) ve "stok" (Yönetim › Stok, `stok.yonet`) |
 
 - **Stok adedi** satış ekranının "Ürün bul"undan gelir (`GET /urunler/ara`): kör sayım sürerken, adet gösterme kapalıyken ya da ürünün
-  stoğu tutulmuyorsa adet ne ajana ne karta gider, asistan "şu an gösterilmiyor" der. Yerlere dağılımı yalnız `stok.yonet` yetkilisinin
+  stoğu tutulmuyorsa adet ne ajana ne karta gider, asistan "şu an gösterilmiyor" der. Kasanın ret gerekçesi de ajana
+  değil karta yazılır. Yerlere dağılımı yalnız `stok.yonet` yetkilisinin
   kartı gösterir, ajana gitmez. Eksi kayıtta "sayım gerekir" der.
 - **Etiket** Etiket bas ekranının yolundan gider: fiyat önizlemeden okunur, sunucu kendi kaydıyla karşılaştırır ve kendi kaydından basar.
   İndirimdeki üründe etiketin türü söylenmediyse sorulur, tahmin edilmez. Sayısı kişiye gizli ürün, süren ya da yarıda kalan iş, bağlı ya
   da ayarlı olmayan yazıcı: gönderilmez, kart nedeniyle Etiket bas'ı açar.
 - Asistan "yazıcıya gönderildi" der, "basıldı" demez: kâğıda çıktığını kasa görmez.
 - Aynı etiketler bir dakika içinde yinelenirse geri sayım yerine dokunuşla sorulur. Yanıtı kaybolan iş kimliğiyle sorulur; bulunamazsa kart
-  "yazıcıya bakın" der ve bir dakika içindeki yineleme aynı kimlikle gider, iki kez basılmaz.
-- Aynı adı taşıyan çeşitler nitelikleriyle ayrılır ("Nevresim · Beyaz"), o da aynıysa stok koduyla; satışta da böyle.
+  "yazıcıya bakın" der. Sonraki etiket isteğinde o iş (ya da Etiket bas ekranının yanıtsız işi) yeniden sorulur: gitmişse yenisi
+  gönderilmeden söylenir; gitmemişse bir dakika içindeki yineleme aynı kimlikle gider, iki kez basılmaz.
+- Aynı adı taşıyan çeşitler nitelikleriyle ayrılır ("Nevresim · Beyaz"), o da aynıysa stok koduyla; satışta, ödeme onayında ve
+  Tükendi'de de böyle. Barkod ve stok kodu yalnız bütünüyle söylenince uyar. Yazım yanlışıyla bulunan benzer ürünün adedi yanıt sayılmaz,
+  ekranda listelenir.
 - Denetim kaydı: "Asistanla etiket yazıcıya gönderildi".
 
 **Mağazada denenecek:** gerçek etiket yazıcısı ve mikrofonla bütün bu işler, iki dilde.

@@ -6,7 +6,7 @@ import { KASA_ARACLARI, KASA_SISTEM_ISTEMI, ONAY_BEKLER } from '@shared/kasa-asi
 import { tl } from '@shared/money';
 import type { BootstrapDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
-import { aracCalistir, type AsistanOrtami, type IsSorusu, isSorusuMetni, kartMetinleri } from '../src/lib/kasa-asistan';
+import { aracCalistir, aracKuyrugu, type AsistanOrtami, type IsSorusu, isSorusuMetni, kalemiCoz, kartMetinleri } from '../src/lib/kasa-asistan';
 import { asistanKorumasi, sozDefteri } from '../src/lib/sesli-onay';
 import { type Harness, startApp } from './harness';
 
@@ -52,6 +52,7 @@ beforeAll(async () => {
   profil(PROFIL);
   const { etiketKoprusuAyarla } = await import('../server/services/etiket-yazici');
   etiketKoprusuAyarla();
+  await h.ok('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
 });
 afterAll(async () => {
   (await import('../server/services/etiket-yazici')).etiketKoprusunuKur(null);
@@ -139,7 +140,7 @@ describe('stok sorusu', () => {
     const { o } = await ortam('kasa');
     const r = await aracCalistir(o, 'kasa_stok_sor', { urun: 'nevresim' });
     expect(r.ajana).toMatchObject({ tamam: true, ekranda: true });
-    const adaylar = r.ajana.adaylar as string[];
+    const adaylar = r.ajana.urunler as string[];
     expect([...adaylar].sort()).toEqual(['Nevresim · Beyaz', 'Nevresim · Gri']);
     expect(kart(r).satirlar.sort()).toEqual(['Nevresim · Beyaz: 3', 'Nevresim · Gri: -2']);
     const gri = await aracCalistir(o, 'kasa_stok_sor', { urun: 'Nevresim · Gri' });
@@ -181,6 +182,19 @@ describe('etiket basma', () => {
     expect(is!.satirlar).toEqual([expect.objectContaining({ productId: 'havlu', kopya: 2, eski: false }), expect.objectContaining({ productId: 'nev-g', kopya: 1, eski: false })]);
   });
 
+  it('ajan aynı etiketi iki kez çağırırsa ikincisi sıraya girmez: "Dur"dan sonra basılmaz; aynı ürünün satırları toplamda sınırlı', async () => {
+    const k = aracKuyrugu();
+    let birak!: () => void;
+    const soru = new Promise<void>((r) => (birak = r));
+    const bir = k.ekle('kasa_etiket_bas', async () => (await soru, { ajana: { tamam: false } }), String);
+    expect(k.ekle('kasa_etiket_bas', async () => ({ ajana: { tamam: true } }), String).reddedildi).toBe(true);
+    birak();
+    await bir.sonuc;
+    const { o, kayit } = await ortam('kasa');
+    expect((await aracCalistir(o, 'kasa_etiket_bas', { urunler: [{ urun: 'zeytin havlu', adet: 15 }, { urun: 'zeytin havlu', adet: 15 }] })).ajana).toMatchObject({ tamam: false });
+    expect(kayit.istekler).toEqual([]);
+  });
+
   it('aynı etiketler bir dakika içinde yeniden istenirse dokunuşla sorulur', async () => {
     const { o, kayit } = await ortam('kasa');
     const p = { urunler: [{ urun: 'zeytin havlu', adet: 1 }] };
@@ -194,7 +208,7 @@ describe('etiket basma', () => {
   it('indirimdeki üründe etiketin türü sorulur; söylenince o etiket basılır, indirimde olmayana indirim etiketi basılmaz', async () => {
     const { o, kayit } = await ortam('kasa');
     const mum = { urunler: [{ urun: 'zeytin mumu', adet: 1 }] };
-    expect((await aracCalistir(o, 'kasa_etiket_bas', mum)).ajana).toMatchObject({ tamam: false, sor: 'etiket_turu' });
+    expect((await aracCalistir(o, 'kasa_etiket_bas', mum)).ajana).toMatchObject({ tamam: false, eksik: 'etiket_turu' });
     expect(kayit.sayim).toEqual([]);
     for (const [tur, eski] of [['indirim', true], ['urun', false]] as const) {
       expect((await aracCalistir(o, 'kasa_etiket_bas', { ...mum, etiket_turu: tur })).ajana, tur).toMatchObject({ tamam: true });
@@ -273,6 +287,77 @@ it('denetim izi: asistanın etiket işi iki dilde kanalıyla düşer', async () 
   await bitsin();
   const iz = (await h.ok<{ action: string; message: string; orderId: string | null }[]>('patron', 'GET', '/admin/audit?limit=200')).filter((a) => a.action === 'asistan.sesli');
   expect(iz.map((a) => [a.message, a.orderId])).toEqual([['Asistanla etiket yazıcıya gönderildi', null]]);
+});
+
+it('Etiket bas ekranının yanıtı gelmeyen isteği kimliğiyle sorulur: gitmişse yenisi gönderilmeden söylenir', async () => {
+  const { etiketIstegi, etiketIstegiBirak } = await import('../src/lib/etiket-listesi');
+  etiketIstegi('{}', []);
+  try {
+    const { o, kayit } = await ortam('kasa');
+    const r = await aracCalistir(o, 'kasa_etiket_bas', { urunler: [{ urun: 'zeytin havlu', adet: 1 }] });
+    // Kasada böyle bir iş yok: hiç başlamamış, yenisine engel değil
+    expect(r.ajana).toMatchObject({ tamam: true });
+    await bitsin();
+    const giden = kayit.istekler.find(([y]) => y === '/etiket/is')![1] as { id: string };
+    // Aynı kimlik kasada varsa iş gitmiştir: bir kez söylenir, kişi yeniden isterse gönderilir
+    etiketIstegiBirak();
+    const ekranin = etiketIstegi('{}', []);
+    const asil = o.get;
+    o.get = async <T,>(y: string) => asil<T>(y === `/etiket/is/${ekranin}` ? `/etiket/is/${giden.id}` : y);
+    const q = { urunler: [{ urun: 'nevresim gri', adet: 1 }] };
+    const s = await aracCalistir(o, 'kasa_etiket_bas', q);
+    expect(s.ajana).toMatchObject({ tamam: false, hata: expect.stringContaining('yazıcıya gitmiş') });
+    expect(s.kart!.ac).toEqual({ yol: '/etiket', tur: 'etiket' });
+    expect((await aracCalistir(o, 'kasa_etiket_bas', q)).ajana).toMatchObject({ tamam: true });
+    await bitsin();
+    // Sorulamıyorsa gönderilmez
+    etiketIstegi('{1}', []);
+    o.get = async () => {
+      throw new HataYaniti(null, 'bağlantı', 0);
+    };
+    expect((await aracCalistir(o, 'kasa_etiket_bas', q)).ajana).toMatchObject({ tamam: false });
+  } finally {
+    etiketIstegiBirak();
+  }
+});
+
+describe('ürün adı: doğru çeşit', () => {
+  it('stok kodu parçasıyla ya da sayısıyla başka ürün bulunmaz, kodun bütünüyle bulunur', async () => {
+    const { o } = await ortam('kasa');
+    for (const urun of ['nv', 'nv 01', '4006']) expect((await aracCalistir(o, 'kasa_etiket_bas', { urunler: [{ urun, adet: 1 }] })).ajana, urun).toMatchObject({ tamam: false, hata: expect.stringContaining('ürünlerde yok') });
+    expect(kalemiCoz(o.boot(), { urun: 'nv-2', adet: 1, boy: null, secenekler: [], not: null })).toMatchObject({ kalem: { productId: 'nev-g', ad: 'Nevresim · Gri' } });
+  });
+
+  it('satışın onayında ve kartında hangi çeşidin satıldığı yazar', async () => {
+    const sorulan: string[] = [];
+    const defter = sozDefteri();
+    defter.yazdi('bir gri nevresim nakit');
+    const { o } = await ortam('kasa', { koruma: asistanKorumasi(defter), sor: async (s) => (sorulan.push(JSON.stringify(s)), true) });
+    const r = await aracCalistir(o, 'kasa_satis_yap', { kalemler: [{ urun: 'nevresim gri', adet: 1 }], odeme_turu: 'nakit' });
+    expect(r.ajana).toMatchObject({ tamam: true });
+    expect(sorulan.join()).toContain('Nevresim · Gri');
+    expect(JSON.stringify(r.kart)).toContain('Nevresim · Gri');
+  });
+
+  it('ajanın kendi seçtiği çeşit sorulmadan tükendi yapılmaz', async () => {
+    const defter = sozDefteri();
+    const { o, kayit } = await ortam('patron', { koruma: asistanKorumasi(defter), teyit: async (s) => (kayit.teyit.push(s), false) });
+    defter.yazdi('nevresim tükendi');
+    await aracCalistir(o, 'kasa_tukendi', { ad: 'Nevresim · Beyaz', satista: false });
+    expect(kayit.teyit.length).toBe(1);
+    defter.yazdi('beyaz nevresim tükendi');
+    await aracCalistir(o, 'kasa_tukendi', { ad: 'Nevresim · Beyaz', satista: false });
+    expect(kayit.teyit.length).toBe(1);
+  });
+
+  it('yazım yanlışıyla bulunan benzer ürünün adedi yanıt sayılmaz, ekranda listelenir', async () => {
+    const { o } = await ortam('kasa');
+    const asil = o.get;
+    o.get = async <T,>(y: string) => (y.startsWith('/urunler/ara') ? ({ products: o.boot().products.filter((p) => p.id === 'havlu'), more: false, similarFrom: 0, stock: { havlu: 7 } } as T) : asil<T>(y));
+    const r = await aracCalistir(o, 'kasa_stok_sor', { urun: 'zeytin halu' });
+    expect(r.ajana).toMatchObject({ ekranda: true, urunler: ['Zeytin Havlu'], not: expect.stringContaining('benzerleri') });
+    expect(r.ajana.stok).toBeUndefined();
+  });
 });
 
 describe('raftaki etiketler, ekranlar ve istem', () => {

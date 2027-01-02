@@ -211,7 +211,7 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
     expect(k.bekleyen()).toBe(1);
     // Kişi onay penceresindeyken ajan ödemeyi ya da satışı yeniden ister: hiçbir şey çalışmaz, hemen yanıt
     let calisti = false;
-    for (const ad of ['kasa_satis_yap', 'kasa_adisyonu_ode', 'kasa_adisyona_ekle']) {
+    for (const ad of ['kasa_satis_yap', 'kasa_adisyonu_ode', 'kasa_adisyona_ekle', 'kasa_etiket_bas']) {
       const r = k.ekle(ad, async () => ((calisti = true), ok(ad)), String);
       expect(r.reddedildi, ad).toBe(true);
       expect((await r.sonuc).ajana).toEqual({ tamam: false, hata: ISLEM_BEKLIYOR, bekleyenIslem: true });
