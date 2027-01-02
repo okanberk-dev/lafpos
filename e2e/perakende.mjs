@@ -5524,6 +5524,18 @@ async function stokUyarisiAkisi(browser, server, a, yastik, failures, denetle) {
     tr: { baslik: 'Depodan transfer edilsin mi?', hayir: 'Hayır', evet: /^1 adet aktar$/, uyari: /Mağazada yetmiyor/, aktar: 'Depodan aktar', onay: 'Yetkili onayı', onayla: 'Onayla', oldu: /depodan Mağaza’ya aktarıldı/, sirada: /1 okutma/ },
   };
   const adet = async (q) => (await a.call('patron', 'GET', `/stock?q=PIL-WHT-5070${q}`)).satirlar?.[0]?.qty ?? 0;
+  // Transfer seviye 4 konuşan panel ve panelden gelmiş ürün ister; sahte panel 3 konuşur, yastık kasanın kendi ürünüdür:
+  // ikisi de bu akış boyunca kasanın dosyasında değişir, sonda geri alınır
+  const kur = (acik) => {
+    const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+    try {
+      sqlite.prepare('UPDATE products SET ext_source = ?, ext_id = ? WHERE id = ?').run(acik ? 'panel' : null, acik ? 'r101' : null, yastik.id);
+      sqlite.prepare("UPDATE sync_state SET value = json_set(value, '$.panelV', ?) WHERE key = 'stok.belgeler'").run(acik ? 4 : 3);
+    } finally {
+      sqlite.close();
+    }
+  };
+  kur(true);
   for (const [viewport, dil] of [['kucuk-telefon', 'en'], ['dokunmatik-pc', 'tr']]) {
     const m = metinler[dil];
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, { dil });
@@ -5588,6 +5600,7 @@ async function stokUyarisiAkisi(browser, server, a, yastik, failures, denetle) {
       await context.close();
     }
   }
+  kur(false);
 }
 
 /**
