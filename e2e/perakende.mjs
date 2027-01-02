@@ -1219,6 +1219,8 @@ export async function runPerakende(browser) {
     await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
     // Aramada, satır penceresinde, etiket aramasında ve Yönetim › Stok'ta ürünün son bilinen yeri: dört ekran boyu, iki dil, koyu
     await sonYeriAkisi(browser, server, a, failures, denetle);
+    // Mağaza stoğu yetmeyen ürün: depodan transfer sorusu, Hayır, onaylı transfer (kasa 0.149.0)
+    await stokUyarisiAkisi(browser, server, a, yastik, failures, denetle);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
     // İlk haneleri ekran açılmadan basılan barkodun kalanı aranmaz
@@ -5504,6 +5506,85 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       await page.screenshot({ path: join(ROOT, `e2e/out/perakende-stok-adedi-hata-${viewport}.png`) }).catch(() => undefined);
     } finally {
       await a.call('patron', 'PUT', '/urunler/stok-adedi', { goster: true }).catch(() => undefined);
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Mağaza stoğu uyarısı ve kasadan depo transferi (docs/03 §4l "Kasadan depo transferi"): İngilizce 320 px telefonda Hayır,
+ * Türkçe dokunmatik kasada müdür PIN'iyle transfer. Yastığın deposunda mal vardır (#3, #4). Pencere açıkken okutulan kod
+ * sıraya girer; Hayır'dan sonra satış sürer ve aynı ürün pencereyle yeniden sorulmaz; transferde toplam değişmez
+ */
+async function stokUyarisiAkisi(browser, server, a, yastik, failures, denetle) {
+  const YASTIK = '6001234500012';
+  const KUMAS = '6001234500029';
+  const metinler = {
+    en: { baslik: 'Transfer from the stockroom?', hayir: 'No', evet: /^Transfer 1$/, uyari: /Not enough in the store/, aktar: 'Transfer', onay: 'Manager approval', onayla: 'Approve', oldu: /transferred to the store/, sirada: /1 scan/ },
+    tr: { baslik: 'Depodan transfer edilsin mi?', hayir: 'Hayır', evet: /^1 adet aktar$/, uyari: /Mağazada yetmiyor/, aktar: 'Depodan aktar', onay: 'Yetkili onayı', onayla: 'Onayla', oldu: /depodan Mağaza’ya aktarıldı/, sirada: /1 okutma/ },
+  };
+  const adet = async (q) => (await a.call('patron', 'GET', `/stock?q=PIL-WHT-5070${q}`)).satirlar?.[0]?.qty ?? 0;
+  for (const [viewport, dil] of [['kucuk-telefon', 'en'], ['dokunmatik-pc', 'tr']]) {
+    const m = metinler[dil];
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, { dil });
+    const where = `perakende · ${viewport} · ${dil} · stok uyarısı`;
+    let adim = 'satış';
+    let satis = null;
+    const tara = async (slug) => {
+      await settle(page);
+      await denetle(page, problems.filter((x) => !/403/.test(x)), { viewport, role: 'kasa', ad: `stok uyarısı › ${slug}`, sinif: 'satis', slug: `${dil}-stok-uyarisi-${slug}` });
+      problems.length = 0;
+    };
+    try {
+      const [magaza, depo] = [await adet('&depo=magaza'), await adet(`&depo=${DEPO.id}`)];
+      if (depo < 1) throw new Error(`depoda yastık yok (${depo})`);
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      if (magaza > 0) await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: magaza }] });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      const pencere = page.getByRole('dialog', { name: m.baslik, exact: true });
+      const satilan = async () => (await a.call('kasa', 'GET', `/orders/${satis.id}`)).items.filter((i) => !i.voided).reduce((n, i) => n + i.qty, 0);
+
+      adim = 'soru';
+      await okut(page, YASTIK);
+      await pencere.waitFor({ timeout: 8000 });
+      await tara('soru');
+      await okut(page, KUMAS);
+      await pencere.getByText(m.sirada).waitFor({ timeout: 5000 });
+
+      adim = 'hayır';
+      await pencere.getByRole('button', { name: m.hayir, exact: true }).click();
+      await pencere.waitFor({ state: 'detached', timeout: 5000 });
+      await until(async () => (await satilan()) === Math.max(0, magaza) + 2, 10_000, 'sıradaki ürün eklenmedi');
+
+      adim = 'yeniden sorulmaz';
+      await okut(page, YASTIK);
+      const uyari = page.getByText(m.uyari).first();
+      await uyari.waitFor({ timeout: 8000 });
+      if (await pencere.count()) failures.push(`${where}: Hayır denen ürün yeniden pencereyle soruldu`);
+      await tara('uyari');
+
+      if (dil === 'tr') {
+        adim = 'transfer';
+        await page.getByRole('button', { name: m.aktar, exact: true }).click();
+        await pencere.waitFor({ timeout: 8000 });
+        const azalt = pencere.getByRole('button', { name: /azalt/i });
+        for (let i = 0; i < 5 && !(await pencere.getByRole('button', { name: m.evet }).count()); i++) await azalt.click();
+        await pencere.getByRole('button', { name: m.evet }).click();
+        const onay = page.getByRole('dialog', { name: m.onay, exact: true });
+        await onay.waitFor({ timeout: 8000 });
+        await tara('onay');
+        for (const d of PINS.mudur) await onay.getByRole('button', { name: d, exact: true }).click();
+        await onay.getByRole('button', { name: m.onayla, exact: true }).click();
+        await page.getByText(m.oldu).first().waitFor({ timeout: 8000 });
+        const son = [await adet('&depo=magaza'), await adet(`&depo=${DEPO.id}`)];
+        if (son[0] !== magaza + 1 || son[1] !== depo - 1) failures.push(`${where}: transferden sonra Mağaza ve depo ${JSON.stringify(son)} (önce ${JSON.stringify([magaza, depo])})`);
+      }
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(process.env.E2E_OUT ?? 'e2e/out', `hata-stok-uyarisi-${dil}.png`) }).catch(() => {});
+    } finally {
+      if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
       await context.close();
     }
   }

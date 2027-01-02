@@ -80,6 +80,7 @@ import { kasaKimligi } from './acilis-kasa';
 import { httpErrorText, networkErrorText, PANEL_DENEYIN, yanlisSubeMetni } from './lafmaliyet';
 import { belgeIcinYenile, menuYenilenir } from './menu-yenile';
 import { sayimdanOnceUrunler } from './panel-menu';
+import { transferleriGonder } from './stok-transfer';
 import { arsivdenTamamla, arsivHatasi, arsivSorunu, type DevirBaglami, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
 import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
 
@@ -1229,9 +1230,10 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
   }
   const d = oku();
   const g = await gecisleriGonder({ seviye: d.alan ? konusulan(d) : 0, sureMs: stokBelgeZamanlama.gonderSuresiMs, bekleme: stokBelgeZamanlama.bildirimBekleme });
+  const tr = await transferleriGonder({ sureMs: stokBelgeZamanlama.gonderSuresiMs, bekleme: stokBelgeZamanlama.bildirimBekleme });
   const o = await olaylariGonder();
-  sent += o.sent + g.sent;
-  failed += o.failed + g.failed;
+  sent += o.sent + g.sent + tr.sent;
+  failed += o.failed + g.failed + tr.failed;
   if (sent || failed) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   return { sent, failed };
 }

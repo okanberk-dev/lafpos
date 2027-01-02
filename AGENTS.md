@@ -59,6 +59,7 @@ Bu repoda çalışan her ajan ve geliştirici için.
    sayımda kasada olmayan ürün varsa menü işareti için bağlantı sorusu o turda bir kez sorulur. Panelin belge arşivi ayrıca "Eksik stok
    belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez okunur. Stok özeti gün kapanınca,
    belge uygulamasından sonra ve deneme bitince birer kez; sonuç, durum ve uygulandı bildirimleri giden kutusundan gider.
+   Kasadan depo transferi (satışta yetkilinin onayladığı taşıma) taşıma başına bir bildirimdir, giden kutusundan gider.
    Kafe kasasında, stok kapalıyken ya da panel bağlantısı yokken hiç istek gitmez (docs/03-ENTEGRASYON.md §4l).
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
 8. **Arayüz metinleri Türkçe ve doğal**; İngilizcesi `shared/dil` sözlüğünden gelir (`t('ekran.ad')`), İngilizcede eksik

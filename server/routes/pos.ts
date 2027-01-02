@@ -20,10 +20,12 @@ import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floor';
 import { hediyeFisi } from '../services/hediye-fisi';
 import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
+import { depodanAktar, stokUyarisi } from '../services/kasa-transfer';
 import { setOptionSoldOut } from '../services/menu';
 import * as orders from '../services/orders';
 import { islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { linkRoom, startRoom, stopRoom } from '../services/rooms';
+import { stokBelgeKuyrugunuGonder } from '../sync/stok-belgesi';
 import { refreshSiteKaraoke, siteKaraokeOn } from '../sync/laffogato-karaoke';
 
 export const posRoutes = new Hono<AppEnv>();
@@ -240,6 +242,32 @@ posRoutes.post('/orders/:id/items/:itemId/adet', async (c) => {
     orders.increaseItemQty(t, actor, fx, orderId, itemId, input.ekle);
   });
   return c.json(dto(c, orderId));
+});
+
+/**
+ * Satıştaki ürünün Mağaza stoğu yetiyor mu (server/services/kasa-transfer.ts): yetmiyorsa eksik adet ve ürünün bulunduğu iç
+ * depolar. Salt okunur, kasa içidir; satışı engellemez. Kafe kasasında 403 `profil_kapali`, hiçbir şey okunmaz
+ */
+posRoutes.get('/orders/:id/stok-uyarisi', (c) => {
+  profilEkKapisi('magazaStok');
+  requirePermission(c.get('user'), 'siparis.al');
+  const q = query(c, z.object({ urun: z.string().min(1).max(64) }));
+  return c.json(stokUyarisi(db, c.req.param('id'), q.urun));
+});
+
+/** İç depodan Mağaza'ya aktarır: `stok.yonet` ya da yetkili PIN'i. Aynı `islem` bir kez taşır */
+posRoutes.post('/orders/:id/depodan-aktar', async (c) => {
+  profilEkKapisi('magazaStok');
+  requirePermission(c.get('user'), 'siparis.al');
+  const input = await body(
+    c,
+    z.object({ urun: z.string().min(1).max(64), depo: z.number().int().min(1).max(2_147_483_647), adet: z.number().int().min(1).max(100_000), islem: z.uuid(), approverPin: z.string().max(6).optional().nullable() }),
+  );
+  const actor = actorFrom(c, input.approverPin);
+  const orderId = c.req.param('id');
+  const r = write((t, fx) => depodanAktar(t, actor, fx, orderId, { productId: input.urun, depo: input.depo, adet: input.adet, islem: input.islem.toLowerCase() }));
+  void stokBelgeKuyrugunuGonder();
+  return c.json({ ok: true, ...r });
 });
 
 /** Mağazada satışı bekletir (KP-15b; isteğe bağlı kısa ad). Kafe kasasında 403 `profil_kapali`, hiçbir şey yazılmaz */

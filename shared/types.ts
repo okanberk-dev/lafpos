@@ -1449,6 +1449,18 @@ export interface StokDepoDTO {
   urunSayisi: number;
 }
 
+/** Satıştaki ürünün Mağaza stoğu (GET /api/orders/:id/stok-uyarisi; mağaza kasası) */
+export interface MagazaStokUyarisiDTO {
+  durum: 'yeter' | 'eksik';
+  /** Satıştaki adetten Mağaza'dakinin karşılamadığı */
+  eksik: number;
+  magaza: number;
+  /** Ürünün bulunduğu etkin iç depolar, çok olan önce */
+  depolar: { id: number; name: string; qty: number }[];
+  /** Kasadan aktarılabilir (panel bağlantısı kurulmuş ve ürün panelde tanımlı) */
+  aktarilir: boolean;
+}
+
 /** Ürünün stok bakiyesi (GET /api/stock) */
 export interface StokBakiyeDTO {
   productId: string;

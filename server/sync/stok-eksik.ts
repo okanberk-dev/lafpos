@@ -2,6 +2,7 @@ import { schema, type Tx, tx } from '../db/client';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { installedVersion } from '../lib/surum';
 import { kayitliKayiplar } from '../services/stok-belge-gunlugu';
+import { bekleyenTransfer } from '../services/kasa-transfer';
 import { vaktiGeldi } from '../services/stok-belge-hesap';
 import { arsivHizBeklemesi, arsiviOku, baglantisi, type DevirBaglami, HIZ_METNI } from './stok-devir';
 
@@ -51,11 +52,15 @@ let son: PanelArsivi | null = null;
 
 const arsivBelgesiMi = (x: unknown): x is ArsivBelgesi => !!x && typeof x === 'object' && !Array.isArray(x) && Number.isInteger((x as { id?: unknown }).id) && (x as { id: number }).id > 0;
 
-/** Panelde bu kasanın uyguladığı, kasada olmayan belgeler */
+/**
+ * Panelde bu kasanın uyguladığı, kasada olmayan belgeler. Kasadan depo transferinin bildirimi yoldayken transferler sayılmaz:
+ * panel belgeyi yazmış, numarası kasaya dönmemiş olabilir; stoğu defterdedir, geri getirmek iki kez taşırdı
+ */
 export function eksikler(t: Tx, belgeler: readonly ArsivBelgesi[]): ArsivBelgesi[] {
   const D = schema.stockDocsApplied;
   const uygulanan = new Set(t.select({ id: D.panelDocId }).from(D).all().map((r) => r.id));
-  const out = new Map(belgeler.filter((b) => b.durum === 'uygulandi' && !uygulanan.has(b.id)).map((b) => [b.id, b]));
+  const yolda = bekleyenTransfer(t);
+  const out = new Map(belgeler.filter((b) => b.durum === 'uygulandi' && !uygulanan.has(b.id) && !(yolda && b.tur === 'transfer')).map((b) => [b.id, b]));
   return [...out.values()];
 }
 

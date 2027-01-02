@@ -13,6 +13,7 @@ import { acilisNotu, type DenemeCounts, devirReddi, finalizeDays, finalizeLive, 
 import { iadeTablolariniSil } from './iade';
 import { getOpenDay } from './orders';
 import { korunacakStok, stokAcik, stokDefterSirasiniDaralt } from './stok';
+import { bekleyenTransferleriGercekYap } from './kasa-transfer';
 import { gecisiKuyrugaYaz } from './stok-devir';
 import { geriAlinan } from './prova';
 import { sayimlariYenidenKur, urunAdlari, type YenidenKurma } from './stok-yeniden-kur';
@@ -220,7 +221,10 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
 
   // Belgeler gerçek stoktur; panele devir ve özet aynı işlemde yazılır (ayarlar yukarıda gerçek kullanıma döndü)
   t.update(D).set({ egitim: false }).run();
-  if (stokAcik(t)) denemeBitisineHazirla(t, now);
+  if (stokAcik(t)) {
+    denemeBitisineHazirla(t, now);
+    bekleyenTransferleriGercekYap(t);
+  }
   if (devir) {
     gecisiKuyrugaYaz(t, devir, { neden: 'deneme_bitti', belgeler: belgeler.filter((b) => b.egitim).map((b) => b.id), duzeltmeler: kur.duzeltmeler }, now);
     if (!stokOzetiYaz('belge', { t, now })) throw devirReddi('panel_eski');

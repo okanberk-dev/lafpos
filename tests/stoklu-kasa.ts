@@ -36,6 +36,24 @@ export const gecisSemasi = z
   .strict()
   .refine((g) => g.neden !== 'gun_silindi' || g.belgeler.length === 0);
 export type Gecis = z.infer<typeof gecisSemasi>;
+/** Kasadan depo transferi: panelin `transferSemasi`'nin kopyası (Asil yönetim paneli src/lib/perakende/stok-kasa.ts) */
+export const transferSemasi = z
+  .object({
+    v: z.literal(4),
+    sube: z.string(),
+    kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    islem: z.uuid(),
+    egitim: z.boolean(),
+    an: isoAn,
+    depo: kimlik,
+    onaylayan: z.string().trim().min(1).max(60),
+    isteyen: z.string().trim().min(1).max(60).nullish(),
+    satirlar: z.array(z.tuple([kimlik, z.number().int().min(1).max(2_147_483_647)])).min(1).max(200),
+    bakiyeler: z.array(z.tuple([kimlik, z.number().finite()])).max(200),
+    depoBakiyeleri: z.array(z.tuple([kimlik, kimlik, z.number().finite()])).max(400),
+  })
+  .strict();
+export type Transfer = z.infer<typeof transferSemasi>;
 
 interface Istek {
   yol: string;
@@ -77,6 +95,9 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     hatalar: [] as string[],
     /** Bildirimler gitmesin (panel hata veriyor) */
     kapali: false,
+    /** Kasadan gelen transferler: işlem → belge (aynı işlem ikinci belge açmaz); `transferYaniti` doluysa yanıtın yerine geçer */
+    transferler: new Map<string, Transfer & { belge: number }>(),
+    transferYaniti: null as null | (() => Response | 'ag'),
     /** Kısa stok sorusunun yanıtındaki aralık ve iş; `isaretYaniti` doluysa yanıtın kendisi ('ag': yanıt gelmez) */
     sonra: 3 as unknown,
     suren: true as unknown,
@@ -107,6 +128,19 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
         return Response.json({ error: 'invalid', field: 'duzeltmeler' }, { status: 400 });
       }
       return Response.json({ ok: true, simdi: an, tekrar: false, yok: [], baskaKasa: [] });
+    }
+    if (i.yol === 'stok/transfer') {
+      const g = transferSemasi.safeParse(i.body);
+      if (!g.success) {
+        panel.hatalar.push('transfer');
+        return Response.json({ error: 'invalid', field: 'govde' }, { status: 400 });
+      }
+      const eski = panel.transferler.get(g.data.islem);
+      const belge = eski?.belge ?? 900 + panel.transferler.size;
+      panel.transferler.set(g.data.islem, { ...g.data, belge });
+      const y = panel.transferYaniti?.();
+      if (y === 'ag') throw new TypeError('fetch failed');
+      return y ?? Response.json({ ok: true, simdi: an, tekrar: !!eski, belge, surum: 2 });
     }
     if (i.yol.startsWith('stok/')) return Response.json({ ok: true, simdi: an, tekrar: false });
     return new Response(null, { status: 404 });

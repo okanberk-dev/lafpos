@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.149.0 (3 Ocak 2027)
+
+- Mağazada okutulan ya da adedi artırılan ürün Mağaza stoğunda yetmiyorsa kasa uyarır. Depoda da yoksa "Stokta yok" yazar; depoda varsa "Oradan transfer
+  edilsin mi?" diye sorar. Evet derseniz müdür PIN'iyle istediğiniz adet depodan Mağaza'ya geçer ve Asil yönetim panelinin Depo transferi listesinde görünür.
+  Hayır derseniz satış uyarıyla sürer. İnternet yokken de çalışır; kafe kasalarında değişen bir şey yok.
+
 ## 0.148.0 (2 Ocak 2027)
 
 - Mağazada sayım telefonda bitince ve panelde onaylanınca kasa belgeyi artık birkaç saniyede alır; eskiden on dakikayı bulabiliyordu.

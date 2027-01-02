@@ -87,15 +87,15 @@ export type BelgeHareketTuru = 'mal_kabul' | 'cikis' | 'sayim' | 'acilis' | 'tra
 
 /**
  * Panelden gelen belgenin hareketi (KP-16b; server/services/stok-belgesi.ts): `ref` belgenin panel numarası, `effective_at`
- * etkin an (kasa saatine çevrilmiş, yazıldığı andan sonra değil), kişi boş. Bakiye aynı işlemde. `locationId`: hareketin
+ * etkin an (kasa saatine çevrilmiş, yazıldığı andan sonra değil), kişi boş (yalnız kasadan depo transferinde satışı yapan). Bakiye aynı işlemde. `locationId`: hareketin
  * yeri (iç depo); yoksa ya da boşsa Mağaza. Toplam (`stock_balances`) her yerde değişir; depoda ayrıca deponun bakiyesi.
  * Depo transferinin ayrı yazıcısı yoktur: satır başına iki hareket (kaynakta eksi, hedefte artı) bu işlevle yazılır,
  * ürünün toplamı değişmez (bakiye satırı yoksa 0 ile açılır)
  */
-export function belgeHareketiYaz(t: Tx, m: { productId: string; qty: number; type: BelgeHareketTuru; ref: string; effectiveAt: number; locationId?: number | null }, now: number) {
+export function belgeHareketiYaz(t: Tx, m: { productId: string; qty: number; type: BelgeHareketTuru; ref: string; effectiveAt: number; locationId?: number | null; userId?: string | null }, now: number) {
   const locationId = m.locationId ?? null;
   t.insert(schema.stockMoves)
-    .values({ productId: m.productId, qty: m.qty, type: m.type, ref: m.ref, at: now, effectiveAt: Math.min(m.effectiveAt, now), userId: null, locationId })
+    .values({ productId: m.productId, qty: m.qty, type: m.type, ref: m.ref, at: now, effectiveAt: Math.min(m.effectiveAt, now), userId: m.userId ?? null, locationId })
     .run();
   bakiyeyeEkle(t, m.productId, m.qty, now);
   if (locationId != null) yerBakiyesineEkle(t, m.productId, locationId, m.qty, now);
@@ -734,7 +734,7 @@ export function stokHareketleri(
     .all();
   const devami = rows.length > HAREKET_SAYFA ? rows[HAREKET_SAYFA - 1]!.id : null;
   const hareketler = rows.slice(0, HAREKET_SAYFA).map((r) => {
-    const h: StokHareketDTO = { id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null };
+    const h: StokHareketDTO = { id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref?.startsWith('kasa:') ? null : r.ref, userName: r.userName ?? null };
     // Depo kaydı silinmez; yine de bulunamazsa ad yerine kimlik yazılır (ekranda boş yer adı görünmesin)
     if (r.originalQty != null) h.ilkAdet = r.originalQty;
     if (r.locationId != null) h.depo = { id: r.locationId, name: r.depoAdi ?? `#${r.locationId}` };

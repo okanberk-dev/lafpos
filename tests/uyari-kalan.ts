@@ -140,7 +140,7 @@ export const UYARI_KALAN: Record<string, Partial<Bulgu>> = {
   'src/pages/order/OrderPage.tsx': { bildirim: 1, muaf: 1 },
   'src/pages/order/PaymentModal.tsx': { yutulan: 1 },
   'src/pages/order/perakende/Degisim.tsx': { yutulan: 1 },
-  'src/pages/order/perakende/PerakendeSatis.tsx': { bildirim: 14 },
+  'src/pages/order/perakende/PerakendeSatis.tsx': { bildirim: 14, muaf: 1 },
   'src/pages/orders/ClosedOrders.tsx': { muaf: 2 },
   'src/pages/patron/PatronPage.tsx': { bildirim: 1 },
   'src/pages/RemoteLoginPage.tsx': { yutulan: 1 },

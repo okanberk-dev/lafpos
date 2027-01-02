@@ -47,6 +47,8 @@ import { type BelgeHareketi, beklenen, type DefterSirasi, etkinAn, hareketGordu,
 
 /** Giden kutusunun hedefi (göç yok: `target` metin sütunu) */
 export const STOK_BELGE_HEDEF = 'lafmaliyet-stok-belge' as const;
+/** Satış sırasında kasada onaylanan depo transferinin giden kutusu hedefi (server/services/kasa-transfer.ts) */
+export const STOK_TRANSFER_HEDEF = 'lafmaliyet-stok-transfer' as const;
 export type StokBildirimTuru = 'sonuc' | 'durum' | 'uygulandi';
 /** Panel kasanın adını taşımayan onayda denetim kaydına bunu yazar */
 const PANEL_ADI = 'Asil yönetim paneli';
@@ -813,7 +815,7 @@ const MAGAZA_ADI = 'Mağaza';
  * satırın perakende kimliğiyle; aynı (depo, perakende kimliği)'ne düşen birden çok kasa ürünü toplanır; depo, sonra
  * perakende kimliği sıralı. Mağaza yazılmaz (panel toplamdan türetir)
  */
-function uygulandiDepoBakiyeleri(t: Tx, depolar: readonly number[], uygulanan: readonly { perakendeId: number; productId: string }[]): [number, number, number][] {
+export function uygulandiDepoBakiyeleri(t: Tx, depolar: readonly number[], uygulanan: readonly { perakendeId: number; productId: string }[]): [number, number, number][] {
   const urunler = [...new Set(uygulanan.map((m) => m.productId))];
   if (!depolar.length || !urunler.length) return [];
   const L = schema.stockLocationBalances;
@@ -850,7 +852,7 @@ function sonHareket(t: Tx | DB): number {
  * hareketler silinmişse (deneme günü) sıra, uygulanmış belgelerin en büyük sırasının altına düşmez: sonra uygulanan belge
  * hareketi olmayan önceki belgenin önüne geçmez
  */
-function belgeSirasi(t: Tx | DB): number {
+export function belgeSirasi(t: Tx | DB): number {
   const D = schema.stockDocsApplied;
   const belge = t.select({ n: sql<number>`coalesce(max(${D.sira}), 0)` }).from(D).get()?.n ?? 0;
   return Math.max(sonHareket(t), Number(belge));
@@ -873,7 +875,7 @@ export function defterSonu(t: Tx | DB): SaatOlcumuYeri {
  * Belgenin uygulandığı an. Hareketi olmayan belge sırayı ilerletmez: ardından uygulananın sırası aynıdır ve yerini bu an
  * belirler. Kasanın saati ilerlememiş ya da geri alınmışsa an, aynı sıradaki belgelerin en sonuncusunu 1 ms geçer
  */
-function uygulamaAni(t: Tx, sira: number, now: number): number {
+export function uygulamaAni(t: Tx, sira: number, now: number): number {
   const son = siradakiSonBelge(t, sira);
   return son === null ? now : Math.max(now, son + 1);
 }
@@ -984,7 +986,7 @@ export function gidecekBildirim(t: Tx, sube: string | null): number {
   return t
     .select({ response: schema.outbox.response })
     .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt), subeninKaydi(sube)))
+    .where(and(inArray(schema.outbox.target, [STOK_BELGE_HEDEF, STOK_TRANSFER_HEDEF]), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt), subeninKaydi(sube)))
     .all()
     .filter((r) => !r.response || (r.response.dusuruldu === undefined && r.response.reddedildi !== true)).length;
 }

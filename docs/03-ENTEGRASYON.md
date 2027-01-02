@@ -4102,6 +4102,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 | `POST /api/panel/pos/stok/belge/olaylar?sube=` | kasa, Yönetim › Stok'ta okutunca (KP-55; uygulaması sonra) | okutma olayları | `{ ok, simdi, yazilan, yinelenen }` |
 | `GET /api/panel/pos/stok/uygulananlar?sube=&kasa=&v=4&belge=&devam=` | kasa, deneme bitmeden önce ve belgeleri geri getirirken | yok | `{ v, sube, simdi, belgeler, devam }` (Denemenin devri) |
 | `POST /api/panel/pos/stok/gecis?sube=` | kasa, deneme bitince, deneme günü silinince, belgeler geri getirilince | gerçek olan belgeler ve düzeltilen sayım satırları | `{ ok, simdi, tekrar, yok, baskaKasa }` (Denemenin devri) |
+| `POST /api/panel/pos/stok/transfer?sube=` | kasa, satış sırasında onaylanan depo transferi deftere yazılınca | uygulanmış transfer (Kasadan depo transferi) | `{ ok, simdi, tekrar, belge, surum }` |
 
 - Hepsi kasanın şube anahtarıyla imzalıdır (öteki kasa uçlarıyla aynı imza, sorgu imzaya girer); oturumla açılmaz,
   önbelleğe alınmaz. **Şube yalnız imzadaki anahtardan bulunur.** Sorgudaki ve gövdedeki `sube` yalnız denetimdir:
@@ -4312,6 +4313,24 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 | `onceki_belge` | Sayım, `urun_yok` ya da `depo_yok` ile bekleyen bir mal kabul, çıkış ya da transferin ardından gelir; o belge uygulanana ya da geri çekilene dek sayımın sonucu hesaplanmaz ve onaylı sayım uygulanmaz |
 | `seviye` | Belgenin türü ya da bir alanın değeri bu kasa sürümünde yok |
 | `bicim` | Belge okunamadı (zorunlu alan yok ya da biçim bozuk) |
+
+### Kasadan depo transferi
+
+Satışta Mağaza'nın stoğu yetmeyince, yetkili onayıyla kasa malı iç depodan Mağaza'ya kendi defterinde taşır (tek işlem, internetsiz
+de) ve olanı bildirir. Panel onu `uygulandi` durumunda bir `transfer` belgesi olarak yazar; belge kasaya uygulanmak üzere geri gitmez.
+
+| Alan | Tür | Anlam |
+| --- | --- | --- |
+| `v`, `sube`, `kasa`, `egitim`, `an` | öbür bildirimlerdeki gibi | `an`: taşımanın anı, panel saatine çevrilmiş. Deneme diye yazılmış transfer aynı `islem` ve `egitim: false` ile gelirse gerçek olur |
+| `islem` | UUID | tekrar ölçüsü: aynı `islem` ikinci belge açmaz, `tekrar: true` ve ilk belgenin numarası döner |
+| `depo` | tam sayı | malın çıktığı iç depo; hedef her zaman Mağaza'dır |
+| `onaylayan`, `isteyen` | metin (1–60) | onaylayan yetkilinin ve satışı yapanın görünen adı; `isteyen` yoksa onaylayan kendisidir |
+| `satirlar` | `[perakendeId, adet][]` | en çok 200, adet 1 ve üstü, ürün bir kez |
+| `bakiyeler`, `depoBakiyeleri` | `uygulandi`'daki gibi | ürünlerin yeni toplamı ve depodaki yeni miktarı |
+
+Yanıtın `belge` ve `surum`'uyla kasa hareketlerini o belgeye bağlar: belge bundan sonra panelden gelmiş bir transferle aynıdır
+(arşiv, geri getirme, denemenin devri). Yanıt gelene dek bildirim aynı gövdeyle yinelenir. Başka şubenin deposu 400 `depo`, ürünü
+400 `satirlar`. Seviye değişmez: uç yeni, öbür uçların gövdesi aynıdır; kafe kasası bu uca hiç gitmez.
 
 ### Hata kodları
 
@@ -4524,6 +4543,9 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   (yenisi eskisinin yerine). Panel son 24 saatte bağlantı yanıtında `stok` göndermediyse özet gitmez, bekler.
 - **Okutma olayları (KP-55):** kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan. Ayrı sınırla
   sayılır (kasa kimliği başına dakikada 60), belge listesinin ve bildirimlerin payını yemez.
+- **Kasadan depo transferi:** satışta yetkilinin onayladığı her taşıma için bir bildirim; giden kutusundan, zamanlayıcısı yok. Uç panelde
+  yokken (404), 401, 409 ve 503'te saatte bir, 429'da `Retry-After`, öbür hatada bildirimlerin artan beklemesiyle. Satıştaki stok uyarısı kasa
+  içidir, istek atmaz.
 - Kafe kasasında, profil perakende değilken, `stok` kapalıyken, panel bağlantısı ya da şube yokken yeni istek doğmaz (stok
   sonradan kapanırsa kuyrukta kalan bildirimler gider). Site bağlantısı (`LAFFOGATO_URL`) gerekmez; stok belgesi siteye
   gitmez.
@@ -4542,6 +4564,14 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 
 ### Kasada (KP-16b)
 
+- **Kasadan depo transferi (kasa 0.149.0):** `server/services/kasa-transfer.ts`, göndericisi `server/sync/stok-transfer.ts`. Ürün satışa girince ya da
+  adedi artınca satış ekranı `GET /api/orders/:id/stok-uyarisi?urun=`'u sorar (kasa içi): satıştaki adet Mağaza'nın defterini aşıyorsa eksik adet ve
+  ürünün bulunduğu etkin depolar. Depoda da yoksa yalnız uyarı; varsa `DepodanPenceresi` sorar. `POST /api/orders/:id/depodan-aktar` `stok.yonet`
+  ister (`approval_required`, yetkili PIN'i), adet deponun miktarını aşarsa `409 depo_yetmiyor`. Tek işlemde iki `transfer` hareketi (`ref`
+  `kasa:<islem>`), denetim satırı (`stok.kasa_transfer`, onaylayan ve satış) ve giden kutusu kaydı (`lafmaliyet-stok-transfer`, tekrar ölçüsü `islem`). Panelin
+  numarası gelince hareketler o belgeye bağlanır ve `stock_docs_applied`'a yazılır. Bildirim yoldayken panelin arşivindeki transferler "kasada yok"
+  sayılmaz. Deneme stok korunarak biterse bekleyen kaydın `egitim`'i kalkar. Uyarı satışı hiçbir durumda durdurmaz; stoğu kapalı, iç deposu olmayan
+  kasada uyarı yoktur, kafe kasasında iki uç da `403 profil_kapali`. Testler `tests/kasa-transfer.test.ts`.
 - **Kasa kimliği:** `kasaKimligi()` (`server/sync/acilis-kasa.ts`; Merkez kurulum kimliği, yoksa bir kez üretilip
   `sync_state` `kasa.kimlik`'te tutulan, §4d). İlk belge çekiminde değer `sync_state` `stok.kasa`'ya yazılır ve sonra hep o
   gönderilir: Merkez kimliği sonradan oluşsa ya da yeniden üretilse de belgenin sahibi değişmez. "Denemeyi bitir" bu kaydı
@@ -4756,6 +4786,7 @@ ekranda yazan kısa kod (`K-301` kasa, `P-101` panel, `U-105` Uzaktan). Kasanın
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
 | Mağaza kasasının kısa stok sorusu (§4l; `GET /api/panel/pos/stok/isaret`) | aralığı panel söyler (`sonra`: iş sürerken 3, açık iş durmuşken 15, yokken 60 sn; 3 ile 300 sn arasına kırpılır); gün kapalıyken, süren iş yoksa (`suren: false`) sormaz, son listede açık belge dursa da (gün açılınca, kasa yeniden başlayınca ya da bağlantı sorusu yeni işaret getirince sürer); 404, 401, 409 ve 503 bir saat, 429 `Retry-After`, ağ hatası ve 5xx 30 sn … 15 dk; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun ya da kısa stok sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn), orada `urun_yok` kaldıysa ve "Ürünleri yenile"de "Menüyü yenile"nin istekleri (panelin menü ucuna en sık 60 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
+| Kasadan depo transferi (§4l; `POST /api/panel/pos/stok/transfer`) | satışta onaylanan taşıma başına bir; giden kutusundan, internet yokken bekler, aynı `islem` ikinci belge açmaz | yok |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
 | Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez, önizleme son 10 dakikada okunanı kullanır | yok |

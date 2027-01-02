@@ -48,6 +48,9 @@ describe('kafe kasasında (profil varsayılan)', () => {
     expect(r.json.order.total).toBeLessThan(k.total);
     const log = await h.ok<{ action: string }[]>('patron', 'GET', '/admin/audit?limit=50');
     expect(log.some((l) => l.action === 'stok.hasarli_iade')).toBe(false);
+    // Satışta stok uyarısı ve kasadan depo transferi kafede yok
+    expect((await h.call<{ code: string }>('kasa', 'GET', `/orders/${o.id}/stok-uyarisi?urun=${latte.id}`)).json.code).toBe('profil_kapali');
+    expect((await h.call<{ code: string }>('mudur', 'POST', `/orders/${o.id}/depodan-aktar`, { urun: latte.id, depo: 1, adet: 1, islem: '3f0c9a52-5d0e-4c47-9a51-0b6f6a2b8a11' })).json.code).toBe('profil_kapali');
     expect(hareketler()).toEqual([]);
     expect(bakiyeler()).toEqual([]);
     expect(client.db.select().from(client.schema.stockDocsApplied).all()).toEqual([]);

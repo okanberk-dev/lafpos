@@ -5,7 +5,7 @@ import { env } from '../env';
 import { bus } from '../lib/events';
 import { internetState, noteReachable, onInternetBack } from '../lib/internet';
 import { panelIyiYanitinda } from '../lib/panel-durumu';
-import { STOK_BELGE_HEDEF } from '../services/stok-belgesi';
+import { STOK_BELGE_HEDEF, STOK_TRANSFER_HEDEF } from '../services/stok-belgesi';
 import { STOK_DEVIR_HEDEF } from '../services/stok-devir';
 import { cloudEnabled, cloudState, pushSnapshot } from './cloud';
 import { pendingReportDays, reportTick } from './cloud-reports';
@@ -98,7 +98,7 @@ function releaseBackoff(now: number) {
 }
 
 /** Gün sonu dışında panele giden kuyruklar (mal girişi, stok bildirimleri, stok devri) */
-const PANELIN_OBUR_HEDEFLERI = [STOK_HEDEF, STOK_BELGE_HEDEF, STOK_DEVIR_HEDEF] as const;
+const PANELIN_OBUR_HEDEFLERI = [STOK_HEDEF, STOK_BELGE_HEDEF, STOK_DEVIR_HEDEF, STOK_TRANSFER_HEDEF] as const;
 /** Bu kayıtların en uzun beklemesi: panel bu kadar sustuysa dönüşünde bekleyen her kayıt yeniden sorulur */
 const EN_UZUN_BEKLEME_MS = 3600_000;
 /** Bir dönüşte öne alınmış kayıtlar: bir düşüp bir kalkan panele her kalkışında yeniden sorulmaz, kendi beklemeleri sürer */
