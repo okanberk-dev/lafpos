@@ -16,7 +16,7 @@
  *   ister; Vercel önizleme dağıtımında kapalıdır.
  * - `POST asistan-ses/kasa-oturum` (kasa, kafe anahtarıyla imzalı; KEL-4): kasa içi asistanın tek kullanımlık imzalı adresi.
  *   Ajan kasanın AYRI ajanıdır: kimliği Redis'teki kayıtta durur ve yalnız `etkin`se verilir (kurulum düğmesine basılmadıysa
- *   404 `asistan_kapali`). İstemi kendisi gönderen eski kasa sürümü (gövdede `kisi` yok) yalnız Uzaktan'ın ajanını alır.
+ *   404 `asistan_kapali`; canlı yayında asistan ilk açılışta ve yeni sürümden sonra kendiliğinden kurulur, `kendindenKur`). İstemi kendisi gönderen eski kasa sürümü (gövdede `kisi` yok) yalnız Uzaktan'ın ajanını alır.
  *   ElevenLabs anahtarı yoksa Redis'e de ElevenLabs'e de gidilmez. Şube ve kişi başına dakikada ve günde sınırlı; sesin
  *   günlük sayacı ayrı. Görüşme kaydı buluta yazılmaz (webhook kasa görüşmesini atlar).
  *
@@ -30,7 +30,7 @@
  * 2 gün), `…:gunluk` (LIST, araç çağrıları: araç, dönem, üye; değer yok; en çok 500; listenin süresi her çağrıda yeniden
  * 30 gün, satır başına değil), `…:gorusme:<id özeti>` (görüşme özeti, tekilleştirme; 30 gün) ve `…:gorusmeler` (LIST,
  * özet anahtarları; 30 gün). Kasa asistanı: `…:kasa-ajan` (ajanın ve araçlarının kimlikleri: yazma izni listesi; kalıcı),
- * `…:kasa-kurulum-kilit` (90 sn), `…:kasa-gun:` ve `…:kasa-ses-gun:<tarih>:<şube>`, `…:kasa-kisi-gun:<tarih>:<kanal>:<kişi>`
+ * `…:kasa-kurulum-kilit` (90 sn), `…:kasa-kurulum-oto` (kendiliğinden kurulumun arası; 10 dk), `…:kasa-gun:` ve `…:kasa-ses-gun:<tarih>:<şube>`, `…:kasa-kisi-gun:<tarih>:<kanal>:<kişi>`
  * (2 gün), `…:kasa-sayac:<dakika>:<şube>` ve `…:kasa-kisi-sayac:<dakika>:<kişi>` (2 dk).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -333,11 +333,11 @@ export interface OturumYaniti {
  * ElevenLabs'ten imzalı adres (15 dakika geçerli; ajanda `enable_auth` açık olmalı). Anahtar ve yanıt sızmaz. `tek`: adres
  * tek görüşmeliktir (görüşme kimliği adresin içinde; ElevenLabs ikinci bağlanmayı almaz)
  */
-export async function imzaliAdres(f: typeof fetch, apiKey: string, agentId: string, tek = false): Promise<string> {
+export async function imzaliAdres(f: typeof fetch, apiKey: string, agentId: string, tek = false, sure = ELEVENLABS_SURESI_MS): Promise<string> {
   const u = new URL('https://api.elevenlabs.io/v1/convai/conversation/get-signed-url');
   u.searchParams.set('agent_id', agentId);
   if (tek) u.searchParams.set('include_conversation_id', 'true');
-  const res = await f(u, { method: 'GET', headers: { 'xi-api-key': apiKey, accept: 'application/json' }, signal: AbortSignal.timeout(ELEVENLABS_SURESI_MS) });
+  const res = await f(u, { method: 'GET', headers: { 'xi-api-key': apiKey, accept: 'application/json' }, signal: AbortSignal.timeout(sure) });
   if (!res.ok) throw new Error(`elevenlabs ${res.status}`);
   const body = (await res.json()) as { signed_url?: unknown };
   if (typeof body.signed_url !== 'string' || !/^wss:\/\/[^\s]+$/.test(body.signed_url)) throw new Error('imzalı adres biçimsiz');
@@ -433,10 +433,12 @@ export const KASA_OTURUM_METINLERI = {
   kisiGunluk: (n: number) => `Sizin bugünkü asistan görüşmesi sınırınız doldu (${n}). Yarın yeniden açılır`,
   kisiGunlukSes: (n: number) => `Sizin bugünkü sesli görüşme sınırınız doldu (${n}). Asistanı yazarak kullanabilirsiniz`,
   elevenlabs: 'Asistan şu an başlatılamadı (ses hizmeti yanıt vermedi). Biraz sonra yeniden deneyin',
+  kuruluyor: 'Kasa asistanı hazırlanıyor. Bir dakika sonra yeniden deneyin',
 } as const;
 
 const kasaAjanKey = `${REDIS_ONEKI}asistan:kasa-ajan`;
 const kasaKilitKey = `${REDIS_ONEKI}asistan:kasa-kurulum-kilit`;
+const kasaOtoKey = `${REDIS_ONEKI}asistan:kasa-kurulum-oto`;
 const kasaGunKey = (kanal: KasaKanali, tarih: string, sube: string) => `${REDIS_ONEKI}asistan:${kanal === 'sesli' ? 'kasa-ses-gun' : 'kasa-gun'}:${tarih}:${sube}`;
 const kasaKisiGunKey = (kanal: KasaKanali, tarih: string, kisi: string) => `${REDIS_ONEKI}asistan:kasa-kisi-gun:${tarih}:${kanal}:${kisi}`;
 const kasaDakikaKey = (dk: number, sube: string) => `${REDIS_ONEKI}asistan:kasa-sayac:${dk}:${sube}`;
@@ -482,7 +484,23 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
     return fail(400, KASA_OTURUM_METINLERI.govde, 'bad_body');
   }
   const { rol, kisi, kanal } = govde;
-  const kayit = kasaAjanOku(await deps.redis('GET', kasaAjanKey));
+  let adresSuresi = ELEVENLABS_SURESI_MS;
+  let kayit = kasaAjanOku(await deps.redis('GET', kasaAjanKey));
+  if (kisi && env.VERCEL_ENV === 'production' && !(kayit?.etkin && kayit.surum === KURULUM_SURUMU)) {
+    const kurulum = kendindenKur(deps, anahtar, kayit, uyar);
+    const arkada = arkadaSurdur(kurulum);
+    // Kurulu ajan eski sürümdeyse kişi beklemez: bugünkü ajanla açılır, güncelleme arkada biter
+    if (!arkada || !kayit?.etkin || (kanal === 'sesli' && !kayit.ses)) {
+      const basladi = Date.now();
+      const sonuc = await Promise.race([kurulum, new Promise<'suruyor'>((r) => setTimeout(() => r('suruyor'), KENDINDEN_BEKLEME_MS).unref?.())]);
+      kayit = kasaAjanOku(await deps.redis('GET', kasaAjanKey));
+      adresSuresi = Math.min(ELEVENLABS_SURESI_MS, KASA_YANIT_SURESI_MS - (Date.now() - basladi));
+      // Kurulamadıysa kasanın iletisi sahibi karta yollar: önizleme nedenini (anahtar, izin) yazar. Eski ajan kuruluyken ses
+      // daha yazılmadıysa da sürüyordur
+      if (sonuc === 'suruyor' && kayit?.etkin && kanal === 'sesli' && !kayit.ses) return fail(409, KASA_OTURUM_METINLERI.kuruluyor, 'asistan_kuruluyor');
+      if (!kayit?.etkin) return sonuc === 'suruyor' ? fail(409, KASA_OTURUM_METINLERI.kuruluyor, 'asistan_kuruluyor') : kapali();
+    }
+  }
   // Eski kasa istemini kendisi gönderir: kasanın ajanında istem izni kapalı olduğundan orada görüşme başlatamaz
   const ajan = kisi ? (kayit?.etkin ? kayit.ajan : null) : ortamAjani(env) === kayit?.ajan ? null : ortamAjani(env);
   if (!ajan || korunanMi(ajan, korunanlariOku(env.ELEVENLABS_KORUNAN_AJANLAR))) return kapali();
@@ -512,7 +530,7 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   if (dolan) return doldu(dolan);
   let signedUrl: string;
   try {
-    signedUrl = await imzaliAdres(deps.fetch ?? fetch, anahtar, ajan, !!kisi);
+    signedUrl = await imzaliAdres(deps.fetch ?? fetch, anahtar, ajan, !!kisi, adresSuresi);
   } catch (e) {
     uyar('imzali-adres', { hata: e instanceof Error ? e.name : 'hata' });
     return fail(502, KASA_OTURUM_METINLERI.elevenlabs, 'asistan_elevenlabs');
@@ -558,6 +576,89 @@ const kurulumDurumu = (kayit: KasaAjanKaydi | null, over: Partial<KasaKurulumDur
   ...over,
 });
 
+/** Kurulumun tek çalıştıranı: düğme de kendiliğinden kurulum da bunu çağırır. `kim` kendiliğindende null'dır */
+function kurulumCalistiran(deps: AsistanDeps, anahtar: string, kim: string | null): (kuru: boolean) => Promise<KasaKurCiktisi> {
+  const { env } = deps;
+  const korunan = korunanlariOku(env.ELEVENLABS_KORUNAN_AJANLAR);
+  const istemci = fetchIstemcisi(anahtar, deps.fetch ?? fetch, korunan);
+  return async (kuru) =>
+    kasaKur({
+      istemci,
+      kayit: kasaAjanOku(await deps.redis('GET', kasaAjanKey)),
+      kaydet: async (k) => void (await deps.redis('SET', kasaAjanKey, JSON.stringify(k))),
+      // Uzaktan'ın asistanı kuruluysa ortamdaki kimlik onundur. Kişisiz kurulum ona hiç bakmaz: yarım girilmiş kimlik
+      // Uzaktan'ın ajanı olabilir, kasaya çevrilmesini önizlemeyi gören sahip onaylar
+      ortamAjani: kim === null || ortamHazir(env) ? null : ortamAjani(env),
+      korunan,
+      kuru,
+      kim,
+      now: (deps.now ?? Date.now)(),
+    });
+}
+
+/** Kendiliğinden kurulum en sık bu arayla denenir (sn): düşen kurulum her basışta yinelenmesin, iki yayın çekişmesin */
+const KENDINDEN_ARASI_S = 600;
+/** Ajan yokken kişi kurulumun bitmesini en çok bu kadar bekler; bitmezse arkada sürer */
+const KENDINDEN_BEKLEME_MS = 7_000;
+/** Kurulum beklendiyse adres bu sürenin kalanında alınır: kasa 12 sn'de vazgeçer (server/routes/asistan.ts) */
+const KASA_YANIT_SURESI_MS = 11_000;
+
+/** Yanıttan sonra süren iş (Vercel'in istek bağlamı; `@vercel/functions` waitUntil'in okuduğu yer). Bağlam yoksa false */
+function arkadaSurdur(is: Promise<unknown>): boolean {
+  const kaynak = (globalThis as Record<symbol, unknown>)[Symbol.for('@vercel/request-context')] as { get?: () => { waitUntil?: (p: Promise<unknown>) => void } | undefined } | undefined;
+  const baglam = kaynak?.get?.();
+  if (!baglam?.waitUntil) return false;
+  baglam.waitUntil(is);
+  return true;
+}
+
+/**
+ * Kasa asistanının kendiliğinden kurulumu ve güncellemesi (sahibin kararı, 2 Ocak 2027): kasada asistan açılınca ajan yoksa
+ * ya da bu yayının ayarında değilse düğmenin akışı kişisiz çalışır. Yalnız canlı yayında, imzalı kasa isteğinde; ayarı kasada
+ * yönetici açmıştır. Ajan güncelken Redis'e ve ElevenLabs'e fazladan istek gitmez. Hata fırlatmaz
+ */
+async function kendindenKur(deps: AsistanDeps, anahtar: string, kayit: KasaAjanKaydi | null, uyar: NonNullable<AsistanDeps['uyar']>): Promise<'bitti' | 'suruyor' | 'olmadi'> {
+  const { redis } = deps;
+  const olmadi = async (bilgi: Record<string, string | number | null>) => {
+    uyar('kendiliginden', { ...bilgi, kurulu: kayit?.etkin ? 1 : 0 });
+    await redis('SET', kasaOtoKey, 'olmadi', 'EX', KENDINDEN_ARASI_S);
+    return 'olmadi' as const;
+  };
+  const bitti = async () => {
+    await redis('SET', kasaOtoKey, 'bitti', 'EX', KENDINDEN_ARASI_S);
+    return 'bitti' as const;
+  };
+  try {
+    // `suruyor` kilit kadar yaşar: işlev yarıda kesilirse on dakika "hazırlanıyor" denmez
+    if ((await redis('SET', kasaOtoKey, 'suruyor', 'NX', 'EX', KURULUM_KILIDI_S)) !== 'OK') {
+      const hal = await redis('GET', kasaOtoKey);
+      return hal === 'olmadi' || hal === 'bitti' ? hal : 'suruyor';
+    }
+    if ((await redis('SET', kasaKilitKey, randomBytes(8).toString('hex'), 'NX', 'EX', KURULUM_KILIDI_S)) !== 'OK') {
+      // Sahibin düğmesi sürüyor: o düşerse sıradaki açılış beklemeden dener
+      await redis('DEL', kasaOtoKey);
+      return 'suruyor';
+    }
+    try {
+      const calistir = kurulumCalistiran(deps, anahtar, null);
+      const { plan } = await calistir(true);
+      if (plan.izin === 'yok') return await olmadi({ hata: 'izin' });
+      if (!plan.degisiklikVar) return await bitti();
+      const { etkin, tutmayan } = await calistir(false);
+      if (!etkin) return await olmadi({ tutmayan: tutmayan.join(',') });
+      if (tutmayan.length) uyar('kendiliginden', { tutmayan: tutmayan.join(','), kurulu: 1 });
+      return await bitti();
+    } catch (e) {
+      return await olmadi({ hata: e instanceof Error ? e.name : 'hata', durum: e instanceof ApiHatasi ? e.durum : null });
+    } finally {
+      await redis('DEL', kasaKilitKey);
+    }
+  } catch {
+    // Redis'e ulaşılamadı: bugünkü kayıtla sürülür
+    return 'olmadi';
+  }
+}
+
 async function kurulumUcu(req: Request, url: URL, deps: AsistanDeps, is: 'durum' | 'onizle' | 'kur'): Promise<Response> {
   const { env } = deps;
   if (await deps.demo()) return is === 'durum' ? json(kurulumDurumu(null, { demo: true, anahtar: false })) : fail(403, KURULUM_METINLERI.demo, 'remote_readonly');
@@ -575,20 +676,7 @@ async function kurulumUcu(req: Request, url: URL, deps: AsistanDeps, is: 'durum'
   if (onizlemeDagitimi) return fail(409, KURULUM_METINLERI.onizlemeDagitimi, 'asistan_onizleme_dagitimi');
 
   const uyar = deps.uyar ?? ((neden, bilgi) => console.warn('[asistan kurulum]', neden, bilgi ? JSON.stringify(bilgi) : ''));
-  const korunan = korunanlariOku(env.ELEVENLABS_KORUNAN_AJANLAR);
-  const istemci = fetchIstemcisi(anahtar, deps.fetch ?? fetch, korunan);
-  const calistir = async (kuru: boolean): Promise<KasaKurCiktisi> =>
-    kasaKur({
-      istemci,
-      kayit: kasaAjanOku(await deps.redis('GET', kasaAjanKey)),
-      kaydet: async (k) => void (await deps.redis('SET', kasaAjanKey, JSON.stringify(k))),
-      // Uzaktan'ın asistanı kuruluysa ortamdaki kimlik onundur
-      ortamAjani: ortamHazir(env) ? null : ortamAjani(env),
-      korunan,
-      kuru,
-      kim: ben.eposta,
-      now: (deps.now ?? Date.now)(),
-    });
+  const calistir = kurulumCalistiran(deps, anahtar, ben.eposta);
   /** ElevenLabs'in yanıtı ve anahtar yazılmaz: yalnız hata türü ve kısa durum adı */
   const hata = (e: unknown, yarida: boolean) => {
     uyar(yarida ? 'kurulum' : 'onizleme', { hata: e instanceof Error ? e.name : 'hata', durum: e instanceof ApiHatasi ? e.durum : null });

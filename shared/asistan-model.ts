@@ -1,7 +1,7 @@
 /**
  * Kasa asistanının ajanının model ve ses ayarları (docs/ASISTAN-SES.md "Kasa asistanının ajanı"): TEK yer. Bir değer burada
- * değişince AsilPOS Uzaktan › Erişim › Asistan kartı "Güncelle" der; sahip basınca ajana yazılır ve geri okunur
- * (api/_asistan-kurulum.ts). Kasaya ve tarayıcıya bu değerlerden hiçbiri gitmez.
+ * değişince yeni sürümden sonra kasada asistanı ilk açan onu ajana yazdırır (api/_asistan.ts `kendindenKur`), geri okunur
+ * (api/_asistan-kurulum.ts); AsilPOS Uzaktan › Erişim › Asistan kartının "Güncelle"si yedektir. Kasaya ve tarayıcıya bu değerlerden hiçbiri gitmez.
  *
  * Saf veri: başka modülü içe aktarmaz.
  */
@@ -59,7 +59,7 @@ export const KASA_AJAN_AYARI: KasaAjanAyari = {
   sicaklik: 0,
   yedekler: ['gpt-6.2-sol'],
   yedekSuresiSn: 15,
-  sesModeli: 'eleven_v4_turbo',
+  sesModeli: 'eleven_v4',
   sesKimligi: 'IgiCa6883ksPGir0tfNK',
   sesAdi: 'Nergis',
   dinleme: 'scribe_v3_live',

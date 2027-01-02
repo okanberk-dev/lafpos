@@ -1,7 +1,7 @@
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS kasasının ekranında ElevenLabs ajanıyla yazılı
- * sohbet ve bas konuş. Kasanın ajanı AYRIDIR (AsilPOS Uzaktan'ın rapor asistanı değil): Uzaktan › Erişim › Asistan kartındaki düğme
- * oluşturur (api/_asistan-kurulum.ts `kasaKur`), yalnız buradaki `kasa_` araçlarını taşır. Bu araçlar İSTEMCİ aracıdır,
+ * sohbet ve bas konuş. Kasanın ajanı AYRIDIR (AsilPOS Uzaktan'ın rapor asistanı değil): kasada asistan ilk
+ * açılınca kendiliğinden oluşur (api/_asistan.ts `kendindenKur`, api/_asistan-kurulum.ts `kasaKur`), yalnız buradaki `kasa_` araçlarını taşır. Bu araçlar İSTEMCİ aracıdır,
  * kasanın tarayıcısında çalışır ve kasanın kendi uçlarını oturumdaki kişinin yetkisiyle çağırır (sunucu her uçta
  * `requirePermission` ile denetler). Asistan satış yapar ve ödeme alır ("1 latte kredi kartı"): yeni para hesabı yoktur,
  * tutarı sunucu hesaplar.

@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.146.0 (2 Ocak 2027)
+
+- Kasa asistanını kurmak için artık AsilPOS Uzaktan'da düğmeye basmanız gerekmez: kasada asistan ilk açıldığında kendisi kurulur,
+  her yeni sürümden sonra da kendisi güncellenir. İlk açılışta "hazırlanıyor" derse bir dakika sonra yeniden deneyin.
+- Asistan en üst konuşma modeliyle konuşur; yanıtın ilk sözü yarım saniye kadar geç gelebilir.
+
 ## 0.145.2 (1 Ocak 2027)
 
 - Raporlar'da ayın 1'i artık öteki günler gibi geçen haftanın aynı günüyle karşılaştırılır (cuma cumayla); önceki ayın 1'iyle değil. O gün "Bu ay" da

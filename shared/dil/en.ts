@@ -1333,7 +1333,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'asistanKarti.raporOkunmadi': 'No reports read',
   // Yardım (sık sorulan sorular; soruların kendisi src/lib/faq.ts ve faq-en.ts)
   'asistanKurulum.baslik': 'Till assistant',
-  'asistanKurulum.not': 'An assistant on the till that sells and takes payment when you type. It has its own agent, separate from the report assistant on this card, the phone assistant and any other agent',
+  'asistanKurulum.not': 'An assistant on the till that sells and takes payment when you type. It has its own agent, separate from the report assistant on this card, the phone assistant and any other agent. It sets itself up when it’s opened at the till and after every new version',
   'asistanKurulum.durumAlinamadi': 'Couldn’t get the till assistant’s status',
   'asistanKurulum.durum.kurulu': 'Set up',
   'asistanKurulum.durum.guncelle': 'Update available',
@@ -1454,6 +1454,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.asistan_izin': 'The ElevenLabs key isn’t allowed to change agents. Give the key write access to Agents (convai_write) in ElevenLabs and try again',
   'hata.asistan_onizleme_dagitimi': 'This is a preview deployment: the till assistant is set up only from the live AsilPOS Uzaktan',
   'hata.asistan_onizleme_eski': 'Something changed after the preview, so nothing was written. Check the new preview and confirm again',
+  'hata.asistan_kuruluyor': 'The till assistant is being prepared; try again in a minute',
   'hata.asistan_kurulum_suruyor': 'Setup is already running. Try again in a minute',
   'hata.asistan_kurulum_okunamadi': 'Couldn’t get information from ElevenLabs; nothing changed. Try again in a little while',
   'hata.asistan_kurulum': 'Setup stopped halfway. Preview and confirm again: it carries on from where it stopped and doesn’t create a second agent',

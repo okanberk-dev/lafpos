@@ -1381,7 +1381,7 @@ export const tr = {
   'asistanKarti.raporOkunmadi': 'Rapor okunmadı',
   // Uzaktan › Erişim › Asistan kartı: kasa asistanının kurulumu (src/pages/kontrol/KasaAsistaniKurulumu.tsx)
   'asistanKurulum.baslik': 'Kasa asistanı',
-  'asistanKurulum.not': 'Kasada yazarak satış yapan ve ödeme alan asistan. Kendi ajanıyla çalışır; bu karttaki rapor asistanından, telefon asistanından ve öbür ajanlardan ayrıdır',
+  'asistanKurulum.not': 'Kasada yazarak satış yapan ve ödeme alan asistan. Kendi ajanıyla çalışır; bu karttaki rapor asistanından, telefon asistanından ve öbür ajanlardan ayrıdır. Kasada açılınca ve her yeni sürümde kendiliğinden kurulur',
   'asistanKurulum.durumAlinamadi': 'Kasa asistanının durumu alınamadı',
   'asistanKurulum.durum.kurulu': 'Kurulu',
   'asistanKurulum.durum.guncelle': 'Güncelleme var',
@@ -1503,6 +1503,7 @@ export const tr = {
   'hata.asistan_izin': 'ElevenLabs anahtarının ajanlara yazma izni yok. ElevenLabs’te anahtara Agents yazma izni (convai_write) verip yeniden deneyin',
   'hata.asistan_onizleme_dagitimi': 'Bu bir önizleme dağıtımı: kasa asistanı yalnız canlı AsilPOS Uzaktan’dan kurulur',
   'hata.asistan_onizleme_eski': 'Önizlemeden sonra bir şey değişti; hiçbir şey yazılmadı. Yeni önizlemeye bakıp yeniden onaylayın',
+  'hata.asistan_kuruluyor': 'Kasa asistanı hazırlanıyor; bir dakika sonra yeniden deneyin',
   'hata.asistan_kurulum_suruyor': 'Kurulum zaten sürüyor. Bir dakika sonra yeniden deneyin',
   'hata.asistan_kurulum_okunamadi': 'ElevenLabs’ten bilgi alınamadı; hiçbir şey değişmedi. Biraz sonra yeniden deneyin',
   'hata.asistan_kurulum': 'Kurulum yarıda kaldı. Yeniden önizleyip onaylayın: kaldığı yerden sürer, ikinci bir ajan oluşmaz',

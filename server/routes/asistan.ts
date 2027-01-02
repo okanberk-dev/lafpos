@@ -36,6 +36,7 @@ export const ASISTAN_METINLERI = {
   uzaktanYok: 'Asistan için AsilPOS Uzaktan bağlantısı gerekir (Yönetim › Bağlantı bilgileri)',
   ag: 'Asistana ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin',
   kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından panelin sahibi kurar',
+  kuruluyor: 'Kasa asistanı hazırlanıyor; bir dakika sonra yeniden deneyin',
   ses: 'Sesli asistan henüz açık değil: panelin sahibi AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartından günceller. Asistanı yazarak kullanabilirsiniz',
   kilit: 'Sesle konuşmak için otomatik kilit 1 ile 10 dakika arasında olmalı (Yönetim › Ayarlar ve yedek)',
   bulut: 'Asistan şu an başlatılamadı; biraz sonra yeniden deneyin',
@@ -64,6 +65,7 @@ asistanRoutes.post('/oturum', async (c) => {
   }
   const b = (res.json && typeof res.json === 'object' ? res.json : {}) as Partial<KasaAsistanOturumu> & { error?: unknown; code?: unknown; kural?: unknown };
   if (res.status === 404) throw new HttpError(409, ASISTAN_METINLERI.kurulmadi, 'asistan_kurulmadi');
+  if (res.status === 409 && b.code === 'asistan_kuruluyor') throw new HttpError(409, ASISTAN_METINLERI.kuruluyor, 'asistan_kuruluyor');
   if (res.status === 409 && b.code === 'asistan_ses') throw new HttpError(409, ASISTAN_METINLERI.ses, 'asistan_ses');
   if (res.status === 429) {
     const neden = typeof b.error === 'string' ? b.error.slice(0, 200) : ASISTAN_METINLERI.bulut;

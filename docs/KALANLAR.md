@@ -17,16 +17,15 @@ Son güncelleme: 1 Ocak 2027.
 ## 0. Şu anki durum (1 Ocak 2027)
 
 - **Kasa asistanıyla sesle konuşma ve iki aşamalı onay (0.145.0, K3, göç yok; docs/ASISTAN-SES.md "Sesle konuşma").** Yazılı
-  asistanda da satış ve ödeme artık ekranda iki kez onaylanır. Ses, sahip Erişim › Asistan kartından kasa asistanını bir kez
-  güncelleyince ve kasada otomatik kilit 1 ile 10 dakika arasındayken açılır. Mağazada denenecek, hiçbiri denenmedi: gerçek
+  asistanda da satış ve ödeme artık ekranda iki kez onaylanır. Ses, kasada
+  otomatik kilit 1 ile 10 dakika arasındayken açılır (ajan 0.146.0'dan beri kendiliğinden kurulur ve güncellenir). Mağazada denenecek, hiçbiri denenmedi: gerçek
   mikrofonla ve gerçek ElevenLabs görüşmesiyle iki dilde konuşma, Windows kasa penceresinde ilk basışta izin sorusunun görünmesi ve
   hatırlanması (Chrome, Edge), F8. Bilinen sınırlar: vazgeçilen satışın tezgâh adisyonu açık kalır; iki basış bir buçuk saniyeden sık gelirse ikinci söz
   sayılmayabilir, asistan yeniden söylenmesini ister. Sıradaki dilimler: K4 (iptal, indirim, ikram), K5 (mağaza araçları).
-- **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** Düğmeye
-  basılmadan ElevenLabs hesabında hiçbir şey değişmez; ama asistanı zaten kullanan kasa 0.144.0'a güncellenince Uzaktan'ın ajanına
-  artık bağlanmaz: düğmeyle bir kez kurulana kadar "Asistan henüz kurulmadı" der (satış ve öbür ekranlar etkilenmez). Gerçek
-  ElevenLabs'e karşı denenmedi. Sahibin işi: ElevenLabs anahtarına Agents yazma izni verip (önizleme eksikse söyler) Erişim ›
-  Asistan kartından kurmak, kasada bir deneme görüşmesi açmak.
+- **Kasa asistanının kendi ajanı ve kurulum düğmesi (0.144.0, göç yok; docs/ASISTAN-SES.md "Kasa asistanının ajanı").** 0.146.0'dan
+  beri düğmeye basmak gerekmez: canlı yayında kasada asistan ilk açılınca kurulur, yeni sürümden sonraki ilk açılışta
+  güncellenir; düğme yedektir. Gerçek ElevenLabs'e karşı denenmedi. Sahibin işi: kasada bir deneme görüşmesi açmak (anahtarda
+  Agents yazma izni yoksa kurulmaz, karttaki önizleme söyler).
 - **Ağa bağlı fiş yazıcısına ulaşılamayınca kasa söyler (0.143.0, göç yok; docs/04-YAZARKASA.md §4.1).** Yarım kasa işi kalmadı;
   adres işinin sahip isterse yapılacak dilimleri panel deposunda `docs/planlar/kalan/devir/kasa-adres.md`'de. Mağazada denenecek:
   ağdaki yazıcıyı kapatıp kartlı ödeme al: ödeme ekranında nüshanın basılamadığı yazar, yazıcı açılınca nüsha bir kez kendiliğinden
@@ -244,8 +243,7 @@ Son güncelleme: 1 Ocak 2027.
   görüşme geçmişi (0.50.0) ve kasanın içindeki yazılı asistan (0.51.0; "1 latte kredi kartı" satışı açar ve ödemeyi alır)
   ana dalda. Gerçek ElevenLabs'e karşı denendiği kayıtlı değil (testler sahte
   bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3'ün telaffuz sözlüğü. Kasa içi asistanın ajanı ayrıdır (0.144.0):
-  yalnız `ELEVENLABS_API_KEY` ister ve AsilPOS Uzaktan › Uzaktan yönetim › Erişim › Asistan kartındaki "Kasa asistanını kur"
-  ile (önizleme, onay) kurulur, sonra kasada Yönetim › Ayarlar › Kasa asistanı açılır (varsayılan kapalı). Kasada
+  yalnız `ELEVENLABS_API_KEY` ister, ilk açılışta kendiliğinden kurulur (0.146.0); kasada Yönetim › Ayarlar › Kasa asistanı açılır (varsayılan kapalı). Kasada
   sesle konuşma 0.145.0'da. Uzaktan'daki sohbet, Vercel projesinde beş değer girilmeden kapalı ve
   zararsızdır (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
   `ELEVENLABS_WEBHOOK_SECRET`; ajan ElevenLabs'te önceden açılır, kurulum betiği önce `--kuru` ile okunur; adımlar aynı
@@ -257,7 +255,7 @@ Son güncelleme: 1 Ocak 2027.
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
 - **Marina'daki 16 yerel Kenya kopyası satışta kalır (sahip, 14 Aralık 2026):** bilerek satılıyor; satıştan kaldırılmaz,
   ikiz temizliğinde de dokunulmaz.
-- **Sahipte:** kasa asistanının kurulum düğmesi ve ilk deneme görüşmesi; Uzaktan'daki sohbetin beş ortam değeri (yukarıda); merkez
+- **Sahipte:** kasa asistanının ilk deneme görüşmesi; Uzaktan'daki sohbetin beş ortam değeri (yukarıda); merkez
   penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); duvar kâğıdı taslağının onayı (§4 "İşletmeye
   özel logo alanı"; işaretin köşede mi ortada mı duracağı da ona bağlı).
   Kenya'ya özgü olanlar aşağıda, Kenya bölümünün "Hâlâ sahipte"sinde.
